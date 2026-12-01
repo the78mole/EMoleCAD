@@ -25,6 +25,9 @@ export interface Komponente {
   typ: string
   name?: string
   quelle?: string
+  /** Zweite Einspeisung eines Lastumschalters (Eingang II, Ersatzversorgung). `quelle` ist dann Eingang I (Netz).
+   *  Der Baum bleibt über `quelle` bestehen; die Ersatzversorgung ist eine zusätzliche Kante. */
+  ersatzquelle?: string
   /** 1 = einphasig, 3 = dreiphasig. Wird ohne Angabe aus Bibliothek bzw. Quelle abgeleitet.
    * Schaltgeräte mit schaltbarem N (Lasttrennschalter): 2 = L+N, 4 = L1–L3+N. */
   pole?: 1 | 2 | 3 | 4

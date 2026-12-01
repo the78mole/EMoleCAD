@@ -22,7 +22,7 @@ export function aktualisieren(p: Projekt, id: string, neu: Komponente): Projekt 
   let potentialausgleich = p.potentialausgleich
   if (neu.id !== id) {
     const m = (x: string) => (x === id ? neu.id : x)
-    komponenten = komponenten.map((k) => (k.quelle === id ? { ...k, quelle: neu.id } : k))
+    komponenten = komponenten.map((k) => (k.quelle === id || k.ersatzquelle === id ? { ...k, quelle: m(k.quelle ?? '') || undefined, ersatzquelle: k.ersatzquelle ? m(k.ersatzquelle) : undefined } : k))
     datenverbindungen = datenverbindungen?.map((d) => ({ ...d, von: m(d.von), nach: m(d.nach) }))
     potentialausgleich = potentialausgleich?.map((d) => ({ ...d, von: m(d.von), nach: m(d.nach) }))
     if (editor?.[id]) {
@@ -44,12 +44,18 @@ export function entfernen(p: Projekt, ids: string[]): Projekt {
     potentialausgleich: p.potentialausgleich?.filter((d) => !weg.has(d.von) && !weg.has(d.nach)),
     komponenten: p.komponenten
       .filter((k) => !weg.has(k.id))
-      .map((k) => (k.quelle && weg.has(k.quelle) ? { ...k, quelle: undefined } : k)),
+      .map((k) => (k.quelle && weg.has(k.quelle) ? { ...k, quelle: undefined } : k))
+      .map((k) => (k.ersatzquelle && weg.has(k.ersatzquelle) ? { ...k, ersatzquelle: undefined } : k)),
   }
 }
 
 export function setzeQuelle(p: Projekt, id: string, quelle: string | undefined): Projekt {
   return { ...p, komponenten: p.komponenten.map((k) => (k.id === id ? { ...k, quelle } : k)) }
+}
+
+/** Eingang II (Ersatzversorgung) eines Lastumschalters setzen bzw. lösen */
+export function setzeErsatzquelle(p: Projekt, id: string, ersatzquelle: string | undefined): Projekt {
+  return { ...p, komponenten: p.komponenten.map((k) => (k.id === id ? { ...k, ersatzquelle } : k)) }
 }
 
 /** Übliche Bezeichnung einer Datenverbindung je nach Gerätepaar */
@@ -61,6 +67,8 @@ export function standardDatenart(p: Projekt, von: string, nach: string): string 
   if (paar.has('steuerbox')) return 'Steuersignal'
   // Netztrennung für Ersatzstrom, z. B. Fronius Backup Controller vom Hybridwechselrichter gesteuert
   if (paar.has('trennschalter') && paar.has('wechselrichter')) return 'Steuersignal'
+  // Startsignal Aggregat bzw. Umschaltbefehl
+  if (paar.has('lastumschalter') && (paar.has('ersatzstromerzeuger') || paar.has('wechselrichter'))) return 'Steuersignal'
   if (paar.has('fernwirk') && paar.has('messumformer')) return '4...20 mA'
   if (paar.has('fernwirk') && (paar.has('schuetz') || paar.has('trennschalter'))) return 'Steuersignal'
   return undefined
@@ -151,7 +159,7 @@ export function neuNummerieren(p: Projekt): Projekt {
   const m = (id: string) => neu.get(id) ?? id
   return {
     ...p,
-    komponenten: p.komponenten.map((k) => ({ ...k, id: m(k.id), quelle: k.quelle ? m(k.quelle) : undefined })),
+    komponenten: p.komponenten.map((k) => ({ ...k, id: m(k.id), quelle: k.quelle ? m(k.quelle) : undefined, ...(k.ersatzquelle ? { ersatzquelle: m(k.ersatzquelle) } : {}) })),
     datenverbindungen: p.datenverbindungen?.map((d) => ({ ...d, von: m(d.von), nach: m(d.nach) })),
     potentialausgleich: p.potentialausgleich?.map((d) => ({ ...d, von: m(d.von), nach: m(d.nach) })),
     editor: Object.fromEntries(Object.entries(editor).filter(([id]) => neu.has(id)).map(([id, v]) => [m(id), v])),
@@ -159,7 +167,7 @@ export function neuNummerieren(p: Projekt): Projekt {
 }
 
 /** Typen der Einspeisekette (HAK → … → Verteilung); im Editor immer ganz links. */
-const KETTE = ['hlak', 'zaehler', 'sls', 'trennschalter', 'sicherung', 'sammelschiene', 'stromwandler', 'schuetz']
+const KETTE = ['hlak', 'zaehler', 'sls', 'trennschalter', 'lastumschalter', 'sicherung', 'sammelschiene', 'stromwandler', 'schuetz']
 
 /**
  * Baum-Layout von links nach rechts: Eltern stehen über ihrem ersten Abgang.

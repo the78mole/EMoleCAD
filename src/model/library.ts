@@ -5,6 +5,7 @@ export type SymbolArt =
   | 'wechselrichter' | 'pvgen' | 'speicher' | 'wallbox' | 'waermepumpe' | 'verbraucher'
   | 'steuerbox' | 'smgw' | 'verteiler' | 'klemme' | 'schiene' | 'pas'
   | 'wandler' | 'schuetz' | 'messumformer' | 'fernwirk' | 'klemmleiste'
+  | 'umschalter' | 'generator'
 
 export interface ParamDef {
   key: string
@@ -35,6 +36,10 @@ export interface TypDef {
   dc?: boolean
   /** Komponente ohne Eingang (Wurzel des Baums) */
   wurzel?: boolean
+  /** Erzeugt selbst und hat keinen Eingang (z. B. Ersatzstromerzeuger); anders als `wurzel` nicht der Netzanschluss */
+  eigenversorgt?: boolean
+  /** Zwei Eingänge: I = `quelle` (Netz), II = `ersatzquelle` (Ersatzversorgung), z. B. Lastumschalter */
+  zweiEingaenge?: boolean
   /** Im Strompfad liegend (Leiter laufen durch) statt Abschluss/Box */
   durchgang: boolean
   symbol: SymbolArt
@@ -169,6 +174,22 @@ export const BIBLIOTHEK: TypDef[] = [
     kurz: (p) => `${n(p.nennstrom)}A`,
   },
   {
+    // Netz-/Ersatzstrom-Umschalter: Eingang I = quelle (Netz), Eingang II = ersatzquelle.
+    // Kennbuchstaben IEC 81346-2: Hand-Lasttrennumschalter wie Lasttrennschalter QB,
+    // motorischer/automatischer Umschalter (ATS) wie Schütz/Leistungsschalter QA
+    typ: 'lastumschalter', daten: true, label: 'Lastumschalter (Netz/Ersatz)', kategorie: 'Schutz', bmk: 'QB', farbe: '#d97706',
+    bmkAus: (p) => (p.antrieb === 'Motor' ? 'QA' : 'QB'),
+    pole: 3, poleWaehlbar: true, nSchaltbar: true, zweiEingaenge: true, kinder: true, durchgang: true, symbol: 'umschalter',
+    params: [
+      { key: 'nennstrom', label: 'Bemessungsstrom', art: 'zahl', einheit: 'A', standard: 63 },
+      { key: 'stellungen', label: 'Schaltstellungen', art: 'auswahl', optionen: ['I-0-II', 'I-II'], standard: 'I-0-II' },
+      { key: 'antrieb', label: 'Antrieb', art: 'auswahl', optionen: ['Hand', 'Motor'], standard: 'Hand' },
+      { key: 'eingang1', label: 'Eingang I', art: 'text', standard: 'Netz' },
+      { key: 'eingang2', label: 'Eingang II', art: 'text', standard: 'Ersatzstrom' },
+    ],
+    kurz: (p) => `${n(p.nennstrom)}A ${n(p.stellungen)}${p.antrieb === 'Motor' ? ' motorisch' : ''}`.trim(),
+  },
+  {
     typ: 'schuetz', daten: true, label: 'Schütz / motorischer Schalter', kategorie: 'Schutz', bmk: 'QA', farbe: '#ea580c',
     pole: 3, poleWaehlbar: true, kinder: true, durchgang: true, symbol: 'schuetz',
     params: [
@@ -242,6 +263,17 @@ export const BIBLIOTHEK: TypDef[] = [
       { key: 'strings', label: 'Strings', art: 'zahl', standard: 2 },
     ],
     kurz: (p) => `${n(p.leistung)} kWp, ${n(p.module)} Mod.`,
+  },
+  {
+    // Ersatzstromquelle ohne Eingang, z. B. Notstromaggregat oder mobiles Aggregat an einer Einspeisedose
+    typ: 'ersatzstromerzeuger', daten: true, pa: true, label: 'Ersatzstromerzeuger (Aggregat)', kategorie: 'Erzeugung', bmk: 'GA', farbe: '#65a30d',
+    pole: 3, poleWaehlbar: true, kinder: true, eigenversorgt: true, durchgang: false, symbol: 'generator',
+    params: [
+      { key: 'leistung', label: 'Bemessungsleistung', art: 'zahl', einheit: 'kVA', standard: 10 },
+      { key: 'art', label: 'Art', art: 'auswahl', optionen: ['fest installiert', 'mobil (Einspeisedose)'], standard: 'fest installiert' },
+      { key: 'antrieb', label: 'Antrieb', art: 'auswahl', frei: true, optionen: ['Diesel', 'Benzin', 'Gas'], standard: 'Diesel' },
+    ],
+    kurz: (p) => `${n(p.leistung)} kVA${String(p.art ?? '').startsWith('mobil') ? ' mobil' : ''}`.trim(),
   },
   {
     typ: 'speicher', daten: true, pa: true, label: 'Batteriespeicher', kategorie: 'Erzeugung', bmk: 'CC', farbe: '#14b8a6',

@@ -19,6 +19,10 @@ export interface Knoten {
   dc: boolean
   tiefe: number
   bmk: string
+  /** Lastumschalter: Eingang II (Ersatzversorgung); Eingang I ist `eltern` */
+  ersatz?: Knoten
+  /** Lastumschalter, die diese Komponente als Ersatzversorgung speist */
+  ersatzFuer?: Knoten[]
 }
 
 export interface Meldung {
@@ -76,9 +80,10 @@ export function analysiere(p: Projekt): Analyse {
       if (q) meldungen.push({ stufe: 'warnung', text: `${n.bmk}: eine ${n.def.label} hat keine Quelle; Anschluss über Potentialausgleich`, id: n.k.id })
       continue
     }
-    if (!q) {
+    if (n.def.eigenversorgt && q) meldungen.push({ stufe: 'warnung', text: `${n.bmk}: ein ${n.def.label} hat keinen Eingang; Quelle "${q}" wird ignoriert`, id: n.k.id })
+    if (!q || n.def.eigenversorgt) {
       wurzeln.push(n)
-      if (!n.def.wurzel) meldungen.push({ stufe: 'warnung', text: `${n.bmk} hat keine Quelle (nicht angeschlossen)`, id: n.k.id })
+      if (!n.def.wurzel && !n.def.eigenversorgt) meldungen.push({ stufe: 'warnung', text: `${n.bmk} hat keine Quelle (nicht angeschlossen)`, id: n.k.id })
       continue
     }
     const e = knoten.get(q)
@@ -123,6 +128,28 @@ export function analysiere(p: Projekt): Analyse {
       wurzeln.push(n)
       besuche(n, 0)
     }
+  }
+
+  // Lastumschalter: zweiter Eingang (Ersatzversorgung) als zusätzliche Kante neben dem Baum
+  const unter = (n: Knoten, vorfahr: Knoten) => { for (let e: Knoten | undefined = n; e; e = e.eltern) if (e === vorfahr) return true; return false }
+  for (const n of knoten.values()) {
+    const eq = n.k.ersatzquelle
+    if (!n.def.zweiEingaenge) {
+      if (eq) meldungen.push({ stufe: 'warnung', text: `${n.bmk}: ${n.def.label} hat keinen zweiten Eingang; "ersatzquelle" wird ignoriert`, id: n.k.id })
+      continue
+    }
+    if (!eq) {
+      meldungen.push({ stufe: 'info', text: `${n.bmk}: Eingang II (Ersatzversorgung) ist nicht angeschlossen`, id: n.k.id })
+      continue
+    }
+    const s = knoten.get(eq)
+    if (!s) { meldungen.push({ stufe: 'fehler', text: `${n.bmk}: Ersatzquelle "${eq}" existiert nicht`, id: n.k.id }); continue }
+    if (s === n) { meldungen.push({ stufe: 'fehler', text: `${n.bmk}: Ersatzquelle zeigt auf sich selbst`, id: n.k.id }); continue }
+    if (s.def.potential || s.def.hilfs) { meldungen.push({ stufe: 'fehler', text: `${n.bmk}: ${s.bmk} ist eine ${s.def.label} und kann keine Ersatzversorgung sein`, id: n.k.id }); continue }
+    if (unter(s, n)) meldungen.push({ stufe: 'warnung', text: `${n.bmk}: Ersatzversorgung ${s.bmk} liegt hinter dem Umschalter (Kreis)`, id: n.k.id })
+    if (s === n.eltern) meldungen.push({ stufe: 'warnung', text: `${n.bmk}: Eingang I und II hängen an derselben Quelle ${s.bmk}`, id: n.k.id })
+    n.ersatz = s
+    s.ersatzFuer = [...(s.ersatzFuer ?? []), n]
   }
 
   for (const d of p.datenverbindungen ?? []) {
@@ -208,6 +235,17 @@ export function analysiere(p: Projekt): Analyse {
     n.kinder.forEach(leiterAbleiten)
   }
   wurzeln.forEach(leiterAbleiten)
+
+  // Ersatzversorgung passend zum Umschalter?
+  for (const n of knoten.values()) {
+    const s = n.ersatz
+    if (!s) continue
+    const phasen = s.leiter.filter((l) => l === 'L1' || l === 'L2' || l === 'L3').length
+    if (s.dc) meldungen.push({ stufe: 'warnung', text: `${n.bmk}: Ersatzversorgung ${s.bmk} ist gleichstromseitig`, id: n.k.id })
+    else if (n.pole === 3 && phasen < 3) meldungen.push({ stufe: 'warnung', text: `${n.bmk}: dreiphasig, aber Ersatzversorgung ${s.bmk} nur einphasig`, id: n.k.id })
+    if (s.def.eigenversorgt && !n.nGeschaltet)
+      meldungen.push({ stufe: 'info', text: `${n.bmk}: Ersatzstromerzeuger an 3-poligem Umschalter – prüfen, ob der N mitgeschaltet werden muss (DIN VDE 0100-551)`, id: n.k.id })
+  }
 
   const pl = Object.values(phasenlast)
   if (Math.max(...pl) - Math.min(...pl) > 4.6) // 20 A Schieflast-Grenze ≈ 4,6 kVA

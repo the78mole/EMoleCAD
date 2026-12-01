@@ -18,6 +18,12 @@ export function TypIcon({ art, groesse = 18 }: { art: SymbolArt; groesse?: numbe
     case 'sls': case 'ls': case 'trenner':
       inhalt = <><line x1="10" y1="1" x2="10" y2="6" {...s} /><line x1="10" y1="14" x2="10" y2="19" {...s} /><line x1="10" y1="14" x2="5" y2="6" {...s} />{art !== 'trenner' && <><line x1="8" y1="4" x2="12" y2="8" {...s} /><line x1="8" y1="8" x2="12" y2="4" {...s} /></>}{art === 'trenner' && <circle cx="10" cy="5" r="1.4" {...s} />}</>
       break
+    case 'umschalter':
+      inhalt = <><line x1="6" y1="1" x2="6" y2="7" {...s} /><path d="M 18 3 H 13 V 7" {...s} /><line x1="8" y1="15" x2="8" y2="19" {...s} /><line x1="8" y1="15" x2="10" y2="6" {...s} /></>
+      break
+    case 'generator':
+      inhalt = <><circle cx="10" cy="10" r="7.5" {...s} /><text x="10" y="11.5" fontSize="7" textAnchor="middle" fill="currentColor" fontWeight="bold">G</text><text x="10" y="17" fontSize="6" textAnchor="middle" fill="currentColor">~</text></>
+      break
     case 'rcd': case 'rcbo':
       inhalt = <><line x1="10" y1="1" x2="10" y2="5" {...s} /><line x1="10" y1="11" x2="10" y2="19" {...s} /><line x1="10" y1="11" x2="5" y2="5" {...s} /><ellipse cx="10" cy="15" rx="5" ry="2" {...s} /></>
       break

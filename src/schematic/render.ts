@@ -68,6 +68,9 @@ const ANKER = {
   zu: '#zu',
   daten: (i: number) => `#daten:${i}`,
   pa: (i: number) => `#pa:${i}`,
+  /** Eingang II eines Lastumschalters bzw. Abgang der Ersatzversorgung zu ihm */
+  ersatzEin: (id: string) => `#ersatz-ein:${id}`,
+  ersatzAb: (id: string) => `#ersatz-ab:${id}`,
 }
 
 /** Sammelt Querverweise und die Lage der Komponenten und Gegenstellen eines Blatts */
@@ -130,6 +133,8 @@ interface Lage {
   kanalX?: number
   /** Senkrechte Gasse rechts neben dem Teilbaum für den Potentialausgleich */
   paX?: number
+  /** Lastumschalter: Zuführung von Eingang II (Pfeilende) */
+  ersatzEin?: { x: number; y: number }
 }
 
 type Cx = (l: Lage, le: LeiterName, liste?: LeiterName[]) => number
@@ -165,6 +170,11 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   if (!alle.length) {
     svg.text(10, 20, 'Keine Komponenten vorhanden', { groesse: 4, farbe: '#888' })
     return { inhalt: svg.toString(), breite: 120, hoehe: 40 }
+  }
+  /** Blattangabe der Gegenstelle einer Ersatzversorgung (nur bei Plänen mit mehreren Blättern) */
+  const ersatzRef = (zielId: string, anker: string) => {
+    const b = bezug?.ort.get(zielId)?.blatt
+    return b === undefined ? '' : ` ${vw.ziel(b, anker, zielId)}`
   }
   const eigeneBreite = (n: Knoten) => (allp ? Math.max(30, n.leiter.length * D + 24) : 26)
 
@@ -287,7 +297,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
     const n = t.n
     const rechts = (allp ? t.x + ((n.leiter.length - 1) / 2) * D + (n.def.durchgang ? 3.5 : 4.5) : t.x + (n.def.durchgang ? 5.5 : 6.5)) + textVersatz(n, allp)
     const kurz = kurzText(n)
-    const zeilen = [...(kurz.trim() ? umbrechen(kurz, 12) : []), ...(n.kinder.length && n.k.name ? umbrechen(n.k.name, 14) : [])]
+    const zeilen = [...(kurz.trim() ? umbrechen(kurz, 12) : []), ...(n.kinder.length && n.k.name ? umbrechen(n.k.name, 14) : []), ...ersatzZeilen(n).map((z) => z + (bezug ? ' S.1-A1' : ''))]
     return rechts + Math.max(n.bmk.length * 1.5, ...zeilen.map((z) => z.length * 1.0))
   }
 
@@ -452,6 +462,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
         }
         continue
       }
+      if (!eltern && n.def.eigenversorgt) continue // keine Zuleitung; Abgang zum Umschalter siehe unten
       let yStart: number
       if (l.steig && eltern && l.steig.y[le] !== undefined && eltern.busY[allp ? le : 'L1'] !== undefined) {
         // Steigleitung vom Abgriff hoch, dann waagerecht über den Abgang
@@ -495,7 +506,18 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
       const ty = busTop - 1.6
       svg.text(l.x + (allp ? 12 : 4), ty, `${n.bmk}  ${n.k.name ?? kurz}`, { groesse: 2.3, fett: true })
       if (n.k.name && kurz) svg.text(l.x + (allp ? 12 : 4) + 40, ty, kurz, { groesse: 1.9, farbe: '#333' })
-    } else beschriftung(svg, l, allp, cx, hager && o.tabelle !== false, (o.daten ?? []).filter((d) => d.von === n.k.id || d.nach === n.k.id).length)
+    } else beschriftung(svg, l, allp, cx, hager && o.tabelle !== false, (o.daten ?? []).filter((d) => d.von === n.k.id || d.nach === n.k.id).length, ersatzZeilen(n, ersatzRef))
+    // Lastumschalter: Gegenstelle der Zuführung von Eingang II
+    if (l.ersatzEin) vw.anker(ANKER.ersatzEin(n.k.id), l.ersatzEin.x, l.ersatzEin.y)
+    if (ersatzOben(n)) {
+      const xs = (allp ? n.leiter : (['L1'] as LeiterName[])).map((le) => ({ x: cx(l, le), fa: farbe(le) }))
+      const ziele = n.ersatzFuer!.map((u) => `zu ${u.bmk} (II)${ersatzRef(u.k.id, ANKER.ersatzEin(u.k.id))}`)
+      const pa = ersatzAbgangOben(svg, xs, l.x, l.symTop, ziele)
+      for (const u of n.ersatzFuer!) vw.anker(ANKER.ersatzAb(u.k.id), pa.x, pa.y)
+    } else if (n.ersatzFuer?.length) {
+      const g = geometrie(l, allp, cx)
+      for (const u of n.ersatzFuer) vw.anker(ANKER.ersatzAb(u.k.id), l.x + g.hb, g.mitte)
+    }
   }
 
   const daten = datenLinien(svg, eigene, o, allp, cx, vw, kanal)
@@ -530,7 +552,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
 }
 
 /** Typen, die die Einspeisekette fortsetzen (Hauptstromweg vom HAK zur Hauptverteilung) */
-const HAUPTSTRANG = ['hlak', 'zaehler', 'sls', 'trennschalter', 'sicherung', 'stromwandler', 'schuetz']
+const HAUPTSTRANG = ['hlak', 'zaehler', 'sls', 'trennschalter', 'lastumschalter', 'sicherung', 'stromwandler', 'schuetz']
 
 export function hauptstrang(k: Knoten): Knoten | undefined {
   if (!k.def.durchgang) return undefined
@@ -1253,6 +1275,12 @@ function boxInhalt(svg: Svg, art: SymbolArt, x0: number, y0: number, w: number, 
       svg.text(bx + 3.6, my - 1.2, '+', { groesse: 2 })
       break
     }
+    case 'generator':
+      // Generator (IEC 60617 S00819): Kreis mit G und Wechselstromzeichen
+      svg.kreis(mx, my, Math.min(w, h) / 2 - 1.2, { fuellung: 'none' })
+      svg.text(mx, my + 0.3, 'G', { groesse: 2.6, anker: 'middle', fett: true })
+      svg.text(mx, my + 2.9, '~', { groesse: 2.2, anker: 'middle' })
+      break
     case 'wallbox':
       t('EV')
       break
@@ -1396,6 +1424,11 @@ function verbraucherZeichen(n: Knoten, svg?: Svg, x = 0, y0 = 0, innen = false):
   }
 }
 
+function umschalterOpt(l: Lage, allp: boolean) {
+  const p = { ...standardParams(l.n.k.typ), ...(l.n.k.params ?? {}) }
+  return { flip: l.kette || !!l.aufwaerts, allp, voreilendN: !!l.n.voreilend, nullstellung: p.stellungen !== 'I-II', motor: p.antrieb === 'Motor' }
+}
+
 function symbolEinpolig(svg: Svg, l: Lage) {
   const { x, symTop: y0, symBot: y1 } = l
   const n = l.n
@@ -1428,6 +1461,9 @@ function symbolEinpolig(svg: Svg, l: Lage) {
       break
     case 'trenner':
       schalter(svg, x, y0, y1, { kreis: true })
+      break
+    case 'umschalter':
+      l.ersatzEin = umschalterSymbol(svg, [{ le: 'L1', x, fa: '#000', geschaltet: true }], y0, y1, umschalterOpt(l, false))
       break
     case 'schuetz': {
       const m = schalter(svg, x, y0, y1, { schuetz: true })
@@ -1527,7 +1563,7 @@ function symbolAllpolig(svg: Svg, l: Lage, cx: (l: Lage, le: LeiterName, liste?:
 
   const geschaltet = (le: LeiterName): boolean => {
     switch (art) {
-      case 'trenner':
+      case 'trenner': case 'umschalter':
         return istPhase(le) || (le === 'N' && !!n.nGeschaltet)
       case 'hak': case 'sicherung': case 'ls': case 'sls': case 'schuetz':
         return istPhase(le)
@@ -1536,6 +1572,11 @@ function symbolAllpolig(svg: Svg, l: Lage, cx: (l: Lage, le: LeiterName, liste?:
       default:
         return false
     }
+  }
+
+  if (art === 'umschalter') {
+    l.ersatzEin = umschalterSymbol(svg, n.leiter.map((le) => ({ le, x: cx(l, le), fa: farbe(le), geschaltet: geschaltet(le) })), y0, y1, umschalterOpt(l, true))
+    return
   }
 
   for (const le of n.leiter) {
@@ -1603,7 +1644,7 @@ function symbolAllpolig(svg: Svg, l: Lage, cx: (l: Lage, le: LeiterName, liste?:
   }
 }
 
-function beschriftung(svg: Svg, l: Lage, allp: boolean, cx: Cx, mitTabelle: boolean, datenAnschluesse = 0) {
+function beschriftung(svg: Svg, l: Lage, allp: boolean, cx: Cx, mitTabelle: boolean, datenAnschluesse = 0, zusatz: string[] = []) {
   const n = l.n
   const rechts = (allp ? Math.max(...n.leiter.map((le) => cx(l, le))) + (n.def.durchgang ? 3.5 : 4.5) : l.x + (n.def.durchgang ? 5.5 : 6.5)) + textVersatz(n, allp)
   const kurz = kurzText(n)
@@ -1626,6 +1667,7 @@ function beschriftung(svg: Svg, l: Lage, allp: boolean, cx: Cx, mitTabelle: bool
     const text = [n.k.name ?? n.def.label, kabelText(n)].filter(Boolean)
     text.forEach((t, i) => svg.text(l.x + 0.9 - i * 2.8 + (text.length - 1) * 1.4, unten, t, { groesse: 2.2, drehung: -90, anker: 'end', fett: i === 0 }))
     svg.text(rechts, y, phasenText, { groesse: 1.7, farbe: '#444' })
+    y += 2.4
   } else {
     if (n.k.name && n.def.symbol !== 'hak') {
       for (const zeile of umbrechen(n.k.name, 14)) {
@@ -1637,6 +1679,11 @@ function beschriftung(svg: Svg, l: Lage, allp: boolean, cx: Cx, mitTabelle: bool
     const links = l.x - (allp ? (n.leiter.length * D) / 2 + 1 : 1.5)
     if (kt && l.kette) svg.text(links, l.symBot + 2, kt, { groesse: 1.7, anker: 'end', farbe: '#333', drehung: -90 })
     else if (kt) svg.text(l.x - (allp ? (n.leiter.length * D) / 2 + 1 : 1.5), l.symTop - 1, kt, { groesse: 1.7, anker: 'end', farbe: '#333' })
+  }
+  // Eingänge eines Lastumschalters bzw. Abgang einer Ersatzversorgung (nach Name)
+  for (const z of zusatz) {
+    svg.text(rechts, y, z, { groesse: 1.7, farbe: '#333' })
+    y += 2.2
   }
 }
 
@@ -1875,7 +1922,94 @@ const ZAEHLER_SEITE = { links: (allp: boolean) => (allp ? 3.5 : 3), rechts: (all
 
 /** Zusätzlicher Abstand der Beschriftung rechts vom Gerät (Wandlerzähler steht neben den Leitern) */
 function textVersatz(n: Knoten, allp: boolean): number {
+  if (n.def.symbol === 'umschalter') return allp ? 5 : 4 // Zuführung von Eingang II rechts neben den Kontakten
   return halbindirekt(n) ? ZAEHLER_SEITE.rechts(allp) - (allp ? 2 : 4) : 0
+}
+
+/** Ersatzstromerzeuger ohne Abgänge im Baum: Abgang zum Umschalter oben (statt einer Zuleitung) */
+function ersatzOben(n: Knoten): boolean {
+  return !!n.def.eigenversorgt && !n.eltern && !!n.ersatzFuer?.length
+}
+
+/** Zusätzliche Beschriftungszeilen für Lastumschalter (Eingänge) und Ersatzversorgungen (Abgang zum Umschalter).
+ *  `ref` liefert die Blattangabe der Gegenstelle (oder ''). */
+function ersatzZeilen(n: Knoten, ref: (zielId: string, anker: string) => string = () => ''): string[] {
+  const z: string[] = []
+  if (n.def.zweiEingaenge) {
+    const p = { ...standardParams(n.k.typ), ...(n.k.params ?? {}) }
+    const von = n.ersatz ? ` (${n.ersatz.bmk}${ref(n.ersatz.k.id, ANKER.ersatzAb(n.k.id))})` : ''
+    z.push(`I: ${p.eingang1 || 'Netz'}`, `II: ${p.eingang2 || 'Ersatzstrom'}${von}`)
+  }
+  if (!ersatzOben(n)) for (const u of n.ersatzFuer ?? []) z.push(`Ersatz für ${u.bmk} (II)${ref(u.k.id, ANKER.ersatzEin(u.k.id))}`)
+  return z
+}
+
+/** Pfeil an einem offenen Leitungsende (Spitze bei x,y in Richtung dx,dy) */
+function pfeil(svg: Svg, x: number, y: number, dx: number, dy: number) {
+  const bx = x - dx * 2, by = y - dy * 2
+  svg.pfad(`M ${x} ${y} L ${bx - dy} ${by + dx} L ${bx + dy} ${by - dx} Z`, { fuellung: '#000', breite: 0.2 })
+}
+
+/**
+ * Lastumschalter (Umschaltglied nach IEC 60617 S00230 je Pol): beweglicher Kontakt auf der Abgangsseite,
+ * fester Kontakt I in der Leiterachse (Eingang I von der Quelle), fester Kontakt II daneben. Die Leitungen
+ * von Eingang II laufen seitlich nach rechts zur Zuführung (Pfeil). Nicht geschaltete Leiter (N bei
+ * 3-polig, PE) laufen durch, Eingang II wird an ihnen angeschlossen. `flip`: Eingänge unten (Einspeisekette).
+ * Gibt die Zuführung von Eingang II zurück.
+ */
+function umschalterSymbol(svg: Svg, pole: { le: LeiterName; x: number; fa: string; geschaltet: boolean }[], y0: number, y1: number,
+  o: { flip: boolean; allp: boolean; voreilendN?: boolean; nullstellung: boolean; motor: boolean }): { x: number; y: number } {
+  const yi = (d: number) => (o.flip ? y1 - d : y0 + d)
+  const c = o.allp ? 2 : 2.5 // Versatz fester Kontakt II
+  const yk = yi(6.5), yp = yi(11), yAus = yi(14)
+  const yII = (i: number) => yi(o.allp ? 0.9 + i * 1.15 : 2.5)
+  const xmax = Math.max(...pole.map((p) => p.x))
+  const xEnde = xmax + c + (o.allp ? 2 : 2.5)
+  const mitten: { x: number; y: number }[] = []
+  pole.forEach((p, i) => {
+    const y2 = yII(i)
+    if (!p.geschaltet) {
+      svg.linie(p.x, yi(0), p.x, yAus, { farbe: p.fa })
+      svg.linie(p.x, y2, xEnde, y2, { farbe: p.fa })
+      svg.punkt(p.x, y2, p.fa, o.allp ? 0.45 : 0.55)
+      return
+    }
+    svg.linie(p.x, yi(0), p.x, yk, { farbe: p.fa }) // fester Kontakt I
+    svg.pfad(`M ${xEnde} ${y2} H ${p.x + c} V ${yk}`, { farbe: p.fa }) // fester Kontakt II mit Zuführung
+    svg.linie(p.x, yp, p.x, yAus, { farbe: p.fa })
+    // Schaltstück: in Nullstellung zwischen den Kontakten, sonst an Kontakt I
+    const tx = o.nullstellung ? p.x + c / 2 : p.x - 0.4, ty = o.nullstellung ? yi(5.4) : yi(6.9)
+    svg.linie(p.x, yp, tx, ty, { farbe: p.fa })
+    if (p.le === 'N' && o.voreilendN) {
+      const ax = tx - p.x, ay = ty - yp, len = Math.hypot(ax, ay)
+      svg.linie(tx, ty, tx - (ay / len) * 1.2, ty + (ax / len) * 1.2, { farbe: p.fa, breite: 0.3 })
+    }
+    mitten.push({ x: (p.x + tx) / 2, y: (yp + ty) / 2 })
+  })
+  const ys = pole.map((_, i) => yII(i))
+  const ya = Math.min(...ys), yb = Math.max(...ys)
+  if (yb - ya > 0.01) svg.linie(xEnde, ya, xEnde, yb, { breite: 0.35 })
+  const ym = (ya + yb) / 2
+  svg.linie(xEnde, ym, xEnde + 3.5, ym, { breite: 0.35 })
+  pfeil(svg, xEnde + 1.6, ym, -1, 0) // Zuführung: Pfeil zeigt zum Umschalter
+  // Kennzeichnung der Eingänge
+  const erster = pole.find((p) => p.geschaltet) ?? pole[0]
+  svg.text(erster.x - 0.7, o.flip ? yi(2.4) : yi(3.4), 'I', { groesse: 1.5, anker: 'end' })
+  svg.text(xEnde + 0.5, o.flip ? ya - 0.7 : yb + 2.2, 'II', { groesse: 1.5 })
+  if (mitten.length > 1) svg.linie(mitten[0].x, mitten[0].y, mitten[mitten.length - 1].x, mitten[mitten.length - 1].y, { strich: '0.8 0.6', breite: 0.25 })
+  if (o.motor && mitten.length) motorAntrieb(svg, mitten[0].x, mitten[0].y)
+  return { x: xEnde + 3.5, y: ym }
+}
+
+/** Abgang eines Ersatzstromerzeugers ohne Zuleitung: oben heraus mit Pfeil zum Umschalter */
+function ersatzAbgangOben(svg: Svg, xs: { x: number; fa: string }[], xm: number, y0: number, text: string[]): { x: number; y: number } {
+  const yb = y0 - 3
+  for (const p of xs) svg.linie(p.x, y0, p.x, yb, { farbe: p.fa })
+  if (xs.length > 1) svg.linie(Math.min(...xs.map((p) => p.x)), yb, Math.max(...xs.map((p) => p.x)), yb, { breite: 0.35 })
+  svg.linie(xm, yb, xm, yb - 3, { breite: 0.35 })
+  pfeil(svg, xm, yb - 4.6, 0, -1)
+  text.forEach((t, i) => svg.text(xm + 1.8, yb - 3.2 - (text.length - 1 - i) * 2.6, t, { groesse: 2, fett: i === 0 }))
+  return { x: xm, y: yb - 3.6 }
 }
 
 /** Wandlerzähler: Kasten rechts neben den Hauptleitern, Spannungspfad von den Leitern abgegriffen

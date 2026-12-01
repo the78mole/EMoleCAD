@@ -18,7 +18,12 @@ export function KomponentenNode({ data, selected }: NodeProps<KomponentenNodeTyp
   const leiter = def.hilfs ? '' : def.potential ? 'PE' : knoten ? (knoten.dc ? 'DC' : knoten.pole === 3 ? '3~' : knoten.phase ?? '1~') : ''
   return (
     <div className={`kn ${selected ? 'sel' : ''} ${meldung ?? ''}`} style={{ ['--farbe' as string]: def.farbe }}>
-      {!def.wurzel && !def.potential && !def.hilfs && <Handle type="target" id="strom-in" position={Position.Top} />}
+      {!def.wurzel && !def.eigenversorgt && !def.potential && !def.hilfs && (def.zweiEingaenge
+        ? <Handle type="target" id="strom-in" position={Position.Top} style={{ left: '30%' }} title="Eingang I (Netz)" />
+        : <Handle type="target" id="strom-in" position={Position.Top} />)}
+      {def.zweiEingaenge && <Handle type="target" id="strom-in2" position={Position.Top} style={{ left: '70%' }} className="ersatz-handle" title="Eingang II (Ersatzversorgung)" />}
+      {def.zweiEingaenge && <span className="kn-eingang" style={{ left: 'calc(30% + 10px)' }}>I</span>}
+      {def.zweiEingaenge && <span className="kn-eingang" style={{ left: 'calc(70% + 11px)' }}>II</span>}
       {def.pa && <Handle type="target" id="pa-in" position={Position.Left} className="pa-handle" title="Potentialausgleich (Eingang)" />}
       {def.pa && <Handle type="source" id="pa-out" position={Position.Right} className="pa-handle" title="Potentialausgleich ziehen" />}
       {def.daten && <Handle type="target" id="daten-in" position={Position.Left} className="daten-handle" title="Datenverbindung (Eingang)" />}

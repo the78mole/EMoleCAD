@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Analyse } from '../model/analyse'
 import { typDef } from '../model/library'
 import { handleIds, seitenWahl } from './seiten'
-import { autoLayout, neuNummerieren, datenTrennen, datenVerbinden, entfernen, hinzufuegen, istVorfahr, paTrennen, paVerbinden, setzeQuelle } from '../model/ops'
+import { autoLayout, neuNummerieren, datenTrennen, datenVerbinden, entfernen, hinzufuegen, istVorfahr, paTrennen, paVerbinden, setzeErsatzquelle, setzeQuelle } from '../model/ops'
 import type { Projekt } from '../model/types'
 import { Bibliothek } from './Bibliothek'
 import { Eigenschaften } from './Eigenschaften'
@@ -88,6 +88,21 @@ function Innen({ projekt, analyse, onChange }: Props) {
           }
           return e
         })
+        .concat(
+          // Lastumschalter: Eingang II (Ersatzversorgung)
+          projekt.komponenten
+            .filter((k) => k.ersatzquelle && typDef(k.typ).zweiEingaenge && projekt.komponenten.some((q) => q.id === k.ersatzquelle))
+            .map((k): Edge => ({
+              id: `ersatz:${k.ersatzquelle}->${k.id}`,
+              source: k.ersatzquelle!,
+              target: k.id,
+              sourceHandle: typDef(projekt.komponenten.find((q) => q.id === k.ersatzquelle)!.typ).kinder ? 'strom-out' : undefined,
+              targetHandle: 'strom-in2',
+              type: 'smoothstep',
+              label: 'Ersatz (II)',
+              className: 'kante-ersatz',
+            })),
+        )
         .concat(
           (projekt.datenverbindungen ?? [])
             .filter((d) => projekt.komponenten.some((k) => k.id === d.von) && projekt.komponenten.some((k) => k.id === d.nach))
@@ -174,6 +189,8 @@ function Innen({ projekt, analyse, onChange }: Props) {
       } else if (c.id.startsWith('pa:')) {
         const [von, nach] = c.id.slice(3).split('->')
         p = paTrennen(p, von, nach)
+      } else if (c.id.startsWith('ersatz:')) {
+        p = setzeErsatzquelle(p, c.id.slice(7).split('->')[1], undefined)
       } else p = setzeQuelle(p, c.id.split('->')[1], undefined)
     }
     if (p !== pRef.current) onChange(p)
@@ -184,13 +201,16 @@ function Innen({ projekt, analyse, onChange }: Props) {
     if (c.sourceHandle === 'daten-out' || c.targetHandle === 'daten-in') return c.sourceHandle === 'daten-out' && c.targetHandle === 'daten-in'
     if (c.sourceHandle === 'pa-out' || c.targetHandle === 'pa-in') return c.sourceHandle === 'pa-out' && c.targetHandle === 'pa-in'
     const ziel = pRef.current.komponenten.find((k) => k.id === c.target)
-    if (!ziel || typDef(ziel.typ).wurzel) return false
+    if (!ziel || typDef(ziel.typ).wurzel || typDef(ziel.typ).eigenversorgt) return false
+    // Eingang II: Ersatzversorgung darf nicht hinter dem Umschalter liegen
+    if (c.targetHandle === 'strom-in2') return !istVorfahr(pRef.current, c.target, c.source)
     return !istVorfahr(pRef.current, c.target, c.source)
   }, [])
 
   const onConnect = useCallback((c: Connection) => {
     if (c.sourceHandle === 'daten-out') onChange(datenVerbinden(pRef.current, c.source, c.target))
     else if (c.sourceHandle === 'pa-out') onChange(paVerbinden(pRef.current, c.source, c.target))
+    else if (c.targetHandle === 'strom-in2') onChange(setzeErsatzquelle(pRef.current, c.target, c.source))
     else onChange(setzeQuelle(pRef.current, c.target, c.source))
   }, [onChange])
 
@@ -210,7 +230,7 @@ function Innen({ projekt, analyse, onChange }: Props) {
     const p = pRef.current
     // Neue Komponente automatisch an die Auswahl hängen, wenn das passt
     const sel = auswahl ? p.komponenten.find((k) => k.id === auswahl) : undefined
-    const quelle = sel && typDef(sel.typ).kinder && !typDef(typ).wurzel && !typDef(typ).potential && !typDef(typ).hilfs ? sel.id : undefined
+    const quelle = sel && typDef(sel.typ).kinder && !typDef(typ).wurzel && !typDef(typ).eigenversorgt && !typDef(typ).potential && !typDef(typ).hilfs ? sel.id : undefined
     let position = pos
     if (!position) {
       const basis = sel ? (p.editor?.[sel.id] ?? autoLayout(p)[sel.id]) : undefined

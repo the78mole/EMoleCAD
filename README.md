@@ -84,7 +84,7 @@ editor:             # optional: Positionen im grafischen Editor
   XD1: [0, 0]
 ```
 
-Felder je Komponente: `id`, `fest` (ID festschreiben), `typ`, `name`, `quelle`, `pole` (1|3, beim Lasttrennschalter auch 2|4 mit geschaltetem N), `voreilend` (N-Kontakt voreilend, nur bei 2|4), `phase` (L1|L2|L3), `kabel`, `produkt` (`hersteller`, `artikel`), `params`.
+Felder je Komponente: `id`, `fest` (ID festschreiben), `typ`, `name`, `quelle`, `ersatzquelle` (nur Lastumschalter: Eingang II, Ersatzversorgung; `quelle` ist Eingang I), `pole` (1|3, beim Lasttrennschalter und Lastumschalter auch 2|4 mit geschaltetem N), `voreilend` (N-Kontakt voreilend, nur bei 2|4), `phase` (L1|L2|L3), `kabel`, `produkt` (`hersteller`, `artikel`), `params`.
 Ohne `pole` gilt der Standard des Typs; unter einer einphasigen Zuleitung wird automatisch einphasig angeschlossen.
 
 ### Typen (Bibliothek)
@@ -96,6 +96,7 @@ Ohne `pole` gilt der Standard des Typs; unter einer einphasigen Zuleitung wird a
 | `zaehler` | Zähler | PG | art (Bezug/Zweirichtung/Erzeugung/Unterzähler), zaehlernummer, messkonzept |
 | `sls` | SLS-Schalter | FC | nennstrom |
 | `trennschalter` | Lasttrennschalter | QB | nennstrom; Datenanschluss (z. B. Steuerung durch Hybrid-Wechselrichter); Polzahl 1/2/3/4, auch 4-polig voreilend (z. B. Netztrennung für Ersatzstrom) |
+| `lastumschalter` | Lastumschalter Netz/Ersatzversorgung (I-0-II): Eingang I = `quelle`, Eingang II = `ersatzquelle` | QB (Hand), QA (motorisch) | nennstrom, stellungen (I-0-II / I-II), antrieb (Hand/Motor), eingang1, eingang2; Polzahl 3 oder 4 (N mitschalten), auch voreilend |
 | `sicherung` | Schmelzsicherung | FC | nennstrom, bauform |
 | `rcd` | FI-Schutzschalter | FB | nennstrom, fehlerstrom, rcdtyp |
 | `ls` | Leitungsschutzschalter | FC | charakteristik, nennstrom |
@@ -103,6 +104,7 @@ Ohne `pole` gilt der Standard des Typs; unter einer einphasigen Zuleitung wird a
 | `spd` | Überspannungsschutz | FA | spdtyp |
 | `wechselrichter` | PV-Wechselrichter | TB | leistung, modell, hybrid |
 | `pv_generator` | PV-Generator (DC) | GC | leistung, module, strings |
+| `ersatzstromerzeuger` | Notstromaggregat / Ersatzstromerzeuger (ohne Eingang, speist z. B. Eingang II eines Lastumschalters) | GA | leistung (kVA), art (fest/mobil), antrieb |
 | `speicher` | Batteriespeicher (DC, wenn unter Wechselrichter) | CC | kapazitaet, leistung |
 | `wallbox` | Wallbox | XD | leistung, steuerbar |
 | `waermepumpe` | Wärmepumpe | EG | leistung, steuerbar |
