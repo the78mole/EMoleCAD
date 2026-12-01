@@ -187,7 +187,7 @@ export function Eigenschaften({ projekt, analyse, id, onAendern, onProjekt, onLo
       </div>
       {!def.wurzel && !def.potential && !def.hilfs && (
         <>
-          <div className="eig-abschnitt">Zuleitung</div>
+          <div className="eig-abschnitt">{def.eigenversorgt ? 'Abgangsleitung' : 'Zuleitung'}</div>
           <div className="reihe">
             {(['typ', 'querschnitt'] as const).map((feld) => (
               <AuswahlFrei

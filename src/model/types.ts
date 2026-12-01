@@ -16,8 +16,9 @@ export interface Kabel {
   laenge?: number
 }
 
-/** Ein Betriebsmittel im Projekt. Die Topologie ist ein Baum: jede Komponente
- * (außer dem Hausanschluss) hat genau eine `quelle` (vorgeschaltete Komponente). */
+/** Ein Betriebsmittel im Projekt. Die Topologie ist ein Baum: jede Komponente hat höchstens eine `quelle`
+ * (vorgeschaltete Komponente); ohne Quelle sind Hausanschluss, Ersatzstromerzeuger, PAS und Klemmleisten.
+ * Lastumschalter haben zusätzlich eine `ersatzquelle` (Eingang II), eine Kante außerhalb des Baums. */
 export interface Komponente {
   id: string
   /** ID festgeschrieben: „Neu nummerieren“ lässt sie unverändert */

@@ -58,6 +58,18 @@ describe('Lastumschalter', () => {
     const p = projekt()
     const drei = aktualisieren(p, 'QB1', { ...p.komponenten.find((k) => k.id === 'QB1')!, pole: 3 })
     expect(m(drei).join()).toMatch(/N mitgeschaltet/)
+    // keine Abgänge, Kreis über Ersatzversorgungen, falsche Phase
+    expect(m(setzeErsatzquelle(projekt(), 'QB1', 'EA1')).join()).toMatch(/keine Abgänge/)
+    const kreis = parseYaml(YAML + `
+  - { id: QB2, typ: lastumschalter, quelle: GA1, ersatzquelle: QB3 }
+  - { id: QB3, typ: lastumschalter, quelle: GA1, ersatzquelle: QB2 }
+`)
+    expect(analysiere(kreis).meldungen.filter((x) => /Kreis über Ersatzversorgungen/.test(x.text)).map((x) => x.id)).toEqual(['QB2', 'QB3'])
+    const einph = parseYaml(YAML + `
+  - { id: FC9, typ: ls, quelle: XD2, phase: L2 }
+  - { id: QB4, typ: lastumschalter, quelle: FC5, ersatzquelle: FC9, pole: 1 }
+`)
+    expect(analysiere(einph).meldungen.some((x) => x.id === 'QB4' && /Phase L1 .* nicht vorhanden/.test(x.text))).toBe(true)
     // nur Lastumschalter haben einen zweiten Eingang
     const ls = setzeErsatzquelle(p, 'FC5', 'GA1')
     expect(analysiere(ls).meldungen.some((x) => x.id === 'FC5' && /keinen zweiten Eingang/.test(x.text))).toBe(true)

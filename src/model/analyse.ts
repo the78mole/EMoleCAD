@@ -146,10 +146,25 @@ export function analysiere(p: Projekt): Analyse {
     if (!s) { meldungen.push({ stufe: 'fehler', text: `${n.bmk}: Ersatzquelle "${eq}" existiert nicht`, id: n.k.id }); continue }
     if (s === n) { meldungen.push({ stufe: 'fehler', text: `${n.bmk}: Ersatzquelle zeigt auf sich selbst`, id: n.k.id }); continue }
     if (s.def.potential || s.def.hilfs) { meldungen.push({ stufe: 'fehler', text: `${n.bmk}: ${s.bmk} ist eine ${s.def.label} und kann keine Ersatzversorgung sein`, id: n.k.id }); continue }
+    if (!s.def.kinder) meldungen.push({ stufe: 'warnung', text: `${n.bmk}: ${s.def.label} ${s.bmk} hat normalerweise keine Abgänge und kann kaum Ersatzversorgung sein`, id: n.k.id })
     if (unter(s, n)) meldungen.push({ stufe: 'warnung', text: `${n.bmk}: Ersatzversorgung ${s.bmk} liegt hinter dem Umschalter (Kreis)`, id: n.k.id })
     if (s === n.eltern) meldungen.push({ stufe: 'warnung', text: `${n.bmk}: Eingang I und II hängen an derselben Quelle ${s.bmk}`, id: n.k.id })
     n.ersatz = s
     s.ersatzFuer = [...(s.ersatzFuer ?? []), n]
+  }
+
+  // Kreise über Ersatzversorgungen (z. B. zwei Umschalter, die sich gegenseitig als Ersatz speisen)
+  for (const n of knoten.values()) {
+    if (!n.ersatz || unter(n.ersatz, n)) continue
+    const gesehen = new Set<Knoten>()
+    const weiter = (x: Knoten): boolean => {
+      if (x === n.ersatz) return true
+      if (gesehen.has(x)) return false
+      gesehen.add(x)
+      return [...x.kinder, ...(x.ersatzFuer ?? [])].some(weiter)
+    }
+    if ([...n.kinder, ...(n.ersatzFuer ?? [])].some(weiter))
+      meldungen.push({ stufe: 'warnung', text: `${n.bmk}: Ersatzversorgung ${n.ersatz.bmk} wird über ${n.bmk} selbst gespeist (Kreis über Ersatzversorgungen)`, id: n.k.id })
   }
 
   for (const d of p.datenverbindungen ?? []) {
@@ -243,6 +258,7 @@ export function analysiere(p: Projekt): Analyse {
     const phasen = s.leiter.filter((l) => l === 'L1' || l === 'L2' || l === 'L3').length
     if (s.dc) meldungen.push({ stufe: 'warnung', text: `${n.bmk}: Ersatzversorgung ${s.bmk} ist gleichstromseitig`, id: n.k.id })
     else if (n.pole === 3 && phasen < 3) meldungen.push({ stufe: 'warnung', text: `${n.bmk}: dreiphasig, aber Ersatzversorgung ${s.bmk} nur einphasig`, id: n.k.id })
+    else if (n.pole === 1 && n.phase && !s.leiter.includes(n.phase)) meldungen.push({ stufe: 'warnung', text: `${n.bmk}: Phase ${n.phase} ist in der Ersatzversorgung ${s.bmk} nicht vorhanden`, id: n.k.id })
     if (s.def.eigenversorgt && !n.nGeschaltet)
       meldungen.push({ stufe: 'info', text: `${n.bmk}: Ersatzstromerzeuger an 3-poligem Umschalter – prüfen, ob der N mitgeschaltet werden muss (DIN VDE 0100-551)`, id: n.k.id })
   }
