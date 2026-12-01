@@ -85,6 +85,7 @@ function komponenteAus(k: unknown, i: number): Komponente {
   const out: Komponente = { id: String(k.id), typ: String(k.typ) }
   if (k.name !== undefined) out.name = String(k.name)
   if (k.quelle !== undefined && k.quelle !== null && k.quelle !== '') out.quelle = String(k.quelle)
+  if (k.ersatzquelle !== undefined && k.ersatzquelle !== null && k.ersatzquelle !== '') out.ersatzquelle = String(k.ersatzquelle)
   if (k.pole !== undefined) {
     const pole = Number(k.pole)
     if (pole !== 1 && pole !== 2 && pole !== 3 && pole !== 4) throw new YamlFehler(`Komponente "${k.id}": pole muss 1, 2, 3 oder 4 sein`)
@@ -166,6 +167,7 @@ export function toYaml(p: Projekt): string {
       if (k.fest) o.fest = true
       if (k.name) o.name = k.name
       if (k.quelle) o.quelle = k.quelle
+      if (k.ersatzquelle) o.ersatzquelle = k.ersatzquelle
       if (k.pole) o.pole = k.pole
       if (k.voreilend) o.voreilend = true
       if (k.phase) o.phase = k.phase

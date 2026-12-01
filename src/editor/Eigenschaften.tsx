@@ -82,9 +82,17 @@ export function Eigenschaften({ projekt, analyse, id, onAendern, onProjekt, onLo
       <label>Bezeichnung
         <input value={k.name ?? ''} placeholder={def.label} onChange={(e) => setze({ name: e.target.value || undefined })} />
       </label>
-      {!def.wurzel && !def.potential && !def.hilfs && (
-        <label>Quelle (vorgeschaltet)
+      {!def.wurzel && !def.eigenversorgt && !def.potential && !def.hilfs && (
+        <label>{def.zweiEingaenge ? 'Eingang I (Netz)' : 'Quelle (vorgeschaltet)'}
           <select value={k.quelle ?? ''} onChange={(e) => setze({ quelle: e.target.value || undefined })}>
+            <option value="">– nicht angeschlossen –</option>
+            {quellen.map((q) => <option key={q.id} value={q.id}>{q.id}{q.name ? ` – ${q.name}` : ''}</option>)}
+          </select>
+        </label>
+      )}
+      {def.zweiEingaenge && (
+        <label>Eingang II (Ersatzversorgung)
+          <select value={k.ersatzquelle ?? ''} onChange={(e) => setze({ ersatzquelle: e.target.value || undefined })}>
             <option value="">– nicht angeschlossen –</option>
             {quellen.map((q) => <option key={q.id} value={q.id}>{q.id}{q.name ? ` – ${q.name}` : ''}</option>)}
           </select>
@@ -166,6 +174,7 @@ export function Eigenschaften({ projekt, analyse, id, onAendern, onProjekt, onLo
               type={pd.art === 'zahl' ? 'number' : 'text'}
               step="any"
               value={wert === undefined ? '' : String(wert)}
+              placeholder={pd.standard !== undefined && pd.standard !== '' ? String(pd.standard) : undefined}
               onChange={(e) => setzeParam(pd.key, pd.art === 'zahl' && e.target.value !== '' ? Number(e.target.value) : e.target.value)}
             />
           </label>
@@ -178,7 +187,7 @@ export function Eigenschaften({ projekt, analyse, id, onAendern, onProjekt, onLo
       </div>
       {!def.wurzel && !def.potential && !def.hilfs && (
         <>
-          <div className="eig-abschnitt">Zuleitung</div>
+          <div className="eig-abschnitt">{def.eigenversorgt ? 'Abgangsleitung' : 'Zuleitung'}</div>
           <div className="reihe">
             {(['typ', 'querschnitt'] as const).map((feld) => (
               <AuswahlFrei
