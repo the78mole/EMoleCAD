@@ -93,7 +93,7 @@ export function GistListe({ onSchliessen, onOeffnen, onEinstellungen }: Props) {
                   <li key={g.id}>
                     <div className="gist-info">
                       <b title={g.titel}>{g.titel}</b>
-                      <small>{datum(g.geaendert)}{g.mitLogo ? ' · mit Logo' : ''} · <a href={g.url} target="_blank" rel="noopener noreferrer">auf GitHub</a></small>
+                      <small>{datum(g.geaendert)} · <a href={g.url} target="_blank" rel="noopener noreferrer">auf GitHub</a></small>
                     </div>
                     {loeschen?.id === g.id ? (
                       <div className="gist-aktionen">

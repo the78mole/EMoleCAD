@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import type { BlattLogo } from '../schematic/blatt'
 import { gistFuerPlan, gistMerken, planSchluessel, useGistZugang } from '../einstellungen/gist'
 import { gistAktualisieren, gistAnlegen, gistFragment, type GistStand } from '../teilen/gist'
 import { basisAdresse, type TeilModus } from '../teilen/link'
@@ -10,8 +9,6 @@ interface Props {
   /** Name der gespeicherten Datei, unterscheidet Pläne mit gleichem Titel */
   datei?: string
   yaml: string
-  /** schon verkleinertes Logo oder undefined (ohne Logo) */
-  logo?: BlattLogo
   /** Logo fertig verkleinert und YAML fehlerfrei */
   bereit: boolean
   modus: TeilModus
@@ -20,7 +17,7 @@ interface Props {
 }
 
 /** Reiter „Dienste“ → GitHub Gist: geheimes Gist anlegen/aktualisieren, kurzen Link anzeigen. */
-export function GistBereich({ titel, datei, yaml, logo, bereit, modus, onEinstellungen }: Props) {
+export function GistBereich({ titel, datei, yaml, bereit, modus, onEinstellungen }: Props) {
   const zugang = useGistZugang()
   const schluessel = zugang ? planSchluessel(zugang.login, titel, datei) : undefined
   /** gemerktes Gist zusammen mit dem Schlüssel, zu dem es gehört */
@@ -51,7 +48,7 @@ export function GistBereich({ titel, datei, yaml, logo, bereit, modus, onEinstel
     const n = ++nr.current
     setLaeuft(true)
     setMeldung(undefined)
-    const plan = { titel, yaml, logo }
+    const plan = { titel, yaml }
     try {
       let s = !neu && stand ? await gistAktualisieren(zugang.token, stand.id, plan) : undefined
       const weg = !neu && stand && !s
@@ -81,7 +78,7 @@ export function GistBereich({ titel, datei, yaml, logo, bereit, modus, onEinstel
       <div className="teilen-status">
         {!geladen ? 'Lese…' : stand
           ? <>Der Plan „{titel}“ liegt bereits als geheimes Gist <code>{stand.id.slice(0, 8)}…</code> vor{stand.version > 0 ? ` (Version ${stand.version})` : ''}. „Aktualisieren“ ersetzt den Inhalt, GitHub behält die alten Versionen.</>
-          : <>Der Plan „{titel}“ wurde noch nicht als Gist geteilt. „Gist anlegen“ speichert YAML{logo ? ' und Logo' : ''} als geheimes Gist unter <b>{zugang.login}</b>.</>}
+          : <>Der Plan „{titel}“ wurde noch nicht als Gist geteilt. „Gist anlegen“ speichert ihn als geheimes Gist unter <b>{zugang.login}</b>.</>}
       </div>
       <div className="dialog-knoepfe">
         <button className="primaer" disabled={!bereit || !geladen || laeuft} onClick={() => void hochladen(false)}>

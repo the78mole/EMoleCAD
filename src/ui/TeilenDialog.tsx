@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BlattLogo } from '../schematic/blatt'
-import { parseYaml } from '../model/yaml'
+import { parseYaml, yamlLogoSetzen } from '../model/yaml'
+import { usePlanLogo } from '../einstellungen/planlogo'
 import { basisAdresse, kodiere, LINK_WARNUNG, LINK_ZU_LANG, type TeilModus } from '../teilen/link'
 import { logoFuerLink } from '../teilen/logo'
 import { GistBereich } from './GistBereich'
@@ -15,8 +16,10 @@ interface Props {
   titel: string
   /** Name der gespeicherten Datei (für die Zuordnung zum Gist) */
   datei?: string
-  /** Logo, das gerade im Schriftfeld steht (geteiltes Logo oder eigenes aus den Einstellungen) */
-  logo?: BlattLogo
+  /** `logo` aus dem Plan (Bilddaten oder https-Adresse), falls gesetzt */
+  planLogo?: string
+  /** Logo aus den Einstellungen */
+  eigenesLogo?: BlattLogo
   onSchliessen(): void
   /** Bei zu langem Link: stattdessen als Datei speichern */
   onDatei(): void
@@ -27,7 +30,7 @@ interface Props {
 const kb = (n: number) => (n < 1024 ? `${n} Zeichen` : `${(n / 1024).toFixed(1).replace('.', ',')} KB`)
 
 /** Plan teilen: als Link mit dem ganzen Plan oder über einen Dienst (GitHub Gist), wahlweise nur zum Ansehen oder zum Bearbeiten. */
-export function TeilenDialog({ yaml, titel, datei, logo, onSchliessen, onDatei, onEinstellungen }: Props) {
+export function TeilenDialog({ yaml, titel, datei, planLogo, eigenesLogo, onSchliessen, onDatei, onEinstellungen }: Props) {
   const hintergrund = useRef<HTMLDivElement>(null)
   const [art, setArtState] = useState<Art>(() => { try { return localStorage.getItem(ART_SCHLUESSEL) === 'dienste' ? 'dienste' : 'link' } catch { return 'link' } })
   const setArt = (a: Art) => {
@@ -36,10 +39,13 @@ export function TeilenDialog({ yaml, titel, datei, logo, onSchliessen, onDatei, 
   }
   const [hilfe, setHilfe] = useState(false)
   const [modus, setModus] = useState<TeilModus>('lesen')
+  /** Hat der Plan schon ein Logo, geht es mit dem YAML mit; sonst kann das eigene aus den Einstellungen hinein */
+  const planLogoStand = usePlanLogo(planLogo)
+  const logo = planLogo ? undefined : eigenesLogo
   /** undefined = Vorgabe (mit Logo, sobald eines da ist; das Logo lädt beim Start asynchron) */
   const [mitLogoWahl, setMitLogo] = useState<boolean>()
-  const mitLogo = mitLogoWahl ?? !!logo
-  /** verkleinertes Logo, gemerkt zusammen mit dem Logo, aus dem es entstand */
+  const mitLogo = mitLogoWahl ?? (!!planLogo || !!logo)
+  /** verkleinertes Logo aus den Einstellungen, gemerkt zusammen mit dem Logo, aus dem es entstand */
   const [verkleinert, setVerkleinert] = useState<{ quelle: BlattLogo; l: BlattLogo; fehler?: boolean }>()
   const linkLogo = logo && verkleinert?.quelle === logo ? verkleinert : undefined
   /** erzeugter Link zusammen mit den Eingaben, aus denen er entstand */
@@ -68,18 +74,27 @@ export function TeilenDialog({ yaml, titel, datei, logo, onSchliessen, onDatei, 
   const yamlFehler = useMemo(() => { try { parseYaml(yaml); return undefined } catch (e) { return (e as Error).message } }, [yaml])
   const l = mitLogo && logo ? linkLogo?.l : undefined
   const logoBereit = !mitLogo || !logo || !!linkLogo
-  const schluessel = JSON.stringify([modus, yaml, l?.daten ?? ''])
+  /** YAML, das geteilt wird: mit Logo im Plan, ohne, oder mit dem eingesetzten eigenen Logo */
+  const teil = useMemo(() => {
+    if (yamlFehler) return undefined
+    const ohne = planLogo ? yamlLogoSetzen(yaml, undefined) : yaml
+    if (!mitLogo) return { yaml: ohne }
+    if (planLogo) return { yaml, ohne }
+    return l ? { yaml: yamlLogoSetzen(yaml, l.daten), ohne } : { yaml }
+  }, [yaml, yamlFehler, planLogo, mitLogo, l])
+  const teilYaml = teil?.yaml
+  const schluessel = JSON.stringify([modus, teilYaml ?? ''])
   useEffect(() => {
-    if (!logoBereit || yamlFehler) return
+    if (!logoBereit || !teil) return
     let aktiv = true
     const basis = basisAdresse()
-    Promise.all([kodiere({ modus, yaml, logo: l }), l ? kodiere({ modus, yaml }) : undefined]).then(([mit, ohne]) => {
+    Promise.all([kodiere({ modus, yaml: teil.yaml }), teil.ohne !== undefined ? kodiere({ modus, yaml: teil.ohne }) : undefined]).then(([mit, ohne]) => {
       if (!aktiv) return
       setErzeugt({ link: `${basis}#${mit}`, ohneLogo: ohne ? basis.length + 1 + ohne.length : undefined, schluessel })
       setFehler(undefined)
     }, (e) => { if (aktiv) setFehler((e as Error).message) })
     return () => { aktiv = false }
-  }, [modus, yaml, l, logoBereit, yamlFehler, schluessel])
+  }, [modus, teil, logoBereit, schluessel])
 
   // nur ein Link, der zu den aktuellen Eingaben passt, darf kopiert werden
   const link = !yamlFehler && erzeugt?.schluessel === schluessel ? erzeugt.link : undefined
@@ -123,12 +138,14 @@ export function TeilenDialog({ yaml, titel, datei, logo, onSchliessen, onDatei, 
             <input type="radio" name="teilen-modus" checked={modus === 'bearbeiten'} onChange={() => setModus('bearbeiten')} />
             <span><b>Bearbeiten</b><br /><small>Öffnet den Plan beim Empfänger im Editor als eigene Kopie. Änderungen kommen nicht automatisch zu dir zurück.</small></span>
           </label>
-          <label className="check" title={logo ? undefined : 'In den Einstellungen (⚙) ist kein Logo hinterlegt'}>
-            <input type="checkbox" checked={mitLogo && !!logo} disabled={!logo} onChange={(e) => setMitLogo(e.target.checked)} />
+          <label className="check" title={planLogo || logo ? undefined : 'Weder im Plan noch in den Einstellungen (⚙) ist ein Logo hinterlegt'}>
+            <input type="checkbox" checked={mitLogo && (!!planLogo || !!logo)} disabled={!planLogo && !logo} onChange={(e) => setMitLogo(e.target.checked)} />
             Logo mitschicken{logo && mitLogo && linkLogo?.fehler ? ' (konnte nicht verkleinert werden, geht in Originalgröße mit)' : ''}
-            {logo && <img className="teilen-logo" src={(linkLogo?.l ?? logo).daten} alt="" />}
+            {(planLogoStand.logo ?? linkLogo?.l ?? logo) && <img className="teilen-logo" src={(planLogoStand.logo ?? linkLogo?.l ?? logo)!.daten} alt="" />}
           </label>
-          {logo && <p className="dialog-hinweis">Das Logo wird auf {linkLogo && !linkLogo.fehler ? `${linkLogo.l.breite} × ${linkLogo.l.hoehe}` : 'max. 160'} px verkleinert und ersetzt beim Empfänger nur für diesen Plan sein eigenes Logo.</p>}
+          {planLogo
+            ? <p className="dialog-hinweis">{planLogo.startsWith('https:') ? 'Der Plan verweist auf das Logo unter seiner Adresse; der Empfänger lädt es von dort.' : 'Das Logo steckt im Plan (YAML) und geht mit.'} Es ersetzt beim Empfänger nur für diesen Plan sein eigenes Logo.</p>
+            : logo && <p className="dialog-hinweis">Das Logo aus den Einstellungen wird auf {linkLogo && !linkLogo.fehler ? `${linkLogo.l.breite} × ${linkLogo.l.hoehe}` : 'max. 160'} px verkleinert in den geteilten Plan geschrieben. Es ersetzt beim Empfänger nur für diesen Plan sein eigenes Logo; dein Entwurf bleibt unverändert.</p>}
           {yamlFehler && <p className="dialog-hinweis fehler">Das YAML enthält einen Fehler und kann so nicht geteilt werden: {yamlFehler}</p>}
         </section>
         {art === 'link' ? (
@@ -152,7 +169,7 @@ export function TeilenDialog({ yaml, titel, datei, logo, onSchliessen, onDatei, 
             {teilen && <div className="dialog-knoepfe"><button onClick={teilen} disabled={!link || zuLang}>Teilen…</button></div>}
           </section>
         ) : (
-          <GistBereich titel={titel} datei={datei} yaml={yaml} logo={l} bereit={logoBereit && !yamlFehler} modus={modus} onEinstellungen={onEinstellungen} />
+          <GistBereich titel={titel} datei={datei} yaml={teilYaml ?? yaml} bereit={logoBereit && !!teilYaml} modus={modus} onEinstellungen={onEinstellungen} />
         )}
         <div className="teilen-fuss">
           <button onClick={() => { onSchliessen(); onDatei() }}><span aria-hidden="true">🗎</span> Als Datei speichern…</button>

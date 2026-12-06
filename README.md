@@ -50,6 +50,17 @@ Menü **Datei** (oben rechts) und Knopf **Speichern**:
 - Ungespeicherte Änderungen werden mit ● neben dem Dateinamen markiert, beim Schließen des Tabs gibt es eine Warnung. Zusätzlich liegt immer ein Entwurf im Browser (localStorage), sodass nach einem Absturz nichts verloren geht.
 - Speicherorte sind austauschbar (`src/speicher/`): jeder Ort implementiert `oeffnen`, `laden`, `speichern`, `speichernUnter`. Lokal ist umgesetzt; GitHub, Nextcloud (WebDAV) und Google Drive werden dort als weitere Speicherorte angehängt.
 
+### Logo im Plan
+
+Ein Plan kann sein eigenes Logo fürs Schriftfeld mitbringen, als letzte Zeile im YAML:
+
+```yaml
+logo: https://example.org/logos/firma.svg      # öffentliche Bilddatei
+logo: data:image/png;base64,iVBORw0KGgo…       # oder eingebettete Bilddaten (PNG, JPG, SVG)
+```
+
+Es hat Vorrang vor dem Logo aus den Einstellungen und geht mit Datei, Link und Gist automatisch mit. Eingebettete Bilddaten zeigt der YAML-Editor eingeklappt als „… KB Bilddaten …“. Eine Adresse muss `https://` sein, und der Server muss das Bild für andere Seiten freigeben (CORS), sonst erscheint ein Hinweis über dem Plan und das eigene Logo bleibt stehen.
+
 ### Teilen
 
 Knopf **Teilen** (oben rechts) öffnet einen Dialog mit zwei Reitern, nach dem Vorbild des „Code“-Menüs auf GitHub:
@@ -61,7 +72,7 @@ In beiden Fällen wählbar:
 
 - **Nur lesen**: Der Empfänger sieht nur die Planansicht mit SVG- und PDF-Export. Sein eigener Entwurf bleibt unberührt; **Zu meinem Entwurf** führt zurück. Das ist eine Ansichtsart, kein Schutz: Wer den Link hat, hat auch das YAML.
 - **Bearbeiten**: Der Plan öffnet sich im Editor als neuer Entwurf. Hat der Empfänger ungespeicherte Änderungen, fragt EMoleCAD vorher (erst speichern, verwerfen, nur ansehen oder abbrechen).
-- **Logo mitschicken** (optional): Das Logo aus den Einstellungen wird auf max. 160 px verkleinert (typisch 3 bis 10 KB) und hat beim Empfänger für diesen Plan Vorrang vor seinem eigenen Logo, ohne dessen Einstellung zu ändern.
+- **Logo mitschicken** (optional): Steht im Plan schon ein `logo:`, geht es mit. Sonst wird das Logo aus den Einstellungen auf max. 160 px verkleinert (typisch 3 bis 10 KB) als `logo:` in den geteilten Plan geschrieben (dein Entwurf bleibt unverändert). Beim Empfänger hat es für diesen Plan Vorrang vor seinem eigenen Logo, ohne dessen Einstellung zu ändern.
 
 Der Dialog zeigt die Linklänge; ab etwa 12 KB warnt er, weil manche Messenger und Mailprogramme lange Links kürzen, ab 64 KB empfiehlt er die Datei. Aus der Offline-Datei `molecad.html` erzeugte Links zeigen auf die öffentliche Seite.
 
