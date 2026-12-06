@@ -391,7 +391,9 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
     const n = a.knoten.get(id)
     return !!n && lagen.has(n) && !inKette.has(n) && !seiteAuf.has(n)
   }))
-  const yNetz = Math.max(rowTop0 + zeilen * H - 2, paUnterKanal ? kanal.y0 + (kanalVerb.size - 1) * KANAL_SPUR + 7 + 6 : 0)
+  // `let`: muss die PA-Schiene unter Geräte und Leitungen ausweichen, rückt die Netzangabe nach dem
+  // Zeichnen der Schiene noch tiefer (die davon abhängigen Teile werden deshalb erst danach gezeichnet)
+  let yNetz = Math.max(rowTop0 + zeilen * H - 2, paUnterKanal ? kanal.y0 + (kanalVerb.size - 1) * KANAL_SPUR + 7 + 6 : 0)
 
   const cx: Cx = (l, leiter, liste = l.n.leiter) => {
     if (!allp) return l.x
@@ -442,6 +444,9 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
 
   for (const l of lagen.values()) if (paIds.has(l.n.k.id)) l.pa = true
 
+  /** Zeichenschritte, die von yNetz abhängen: erst nach der PA-Schiene ausführen */
+  const amNetz: (() => void)[] = []
+
   // --- Komponenten ---
   for (const l of lagen.values()) {
     const n = l.n
@@ -452,7 +457,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
       if (!eltern && n.def.wurzel && allp && le === 'PE' && o.netz.form !== 'TN-S') continue // PE entsteht im HAK bzw. am Erder
       if (l.kette) {
         // Energiefluss von unten nach oben
-        if (!eltern) svg.linie(xx, l.symBot, xx, yNetz, { farbe: fa })
+        if (!eltern) amNetz.push(() => svg.linie(xx, l.symBot, xx, yNetz, { farbe: fa }))
         else {
           const ex = allp && eltern.n.leiter.includes(le) ? cx(eltern, le) : xx
           const ym = (eltern.symTop + l.symBot) / 2
@@ -477,8 +482,11 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
       // Fortsetzung der Abgänge eines Geräts von einem anderen Blatt: nur die Leitung, kein Symbol
       for (const le of allp ? l.aus : (['L1'] as LeiterName[])) svg.linie(cx(l, le, l.aus), l.symTop, cx(l, le, l.aus), l.symBot, { farbe: farbe(le) })
       if (!eltern && l.kette && bezug.zufuehrung) {
-        zufuehrung(svg, l, allp, cx, yNetz, bezug.zufuehrung, vw, bezug.nr)
-        if (!allp) leiterZahl(svg, { ...l, aufwaerts: true }, yNetz, !!o.farbig)
+        const z = bezug.zufuehrung, nr = bezug.nr
+        amNetz.push(() => {
+          zufuehrung(svg, l, allp, cx, yNetz, z, vw, nr)
+          if (!allp) leiterZahl(svg, { ...l, aufwaerts: true }, yNetz, !!o.farbig)
+        })
       }
       continue
     }
@@ -489,10 +497,15 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
       vw.anker(ANKER.ab(nach), l.x, spitze)
       continue
     }
-    if (!eltern && n.def.wurzel) einspeisung(svg, l, cx, o, allp, farbe, l.kette ? yNetz : undefined)
-    else if (!eltern && l.kette && bezug?.zufuehrung) {
-      zufuehrung(svg, l, allp, cx, yNetz, bezug.zufuehrung, vw, bezug.nr)
-      if (!allp) leiterZahl(svg, { ...l, aufwaerts: true }, yNetz, !!o.farbig)
+    if (!eltern && n.def.wurzel) {
+      if (l.kette) amNetz.push(() => einspeisung(svg, l, cx, o, allp, farbe, yNetz))
+      else einspeisung(svg, l, cx, o, allp, farbe, undefined)
+    } else if (!eltern && l.kette && bezug?.zufuehrung) {
+      const z = bezug.zufuehrung, nr = bezug.nr
+      amNetz.push(() => {
+        zufuehrung(svg, l, allp, cx, yNetz, z, vw, nr)
+        if (!allp) leiterZahl(svg, { ...l, aufwaerts: true }, yNetz, !!o.farbig)
+      })
     }
     else if (!allp && eltern && !l.kette) leiterZahl(svg, l, l.steig?.y.L1 ?? eltern.busY.L1, !!o.farbig)
     if (allp) symbolAllpolig(svg, l, cx, farbe, o)
@@ -539,7 +552,18 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
     svg.rechteck(r.x0, y0, r.x1 - r.x0, r.y1 - y0, { farbe: '#444', fuellung: 'none', breite: 0.25, strich: '2 0.8 0.4 0.8' })
     svg.text(r.x0 + 0.8, y0 + 2, ort, { groesse: 1.6, farbe: '#444', fett: true })
   }
-  const pa = potentialausgleich(svg, a, eigene, o, allp, cx, { x: 6 + kopfBreite, y: yNetz - 8 }, vw, paUnterKanal ? daten.kanal : undefined)
+  // Belegte Flächen, durch die die PA-Schiene nicht laufen darf: Schaltzeichen samt Beschriftung,
+  // Klemmleisten und der Steuerleitungskanal
+  const belegt: Rechteck[] = [...eigene.values()].filter((l) => !l.kette).map((l) => {
+    const g = geometrie(l, allp, cx)
+    return { x0: l.x - g.hb, y0: g.oben, x1: Math.max(l.x + g.hb, beschriftungsEnde(l)), y1: g.unten }
+  })
+  belegt.push(...klemmOrte)
+  if (daten.kanal) belegt.push(daten.kanal)
+  const pa = potentialausgleich(svg, a, eigene, o, allp, cx, { x: 6 + kopfBreite, y: yNetz - 8 }, vw, paUnterKanal ? daten.kanal : undefined, { belegt, datenUnten: daten.unten })
+  // Schiene ausgewichen: Netzangabe darunter, damit die Anschlussleitungen sie nicht kreuzen
+  if (pa.tief !== undefined) yNetz = Math.max(yNetz, pa.tief + 6)
+  for (const f of amNetz) f()
   for (const l of eigene.values()) vw.orte.set(l.n.k.id, { x: l.x, y: (l.symTop + l.symBot) / 2 })
   breite = Math.max(breite, pa.rechts + 4, daten.rechts + 4)
 
@@ -923,9 +947,19 @@ const PA_FARBE = '#2e9e3e'
 
 /** Zeichnet Potentialausgleichsschienen und ihre Verbindungen (eigene Verkabelung, getrennt vom Strompfad).
  *  Gibt die unterste belegte y-Position zurück. */
-function potentialausgleich(svg: Svg, a: Analyse, lagen: Map<Knoten, Lage>, o: PlanOptionen, allp: boolean, cx: Cx, frei: { x: number; y: number }, vw: Verweise, kanal?: KanalBereich): { unten: number; rechts: number } {
+interface Rechteck { x0: number; y0: number; x1: number; y1: number }
+
+/**
+ * Potentialausgleich: PA-Schienen mit ihren Anschlussleitungen und direkte PA-Verbindungen.
+ * `frei.belegt`: Flächen (Schaltzeichen, Klemmleisten, Kanal), die die Schiene nicht schneiden darf;
+ * sonst weicht sie unter diese und unter die Steuerleitungen (`datenUnten`) aus. `tief` meldet dann
+ * die Schienenhöhe, damit die Netzangabe darunter rückt.
+ */
+function potentialausgleich(svg: Svg, a: Analyse, lagen: Map<Knoten, Lage>, o: PlanOptionen, allp: boolean, cx: Cx, frei: { x: number; y: number }, vw: Verweise, kanal?: KanalBereich,
+  hindernis?: { belegt: Rechteck[]; datenUnten: number }): { unten: number; rechts: number; tief?: number } {
   const liste = o.pa ?? []
   if (!a.potential.length && !liste.length) return { unten: 0, rechts: 0 }
+  let tief: number | undefined
   const fa = o.farbig ? PA_FARBE : '#000'
   const nachId = new Map([...lagen.values()].map((l) => [l.n.k.id, l]))
   const stil = { farbe: fa, breite: 0.35 }
@@ -980,15 +1014,39 @@ function potentialausgleich(svg: Svg, a: Analyse, lagen: Map<Knoten, Lage>, o: P
     // die Anschlussleitungen kreuzen dessen Spuren rechtwinklig
     // (kanal wird nur übergeben, wenn die Verteilung angeschlossen ist; die Netzangabe ist dann schon tiefer gesetzt)
     if (kanal && y > kanal.y0 - 3 && ans.some((v) => !v.l.kette)) y = Math.max(y, kanal.y1 + 7)
+    const p = pas.k.params ?? {}
+    const erder = p.erder && p.erder !== 'ohne' ? String(p.erder) : ''
+    const texte = [pas.k.name ?? 'Potentialausgleichsschiene', erder + (p.querschnitt ? `, ${p.querschnitt} mm²` : '')]
+    // Lage der Schiene in der Waagerechten für eine Höhe y
+    const lage = (y: number) => {
+      // Geräte der Einspeisekette auf Schienenhöhe werden direkt waagerecht angefahren
+      const direkt = ans.filter((v) => v.l.kette && Math.abs(v.a.p[1] - y) < 0.01)
+      const senk = ans.filter((v) => !direkt.includes(v))
+      const xs = senk.map((v) => v.a.x)
+      const links = direkt.length ? Math.max(...direkt.map((v) => v.a.p[0])) + 14 : frei.x
+      const x0 = xs.length ? Math.min(Math.min(...xs) - 4, Math.max(links, Math.min(...xs) - 4)) : links
+      const fernX = fern.map((_, i) => Math.max(x0 + 4, ...xs.map((x) => x + 6)) + i * 6)
+      const x1 = Math.max(x0 + 24, ...xs.map((x) => x + 6), ...fernX.map((x) => x + 4))
+      return { direkt, senk, xs, x0, x1, fernX }
+    }
+    let { direkt, senk, xs, x0, x1, fernX } = lage(y)
+    if (hindernis) {
+      // Schiene (samt Verweisen darunter), BMK rechts darüber, Bezeichnung und Erder rechts darunter
+      const tx = x1 + 2, xe = tx + Math.max(...texte.map((t) => t.length)) * 0.95
+      const flaechen: Rechteck[] = [
+        { x0: x0 - 1, x1, y0: y - 1, y1: y + (fern.length ? 8 : 1) },
+        { x0: tx, x1: tx + pas.bmk.length * 1.5, y0: y - 2.8, y1: y },
+        { x0: tx, x1: xe, y0: y + 0.8, y1: y + (erder ? 5.5 : 3) },
+      ]
+      const im = (r: Rechteck) => r.x1 > x0 - 1 && r.x0 < xe
+      if (hindernis.belegt.some((r) => flaechen.some((f) => r.x1 > f.x0 && r.x0 < f.x1 && r.y1 > f.y0 && r.y0 < f.y1))) {
+        // unter alle Geräte und Leitungen in diesem Bereich, die Anschlussleitungen kreuzen dann rechtwinklig
+        y = Math.max(y, hindernis.datenUnten, ...hindernis.belegt.filter(im).map((r) => r.y1)) + 6
+        tief = Math.max(tief ?? -Infinity, y + (fern.length ? 8 : 0))
+        ;({ direkt, senk, xs, x0, x1, fernX } = lage(y))
+      }
+    }
     yFrei = y + 12
-    // Geräte der Einspeisekette auf Schienenhöhe werden direkt waagerecht angefahren
-    const direkt = ans.filter((v) => v.l.kette && Math.abs(v.a.p[1] - y) < 0.01)
-    const senk = ans.filter((v) => !direkt.includes(v))
-    const xs = senk.map((v) => v.a.x)
-    const links = direkt.length ? Math.max(...direkt.map((v) => v.a.p[0])) + 14 : frei.x
-    const x0 = xs.length ? Math.min(Math.min(...xs) - 4, Math.max(links, Math.min(...xs) - 4)) : links
-    const fernX = fern.map((_, i) => Math.max(x0 + 4, ...xs.map((x) => x + 6)) + i * 6)
-    const x1 = Math.max(x0 + 24, ...xs.map((x) => x + 6), ...fernX.map((x) => x + 4))
     fern.forEach((z, i) => {
       const fx = fernX[i]
       svg.linie(fx, y, fx, y + 5, stil)
@@ -1008,8 +1066,6 @@ function potentialausgleich(svg: Svg, a: Analyse, lagen: Map<Knoten, Lage>, o: P
     // Schiene mit Klemmpunkten
     svg.rechteck(x0, y - 0.6, x1 - x0, 1.2, { farbe: fa, fuellung: '#fff', breite: 0.35 })
     for (const x of xs) svg.punkt(x, y, fa, 0.45)
-    const p = pas.k.params ?? {}
-    const erder = p.erder && p.erder !== 'ohne' ? String(p.erder) : ''
     const tx = x1 + 2
     svg.text(tx, y - 0.4, pas.bmk, { groesse: 2.3, fett: true })
     svg.text(tx, y + 2.4, pas.k.name ?? 'Potentialausgleichsschiene', { groesse: 1.8 })
@@ -1022,7 +1078,6 @@ function potentialausgleich(svg: Svg, a: Analyse, lagen: Map<Knoten, Lage>, o: P
     schienen.set(id, { x0, x1, y })
     vw.orte.set(id, { x: (x0 + x1) / 2, y })
     // Beschriftung rechts der Schiene (ca. 0,95 mm je Zeichen bei 1,8 mm Schrift)
-    const texte = [pas.k.name ?? 'Potentialausgleichsschiene', erder + (p.querschnitt ? `, ${p.querschnitt} mm²` : '')]
     rechts = Math.max(rechts, tx + Math.max(...texte.map((t) => t.length)) * 0.95)
     unten = Math.max(unten, y + 7)
   }
@@ -1068,7 +1123,7 @@ function potentialausgleich(svg: Svg, a: Analyse, lagen: Map<Knoten, Lage>, o: P
     svg.linie(qa.x, y, qb.x, y, stil)
     unten = Math.max(unten, y + 2)
   }
-  return { unten, rechts }
+  return { unten, rechts, tief }
 }
 
 function istNachfahr(n: Knoten, vorfahr: Knoten): boolean {
