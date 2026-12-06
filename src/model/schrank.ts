@@ -28,7 +28,7 @@ export interface Zeile {
   /** N/PE-Leiste oben/unten in dieser Zeile (Höhe in mm) */
   npeOben?: number
   npeUnten?: number
-  /** Zählerplätze: Bauform und Anzahl Plätze */
+  /** Zählerplätze: Bauform und Anzahl Plätze (Dreipunkt: 1 = Zähler, 2 und 3 = Zählerbauch) */
   platz?: 'ehz' | 'dreipunkt'
   plaetze?: number
   /** Stabiler Schlüssel, um Belegungen beim Umbau eines Felds mitzunehmen */
@@ -99,20 +99,51 @@ export function zeilen(f: Feld, s: Schrank, blockIds?: string[]): Zeile[] {
     z.push(reihe('rfz', 'RfZ', 150, 'RfZ', true))
     z.push({ art: 'platz', bereich: 'zaehlerfeld', name: 'Zählerfeld', platz: 'ehz', plaetze: 2, h: 300, schluessel: 'Z0', beginn: true })
   } else if (f.vorlage === 'dreipunkt') {
-    z.push({ art: 'platz', bereich: 'zaehlerfeld', name: 'Zählerfeld', platz: 'dreipunkt', plaetze: 1, h: 450, schluessel: 'Z0', beginn: true })
+    z.push({ art: 'platz', bereich: 'zaehlerfeld', name: 'Zählerfeld', platz: 'dreipunkt', plaetze: 3, h: 450, schluessel: 'Z0', beginn: true })
   } else {
-    z.push({ art: 'platz', bereich: 'zaehlerfeld', name: 'Zählerfeld', platz: 'dreipunkt', plaetze: 1, h: 375, schluessel: 'Z0', beginn: true })
-    z.push({ art: 'platz', bereich: 'zaehlerfeld', name: 'Zählerfeld', platz: 'dreipunkt', plaetze: 1, h: 375, schluessel: 'Z1' })
+    z.push({ art: 'platz', bereich: 'zaehlerfeld', name: 'Zählerfeld', platz: 'dreipunkt', plaetze: 3, h: 375, schluessel: 'Z0', beginn: true })
+    z.push({ art: 'platz', bereich: 'zaehlerfeld', name: 'Zählerfeld', platz: 'dreipunkt', plaetze: 3, h: 375, schluessel: 'Z1' })
   }
   z.push({ ...reihe('nar', 'NAR · Sammelschienen', 300, 'N', true), sammelschiene: true })
   return z
 }
 
-/** Lage und Größe eines Zählerplatzes p (1, 2) in einer Platz-Zeile, in mm ab linkem Feldrand bzw. Zeilenoberkante */
-export function platzMass(z: Zeile, p: number) {
-  const w = z.platz === 'ehz' ? 100 : 180
-  const h = z.platz === 'ehz' ? 200 : Math.min(330, z.h - 60)
-  return { l: z.platz === 'ehz' ? (p === 1 ? 20 : 130) : 35, t: (z.h - h) / 2, w, h }
+export interface Platz {
+  p: number
+  /** zaehler: Zählerplatz (eHZ oder Dreipunkt); bauch: Raum im Bauch eines Dreipunktzählers */
+  art: 'zaehler' | 'bauch'
+  /** Lage und Größe in mm ab linkem Feldrand bzw. Zeilenoberkante */
+  l: number
+  t: number
+  w: number
+  h: number
+}
+
+/**
+ * Plätze einer Platz-Zeile. eHZ: zwei Zählerplätze. Dreipunkt: Platz 1 = Zähler, Plätze 2 und 3 = Zählerbauch
+ * (kurze Hutschiene unter dem Zähler, z. B. für SMGW oder Steuerbox). Ein Platz ohne Zähler nimmt auch andere
+ * Geräte auf (in der Praxis kurze Hutschienen), etwa einen Rundsteuerempfänger.
+ */
+export function plaetze(z: Zeile): Platz[] {
+  if (z.art !== 'platz') return []
+  if (z.platz === 'ehz') {
+    const t = (z.h - 200) / 2
+    return [{ p: 1, art: 'zaehler', l: 20, t, w: 100, h: 200 }, { p: 2, art: 'zaehler', l: 130, t, w: 100, h: 200 }]
+  }
+  const bh = z.h >= 450 ? 120 : 90
+  const mh = z.h - 35 - bh
+  const bt = 15 + mh + 10
+  return [
+    { p: 1, art: 'zaehler', l: 35, t: 15, w: 180, h: mh },
+    { p: 2, art: 'bauch', l: 35, t: bt, w: 87, h: bh },
+    { p: 3, art: 'bauch', l: 128, t: bt, w: 87, h: bh },
+  ]
+}
+
+/** Lage und Größe eines Platzes p in einer Platz-Zeile (Platz 1, wenn es p nicht gibt) */
+export function platzMass(z: Zeile, p: number): Platz {
+  const alle = plaetze(z)
+  return alle.find((x) => x.p === p) ?? alle[0] ?? { p, art: 'zaehler', l: 0, t: 0, w: 0, h: 0 }
 }
 
 /** Abstand der Hutschiene vom linken Feldrand (mm) */
@@ -242,7 +273,7 @@ export function eintragBreiteMm(e: Belegung, ks: Komponenten): number {
 export function ortGueltig(s: Schrank, o: Ort): boolean {
   const f = s.felder[o.seg - 1]
   const z = f ? zeilen(f, s)[o.zeile - 1] : undefined
-  return !!z && z.art !== 'leer' && (z.art !== 'platz' || o.teil <= (z.plaetze ?? 1))
+  return !!z && z.art !== 'leer' && (z.art !== 'platz' || plaetze(z).some((x) => x.p === o.teil))
 }
 
 /** Wo ist ein Gerät eingebaut? Einträge mit ungültigem Ort zählen nicht (das Gerät erscheint wieder in der Liste). */
@@ -314,9 +345,15 @@ export function pruefen(s: Schrank, ks: Komponenten, o: Ort, was: { id?: string;
   const w = k ? breiteMm(k) : Math.max(1, was.breite ?? 1) * TE
   if (z.art === 'leer') return 'Leerfeld'
   if (z.art === 'platz') {
-    if (!k || k.typ !== 'zaehler' || bauform(k) === 'hutschiene') return 'Zählerplatz nur für Zähler'
-    if (bauform(k) !== z.platz) return bauform(k) === 'ehz' ? 'eHZ-Zähler braucht einen eHZ-Platz' : 'Dreipunktzähler braucht einen Dreipunkt-Platz'
-    if (o.teil > (z.plaetze ?? 1)) return 'Platz fehlt'
+    const pl = plaetze(z).find((x) => x.p === o.teil)
+    if (!pl) return 'Platz fehlt'
+    if (k && aufZaehlerplatz(k)) {
+      if (pl.art === 'bauch') return 'Zähler gehört auf den Zählerplatz, nicht in den Zählerbauch'
+      if (bauform(k) !== z.platz) return bauform(k) === 'ehz' ? 'eHZ-Zähler braucht einen eHZ-Platz' : 'Dreipunktzähler braucht einen Dreipunkt-Platz'
+    } else if (w > pl.w + 0.01) {
+      // freier Zählerplatz bzw. Zählerbauch: kurze Hutschiene, jedes Gerät, das in die Breite passt
+      return `zu breit für den ${pl.art === 'bauch' ? 'Zählerbauch' : 'Zählerplatz'} (${Math.round(pl.w)} mm)`
+    }
   } else {
     if (k && aufZaehlerplatz(k)) return 'Zähler gehört auf einen Zählerplatz'
     if (z.sammelschiene && k && !['sls', 'spd'].includes(k.typ) && !mitAdapter(k)) return 'Auf die Sammelschienen nur SLS, SPD oder LS mit Adapter'
