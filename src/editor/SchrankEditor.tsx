@@ -4,7 +4,7 @@ import { aktualisieren, neuNummerieren } from '../model/ops'
 import {
   TE, aufZaehlerplatz, ausbauen, bauform, beschriftungEntfernen, beschriftungSetzen, bloecke, brauchtAdapter, breiteMm, einbauParams,
   einbauStandard, einbaubar, einbauen, einrasten, einbaureihenfolge, fundort, klemmenMass, komponentenMap, lageMm, mitAdapter,
-  neuerSchrank, ortLesen, ortText, ortVoll, pruefen, segmentVerschieben, teBreite, teJeReihe, teilVonMm, umbauen, zeilen, type Ort, type Zeile,
+  neuerSchrank, ortLesen, platzMass, ortText, ortVoll, pruefen, segmentVerschieben, teBreite, teJeReihe, teilVonMm, umbauen, zeilen, type Ort, type Zeile,
 } from '../model/schrank'
 import type { Belegung, Feld, FeldVorlage, Komponente, NpeLage, ParamWert, Projekt, Schrank } from '../model/types'
 
@@ -285,12 +285,6 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
       return <div className={`sg-geist${ziel.fehler ? ' schlecht' : ''}`} style={{ left: p.l * s, top: p.t * s, width: p.w * s, height: p.h * s }} />
     }
     return null
-  }
-
-  const platzMass = (z: Zeile, p: number) => {
-    const w = z.platz === 'ehz' ? 100 : 180
-    const h = z.platz === 'ehz' ? 200 : Math.min(330, z.h - 60)
-    return { l: z.platz === 'ehz' ? (p === 1 ? 20 : 130) : 35, t: (z.h - h) / 2, w, h }
   }
 
   const reihenfolge = segOrdnung ?? schrank.felder.map((_, i) => i)

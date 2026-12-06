@@ -197,3 +197,36 @@ describe('Schrankrahmen im Plan', () => {
     expect(r).toBe(r0)
   })
 })
+
+describe('Schrankblätter', () => {
+  it('erzeugt Frontansicht und Beschriftungsstreifen je belegtem Schrank', async () => {
+    const { schrankSeiten, streifen, frontMassstab } = await import('../schematic/schrankBlatt')
+    const { VORLAGEN, zeichenflaeche } = await import('../schematic/blatt')
+    const p = parseYaml(YAML)
+    const s = p.schraenke![0]
+    const ks = komponentenMap(p)
+    const st = streifen(s, ks)
+    // belegte Reihen: NAR 1:5, Block 3:1, 3:4, 3:5
+    expect(st.map((x) => x.titel.split(' · ')[1])).toEqual(['Reihe 1-1:5', 'Reihe 1-3:1', 'Reihe 1-3:4', 'Reihe 1-3:5'])
+    expect(st[0].breite).toBeCloseTo(12 * TE)
+    expect(st[0].etiketten[0]).toMatchObject({ x: 0, w: 3 * TE, oben: 'FC1' })
+    expect(st[3].etiketten[0]).toMatchObject({ x: 10 * TE, w: 2 * TE, oben: 'Reserve' })
+    // zu breite Reihe in Stücke zu ganzen TE geteilt
+    const halb = streifen(s, ks, 6.5 * TE)
+    expect(halb.filter((x) => x.titel.includes('1-3:5'))).toHaveLength(1)
+    expect(halb.find((x) => x.titel.includes('1-3:5'))!.titel).toContain('Teil 2/2, TE 7–12')
+    const a3 = VORLAGEN.find((v) => v.id === 'a3')!
+    const fl = zeichenflaeche(a3)
+    expect(frontMassstab(s, fl.w, fl.h)).toBe(5)
+    expect(frontMassstab(s, fl.w, 200)).toBe(10)
+    const seiten = schrankSeiten(p, a3)
+    expect(seiten).toHaveLength(2)
+    const b = seiten[0](3, 4)
+    expect(b.breite).toBe(420)
+    expect(b.svg).toContain('Schrankansicht +1 Zählerschrank')
+    expect(b.svg).toContain('3 / 4')
+    expect(seiten[1](4, 4).svg).toContain('Beschriftungsstreifen')
+    // ohne Belegung keine Blätter
+    expect(schrankSeiten({ ...p, schraenke: [{ ...s, belegung: [] }] }, a3)).toHaveLength(0)
+  })
+})

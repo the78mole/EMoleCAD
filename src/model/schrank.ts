@@ -108,6 +108,16 @@ export function zeilen(f: Feld, s: Schrank, blockIds?: string[]): Zeile[] {
   return z
 }
 
+/** Lage und Größe eines Zählerplatzes p (1, 2) in einer Platz-Zeile, in mm ab linkem Feldrand bzw. Zeilenoberkante */
+export function platzMass(z: Zeile, p: number) {
+  const w = z.platz === 'ehz' ? 100 : 180
+  const h = z.platz === 'ehz' ? 200 : Math.min(330, z.h - 60)
+  return { l: z.platz === 'ehz' ? (p === 1 ? 20 : 130) : 35, t: (z.h - h) / 2, w, h }
+}
+
+/** Abstand der Hutschiene vom linken Feldrand (mm) */
+export const FELD_RAND = 20
+
 // ---------- Geräte ----------
 
 /** Typen, die in einen Schrank eingebaut werden können */
