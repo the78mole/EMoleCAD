@@ -129,8 +129,10 @@ export const BIBLIOTHEK: TypDef[] = [
       { key: 'sicherung', label: 'Vorsicherung', art: 'zahl', einheit: 'A', standard: 63 },
       { key: 'sicherungstyp', label: 'Sicherungstyp', art: 'auswahl', frei: true, optionen: ['NH00 gG', 'NH1 gG', 'NH2 gG', 'NH3 gG', 'D02 gG'], standard: 'NH00 gG' },
       { key: 'netzbetreiber', label: 'Netzbetreiber', art: 'text', standard: '' },
+      // leer = Netzform des Projekts
+      { key: 'netzform', label: 'Netzform am HAK', art: 'auswahl', optionen: ['TN-C', 'TN-S', 'TN-C-S', 'TT'] },
     ],
-    kurz: (p) => `${n(p.sicherungstyp)} ${n(p.sicherung)}A`,
+    kurz: (p) => `${n(p.sicherungstyp)} ${n(p.sicherung)}A${p.netzform ? ', ' + p.netzform : ''}`,
   },
   {
     typ: 'hlak', label: 'HLAK (Hauptleiteranschlussklemme)', kategorie: 'Einspeisung', bmk: 'XD', farbe: '#78716c',
@@ -429,8 +431,10 @@ export const BIBLIOTHEK: TypDef[] = [
     params: [
       { key: 'nennstrom', label: 'Bemessungsstrom', art: 'zahl', einheit: 'A', standard: 63 },
       { key: 'querschnitt', label: 'Schienenquerschnitt', art: 'text', standard: '12x5' },
+      // TN-C-S: PEN wird an dieser Sammelschiene in N und PE aufgeteilt (statt im HAK)
+      { key: 'netzform', label: 'Netzform (TN-C-S = PEN-Aufteilung hier)', art: 'auswahl', optionen: ['TN-C', 'TN-S', 'TN-C-S', 'TT'] },
     ],
-    kurz: (p) => `Sammelschiene${p.nennstrom ? ' ' + p.nennstrom + 'A' : ''}${p.querschnitt ? ' ' + p.querschnitt : ''}`,
+    kurz: (p) => `Sammelschiene${p.nennstrom ? ' ' + p.nennstrom + 'A' : ''}${p.querschnitt ? ' ' + p.querschnitt : ''}${p.netzform ? ', ' + p.netzform : ''}`,
   },
   {
     typ: 'unterverteilung', pa: true, label: 'Unterverteilung', kategorie: 'Sonstiges', bmk: 'UC', farbe: '#334155',

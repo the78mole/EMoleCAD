@@ -1,7 +1,7 @@
 import YAML from 'yaml'
 import { TYPEN } from './library'
 import { brauchtAdapter, komponentenMap, sortierteBelegung } from './schrank'
-import { FELD_VORLAGEN, LEITUNGSTYPEN, SCHRANK_ARTEN, type Belegung, type Feld, type FeldVorlage, type NpeLage, type Schrank, type SchrankArt, type Datenverbindung, type Komponente, type Leitungstyp, type PaVerbindung, type Projekt, type ParamWert } from './types'
+import { FELD_VORLAGEN, LEITUNGSTYPEN, NETZFORMEN, SCHRANK_ARTEN, type Belegung, type Feld, type FeldVorlage, type NpeLage, type Schrank, type SchrankArt, type Datenverbindung, type Komponente, type Leitungstyp, type PaVerbindung, type Projekt, type ParamWert } from './types'
 
 export class YamlFehler extends Error {
   zeile?: number
@@ -46,7 +46,7 @@ export function parseYaml(text: string): Projekt {
   if (roh.netz !== undefined) {
     if (!istObjekt(roh.netz)) throw new YamlFehler('"netz" muss ein Objekt sein')
     const form = String(roh.netz.form ?? 'TN-C-S')
-    if (!['TN-C-S', 'TN-S', 'TT'].includes(form)) throw new YamlFehler(`Unbekannte Netzform "${form}" (erlaubt: TN-C-S, TN-S, TT)`)
+    if (!(NETZFORMEN as string[]).includes(form)) throw new YamlFehler(`Unbekannte Netzform "${form}" (erlaubt: ${NETZFORMEN.join(', ')})`)
     p.netz = { form: form as Projekt['netz']['form'], spannung: roh.netz.spannung ? String(roh.netz.spannung) : undefined }
   }
   if (roh.logo !== undefined && roh.logo !== null && roh.logo !== '') {
