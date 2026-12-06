@@ -2007,7 +2007,7 @@ function zeichneZug(svg: Svg, pkt: number[][], d: Zug, st: Stil, lv?: Lage, ln?:
       svg.kreis(p.x + dx, p.y + dy, 0.35, { farbe, fuellung: '#fff', breite: 0.2 })
       svg.linie(p.x - 0.9, p.y + 0.9, p.x + 0.9, p.y - 0.9, { breite: 0.2 })
     } else svg.kreis(p.x, p.y, 0.45, { farbe, fuellung: '#fff', breite: 0.2 })
-    const kurz = n.def.kurz?.(n.k.params ?? {}) ?? ''
+    const kurz = n.def.kurz?.({ ...standardParams(n.k.typ), ...(n.k.params ?? {}) }) ?? ''
     // Belegung zu je vier Klemmen je Zeile
     const belListe = String(n.k.params?.belegung ?? '').split(',').map((t) => t.trim()).filter(Boolean)
     const belZeilen = Array.from({ length: Math.ceil(belListe.length / 4) }, (_, i) => belListe.slice(i * 4, i * 4 + 4).join(' '))
