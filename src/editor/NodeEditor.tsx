@@ -13,11 +13,13 @@ import { Bibliothek } from './Bibliothek'
 import { Eigenschaften } from './Eigenschaften'
 import { KomponentenNode, type KomponentenNodeTyp } from './KomponentenNode'
 import { BusKante } from './BusKante'
+import { PaKante } from './PaKante'
+import { kanalHoehe, STUMMEL } from './paWeg'
 import { rasten, type Hilfslinie } from './raster'
 import { aktualisieren } from '../model/ops'
 
 const nodeTypes = { komponente: KomponentenNode }
-const edgeTypes = { bus: BusKante }
+const edgeTypes = { bus: BusKante, pa: PaKante }
 
 /** Zuletzt benutzter Ausschnitt, damit Zoom und Lage beim Ein-/Ausklappen oder Tab-Wechsel erhalten bleiben */
 let gemerkterAusschnitt: Viewport | null = null
@@ -126,8 +128,8 @@ function Innen({ projekt, analyse, onChange }: Props) {
               target: d.nach,
               sourceHandle: typDef(projekt.komponenten.find((k) => k.id === d.von)!.typ).pa ? 'pa-out' : undefined,
               targetHandle: typDef(projekt.komponenten.find((k) => k.id === d.nach)!.typ).pa ? 'pa-in' : undefined,
-              type: 'smoothstep',
-              label: d.querschnitt ? `${d.querschnitt} mm²` : undefined,
+              type: 'pa',
+              data: { label: d.querschnitt ? `${d.querschnitt} mm²` : undefined },
               className: 'kante-pa',
             })),
         )
@@ -135,13 +137,20 @@ function Innen({ projekt, analyse, onChange }: Props) {
 
   // Hilfsleitungen (PE, Daten) setzen an der Seite an, die zum Gegenüber zeigt – live auch beim Ziehen
   const edges = useMemo<Edge[]>(() => {
-    const box = new Map(nodes.map((n) => [n.id, { x: n.position.x, w: n.measured?.width ?? 170 }]))
+    const box = new Map(nodes.map((n) => [n.id, { x: n.position.x, y: n.position.y, w: n.measured?.width ?? 170, h: n.measured?.height ?? 72 }]))
     return grundKanten.map((e) => {
       const art = e.id.startsWith('pa:') ? 'pa' : e.id.startsWith('daten:') ? 'daten' : undefined
       const a = box.get(e.source), b = box.get(e.target)
       if (!art || !a || !b) return e
-      const h = handleIds(art, seitenWahl(a, b))
-      return { ...e, sourceHandle: e.sourceHandle ? h.sourceHandle : undefined, targetHandle: e.targetHandle ? h.targetHandle : undefined }
+      const seiten = seitenWahl(a, b)
+      const h = handleIds(art, seiten)
+      const neu = { ...e, sourceHandle: e.sourceHandle ? h.sourceHandle : undefined, targetHandle: e.targetHandle ? h.targetHandle : undefined }
+      if (art !== 'pa') return neu
+      // PA-Leitung waagerecht unter den Knoten zwischen den beiden Knicken führen
+      const knick = (k: typeof a, s: 'l' | 'r') => (s === 'r' ? k.x + k.w + STUMMEL : k.x - STUMMEL)
+      const hindernisse = [...box].filter(([id]) => id !== e.source && id !== e.target).map(([, k]) => k)
+      const kanal = kanalHoehe(knick(a, seiten.von), knick(b, seiten.nach), -Infinity, -Infinity, hindernisse)
+      return { ...neu, data: { ...e.data, kanal } }
     })
   }, [grundKanten, nodes])
 

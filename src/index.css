@@ -146,6 +146,7 @@ input:focus, select:focus { outline: 2px solid var(--akzent-h); border-color: va
 .react-flow__handle.pa-handle:hover { background: #2e9e3e; }
 .react-flow__edge.kante-pa path { stroke: #2e9e3e; stroke-width: 1.6; }
 .react-flow__edge.kante-pa .react-flow__edge-text { fill: #2e9e3e; }
+.pa-label { position: absolute; font-size: 10px; color: #2e9e3e; background: rgba(255,255,255,.85); padding: 0 3px; border-radius: 3px; pointer-events: none; white-space: nowrap; }
 .daten-zeile { align-items: center; }
 .daten-zeile .daten-ziel { flex: none; width: 52px; font-size: 12px; font-weight: 600; }
 .daten-zeile input { flex: 1; }
