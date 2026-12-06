@@ -5,6 +5,7 @@ import { erzeugeBlatt, VORLAGEN, type Blatt, type BlattLogo } from '../schematic
 import { useLogo } from '../einstellungen/logo'
 import { usePlanLogo } from '../einstellungen/planlogo'
 import { zeichnePlaene } from '../schematic/blaetter'
+import { schrankSeiten } from '../schematic/schrankBlatt'
 import type { Anordnung, Modus } from '../schematic/render'
 import { svgElement } from '../schematic/svg'
 import { dateiname, exportierePdf, herunterladen } from './export'
@@ -27,6 +28,8 @@ export interface DarstellungsOptionen {
   abgaenge: number | 'auto'
   /** Logo im Schriftfeld (App-Einstellung) */
   logo?: BlattLogo
+  /** Schrankblätter (Frontansicht, Beschriftungsstreifen) anhängen */
+  schraenke?: boolean
 }
 
 /** Endstromkreise je Blatt, bevor auf ein Folgeblatt umgebrochen wird */
@@ -70,7 +73,13 @@ export function erzeugeBlaetter(projekt: Projekt, analyse: Analyse, d: Darstellu
     const opt = { modus: m, farbig: d.farbig, netz: projekt.netz, anordnung: d.anordnung, tabelle: d.tabelle, maxAbgaenge: maxAbgaenge(d), daten: projekt.datenverbindungen, pa: projekt.potentialausgleich, schraenke: projekt.schraenke }
     for (const plan of zeichnePlaene(analyse, opt, plaene.length + 1, v)) plaene.push({ m, plan })
   }
-  return plaene.map(({ m, plan }, i) => erzeugeBlatt(plan, projekt, m, v, i + 1, plaene.length, d.farbig, d.logo))
+  // Schrankblätter einmal am Ende, auch beim Export beider Darstellungen
+  const seiten = d.schraenke ? schrankSeiten(projekt, v, d.logo) : []
+  const gesamt = plaene.length + seiten.length
+  return [
+    ...plaene.map(({ m, plan }, i) => erzeugeBlatt(plan, projekt, m, v, i + 1, gesamt, d.farbig, d.logo)),
+    ...seiten.map((s, i) => s(plaene.length + i + 1, gesamt)),
+  ]
 }
 
 export function PlanAnsicht({ projekt, analyse, aufgeklappt, onAufklappen }: Props) {
@@ -84,11 +93,13 @@ export function PlanAnsicht({ projekt, analyse, aufgeklappt, onAufklappen }: Pro
   // Logo im Plan hat Vorrang; solange es lädt, bleibt das Feld leer statt kurz das eigene zu zeigen
   const planLogo = usePlanLogo(projekt.logo)
   const logo = projekt.logo && !planLogo.fehler ? planLogo.logo : eigenesLogo
-  const d: DarstellungsOptionen = { vorlage, farbig, anordnung, tabelle, abgaenge, logo }
+  const [schraenke, setSchraenke] = useState<boolean>(() => lese('molecad.schrankblaetter', true))
+  const hatSchraenke = (projekt.schraenke ?? []).some((s) => s.belegung?.length)
+  const d: DarstellungsOptionen = { vorlage, farbig, anordnung, tabelle, abgaenge, logo, schraenke: schraenke && hatSchraenke }
   const [zoom, setZoom] = useState<number | 'fit'>('fit')
   const [exportiert, setExportiert] = useState(false)
 
-  const blaetter = useMemo(() => erzeugeBlaetter(projekt, analyse, { vorlage, farbig, anordnung, tabelle, abgaenge, logo }, [modus]), [projekt, analyse, vorlage, farbig, anordnung, tabelle, abgaenge, logo, modus])
+  const blaetter = useMemo(() => erzeugeBlaetter(projekt, analyse, { vorlage, farbig, anordnung, tabelle, abgaenge, logo, schraenke: schraenke && hatSchraenke }, [modus]), [projekt, analyse, vorlage, farbig, anordnung, tabelle, abgaenge, logo, modus, schraenke, hatSchraenke])
   const [blattWahl, setBlattWahl] = useState(0)
   const blattNr = Math.min(blattWahl, blaetter.length - 1)
   const blatt = blaetter[blattNr]
@@ -205,6 +216,11 @@ export function PlanAnsicht({ projekt, analyse, aufgeklappt, onAufklappen }: Pro
         <label className="check" title="Leiterfarben im allpoligen Plan; im einpoligen Plan N/PE-Marken und Potentialausgleich grün">
           <input type="checkbox" checked={farbig} onChange={(e) => { setFarbig(e.target.checked); schreibe('molecad.farbig', e.target.checked) }} /> Farbig
         </label>
+        {hatSchraenke && (
+          <label className="check" title="Frontansicht und Beschriftungsstreifen (1:1) je Schrank als weitere Blätter, auch im PDF">
+            <input type="checkbox" checked={schraenke} onChange={(e) => { setSchraenke(e.target.checked); schreibe('molecad.schrankblaetter', e.target.checked) }} /> Schränke
+          </label>
+        )}
         <div className="segment klein">
           <button onClick={() => { const z = istZoom(); zoomSetzen(begrenze(z / 1.25, z)) }} title="Verkleinern (Strg+Mausrad)">−</button>
           <button className={zoom === 'fit' ? 'aktiv' : ''} onClick={() => zoomSetzen('fit')} title="Einpassen">Fit</button>

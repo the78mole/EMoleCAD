@@ -45,8 +45,28 @@ export function erzeugeBlatt(plan: Plan, p: Projekt, modus: Modus, v: Vorlage, b
       svg: huelle(w, h, `<rect width="${w}" height="${h}" fill="#fff"/><g transform="translate(5 5)">${plan.inhalt}</g>`),
     }
   }
-  const { W, H, L, R, O, U, spalten, zeilen, sw, zh, sfHoehe, dx, dy, massstab } = aufteilung(plan, modus, v)
+  const { W, H, L, U, sfHoehe, dx, dy, massstab } = aufteilung(plan, modus, v)
   const s = new Svg()
+  rahmen(s, p, v, TITEL[modus], blattNr, blattGesamt, logo)
+
+  if (modus === 'allpolig' && farbig) {
+    // Leiterlegende links unten
+    const lx = L + 4, ly = H - U - sfHoehe - 6
+    const farben: [string, string][] = [['L1', '#7a4a1e'], ['L2', '#111111'], ['L3', '#7d7d7d'], ['N', '#1f6fd1'], ['PE', '#2e9e3e'], ['L+', '#c62828'], ['L-', '#1f3fa8']]
+    farben.forEach(([n, f], i) => {
+      s.linie(lx + i * 14, ly, lx + i * 14 + 6, ly, { farbe: f, breite: 0.6 })
+      s.text(lx + i * 14 + 7, ly + 0.8, n, { groesse: 2 })
+    })
+  }
+
+  // Zeichenfläche
+  s.roh(`<g transform="translate(${dx.toFixed(2)} ${dy.toFixed(2)}) scale(${massstab.toFixed(4)})">${plan.inhalt}</g>`)
+  return { breite: W, hoehe: H, svg: huelle(W, H, s.toString()) }
+}
+
+/** Rahmen mit Randeinteilung (Planquadrate) und Schriftfeld eines Blatts fester Größe */
+export function rahmen(s: Svg, p: Projekt, v: Vorlage, titel: string, blattNr = 1, blattGesamt = 1, logo?: BlattLogo) {
+  const { W, H, L, R, O, U, spalten, zeilen, sw, zh, sfHoehe } = raster(v)
   s.rechteck(0, 0, W, H, { farbe: 'none', fuellung: '#fff' })
   s.rechteck(L, O, W - L - R, H - O - U, { breite: 0.7, fuellung: 'none' })
   // Planquadrate: Spalten 1, 2, … und Zeilen A, B, … am Rahmen
@@ -76,7 +96,7 @@ export function erzeugeBlatt(plan: Plan, p: Projekt, modus: Modus, v: Vorlage, b
     }
     feld(x0, y0, 110, 12, 'Projekt', info.titel ?? '', 3.6, true)
     feld(x0 + 110, y0, 70, 12, 'Kunde', info.kunde ?? '', 2.8)
-    feld(x0, y0 + 12, 110, 12, 'Zeichnung', TITEL[modus], 3.6, true)
+    feld(x0, y0 + 12, 110, 12, 'Zeichnung', titel, 3.6, true)
     feld(x0 + 110, y0 + 12, 70, 12, 'Anlagenadresse', info.adresse ?? '', 2.4)
     feld(x0, y0 + 24, 45, 12, 'Erstellt', info.ersteller ?? '', 2.6)
     feld(x0 + 45, y0 + 24, 25, 12, 'Datum', info.datum ?? '', 2.6)
@@ -105,23 +125,9 @@ export function erzeugeBlatt(plan: Plan, p: Projekt, modus: Modus, v: Vorlage, b
     const rechts = `${info.ersteller ?? ''}  ${info.datum ?? ''}   ${p.netz.form}   Blatt ${blattNr}/${blattGesamt}`
     // Titel auf den Platz bis zu den Angaben rechts kürzen (Breite geschätzt, Helvetica)
     const platz = W - R - 3 - textBreite(rechts, 2.6) - 6 - tx
-    s.text(tx, y0 + 6.5, kuerzen(`${info.titel ?? ''}  –  ${TITEL[modus]}`, 3.2, platz, true), { groesse: 3.2, fett: true })
+    s.text(tx, y0 + 6.5, kuerzen(`${info.titel ?? ''}  –  ${titel}`, 3.2, platz, true), { groesse: 3.2, fett: true })
     s.text(W - R - 3, y0 + 6.5, rechts, { groesse: 2.6, anker: 'end' })
   }
-
-  if (modus === 'allpolig' && farbig) {
-    // Leiterlegende links unten
-    const lx = L + 4, ly = H - U - sfHoehe - 6
-    const farben: [string, string][] = [['L1', '#7a4a1e'], ['L2', '#111111'], ['L3', '#7d7d7d'], ['N', '#1f6fd1'], ['PE', '#2e9e3e'], ['L+', '#c62828'], ['L-', '#1f3fa8']]
-    farben.forEach(([n, f], i) => {
-      s.linie(lx + i * 14, ly, lx + i * 14 + 6, ly, { farbe: f, breite: 0.6 })
-      s.text(lx + i * 14 + 7, ly + 0.8, n, { groesse: 2 })
-    })
-  }
-
-  // Zeichenfläche
-  s.roh(`<g transform="translate(${dx.toFixed(2)} ${dy.toFixed(2)}) scale(${massstab.toFixed(4)})">${plan.inhalt}</g>`)
-  return { breite: W, hoehe: H, svg: huelle(W, H, s.toString()) }
 }
 
 /** Text mit „…“ kürzen, bis er in die Breite passt */
@@ -132,18 +138,30 @@ function kuerzen(t: string, groesse: number, breite: number, fett = false) {
 }
 
 /** Maße eines Blatts: Rahmen, Planquadrate, Schriftfeld und Lage/Maßstab der Zeichenfläche */
-function aufteilung(plan: Pick<Plan, 'breite' | 'hoehe'>, modus: Modus, v: Vorlage) {
+function raster(v: Vorlage) {
   const W = v.breite, H = v.hoehe
   // Rahmen: 20 mm Heftrand links, sonst 10 mm
   const L = 20, R = 10, O = 10, U = 10
   const spalten = Math.round((W - L - R) / 50), zeilen = Math.round((H - O - U) / 50)
   const sw = (W - L - R) / spalten, zh = (H - O - U) / zeilen
   const sfHoehe = v.schriftfeld === 'iso' ? 36 : v.schriftfeld === 'kompakt' ? 10 : 0
+  return { W, H, L, R, O, U, spalten, zeilen, sw, zh, sfHoehe }
+}
+
+/** Freie Zeichenfläche eines Blatts fester Größe (innerhalb des Rahmens, über dem Schriftfeld), in mm */
+export function zeichenflaeche(v: Vorlage) {
+  const { W, H, L, R, O, U, sfHoehe } = raster(v)
+  return { x: L + 5, y: O + 5, w: W - L - R - 10, h: H - O - U - 10 - sfHoehe }
+}
+
+function aufteilung(plan: Pick<Plan, 'breite' | 'hoehe'>, modus: Modus, v: Vorlage) {
+  const r = raster(v)
+  const { W, H, L, R, O, U, sfHoehe } = r
   const aw = W - L - R - 10
   const ah = H - O - U - 10 - sfHoehe - (modus === 'allpolig' ? 6 : 0)
   const massstab = Math.min(aw / plan.breite, ah / plan.hoehe, 1.5)
   // linksbündig
-  return { W, H, L, R, O, U, spalten, zeilen, sw, zh, sfHoehe, dx: L + 5, dy: O + 5, massstab }
+  return { ...r, dx: L + 5, dy: O + 5, massstab }
 }
 
 /** Planquadrat („B1“: Zeile B, Spalte 1) eines Punkts der Zeichnung (Planmaß) auf dem Blatt;
@@ -157,7 +175,7 @@ export function planquadrat(plan: Pick<Plan, 'breite' | 'hoehe'>, modus: Modus, 
   return `${String.fromCharCode(64 + ze)}${sp}`
 }
 
-function huelle(w: number, h: number, inhalt: string) {
+export function huelle(w: number, h: number, inhalt: string) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}">${inhalt}</svg>`
 }
 

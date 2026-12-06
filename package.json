@@ -19,7 +19,8 @@
     "preview": "vite preview",
     "render-beispiel": "tsx scripts/render-beispiel.ts",
     "render-datei": "tsx scripts/render-datei.ts",
-    "render-blaetter": "tsx scripts/render-blaetter.ts"
+    "render-blaetter": "tsx scripts/render-blaetter.ts",
+    "render-schraenke": "tsx scripts/render-schraenke.ts"
   },
   "dependencies": {
     "@codemirror/lang-yaml": "^6.1.3",
