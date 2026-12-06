@@ -251,7 +251,11 @@ export function blattTeilung(a: Analyse, o: Pick<PlanOptionen, 'anordnung' | 'ma
  * Blattangabe „S.<Blatt>-<Planquadrat>“ der Gegenstelle auf dem Zielblatt (Pfeil bzw. Stich, an dem
  * die Leitung weitergeht), z.B. „S.3-B1“. Ohne Vorlage bzw. bei einer Vorlage ohne Rahmen nur „S.<Blatt>“.
  */
-export function zeichnePlaene(a: Analyse, o: PlanOptionen, startNr = 1, vorlage?: Vorlage): Plan[] {
+/** Text eines Querverweises: Zielblatt, Ziel-Komponente und Planquadrat der Gegenstelle */
+export type VerweisText = (z: { blatt: number; id: string }, pq: string | undefined) => string
+export const standardVerweis: VerweisText = (z, pq) => `S.${z.blatt}${pq ? '-' + pq : ''}`
+
+export function zeichnePlaene(a: Analyse, o: PlanOptionen, startNr = 1, vorlage?: Vorlage, verweisText: VerweisText = standardVerweis): Plan[] {
   const teile = blattTeilung(a, o, startNr)
   const plaene = teile.map((b) => zeichnePlan(b.sicht, { ...o, blatt: b.bezug, verweisPlatzhalter: true }))
   const nachNr = new Map(teile.map((b, i) => [b.bezug?.nr ?? startNr + i, plaene[i]]))
@@ -262,7 +266,7 @@ export function zeichnePlaene(a: Analyse, o: PlanOptionen, startNr = 1, vorlage?
       const ziel = nachNr.get(z.blatt)
       const pos = ziel?.anker?.get(z.anker) ?? ziel?.orte?.get(z.id)
       const pq = pos && vorlage ? planquadrat(ziel!, o.modus, vorlage, pos.x, pos.y) : undefined
-      return `S.${z.blatt}${pq ? '-' + pq : ''}`
+      return verweisText(z, pq)
     })
     return { ...p, inhalt }
   })

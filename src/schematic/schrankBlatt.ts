@@ -257,7 +257,7 @@ export function schrankSeiten(p: Projekt, v: Vorlage, logo?: BlattLogo): Seite[]
 }
 
 /** Blatt mit Rahmen und Schriftfeld (bzw. ohne Rahmen an den Inhalt angepasst), Inhalt in Papier-mm */
-function blatt(p: Projekt, v: Vorlage, titel: string, nr: number, gesamt: number, logo: BlattLogo | undefined, w: number, h: number, zeichne: (s: Svg) => void): Blatt {
+export function blatt(p: Projekt, v: Vorlage, titel: string, nr: number, gesamt: number, logo: BlattLogo | undefined, w: number, h: number, zeichne: (s: Svg) => void): Blatt {
   const s = new Svg()
   if (v.breite === 0) {
     const W = w + 10, H = h + 10

@@ -295,6 +295,12 @@ export function fundort(p: Projekt, id: string): { schrank: Schrank; eintrag: Be
 export function schrankMeldungen(p: Projekt): { stufe: 'fehler' | 'warnung'; text: string; id?: string }[] {
   const out: { stufe: 'fehler' | 'warnung'; text: string; id?: string }[] = []
   const ks = komponentenMap(p)
+  for (const s of p.schraenke ?? []) {
+    if (!s.uv) continue
+    const k = ks.get(s.uv)
+    if (!k) out.push({ stufe: 'warnung', text: `Schrank ${s.nr}: Unterverteilung "${s.uv}" gibt es nicht im Plan` })
+    else if (k.typ !== 'unterverteilung') out.push({ stufe: 'warnung', text: `Schrank ${s.nr}: "${s.uv}" ist keine Unterverteilung`, id: s.uv })
+  }
   for (const s of p.schraenke ?? []) for (const e of s.belegung ?? []) {
     const wo = `Schrank ${s.nr}, ${ortVoll(s, e.ort)}`
     const o = ortLesen(e.ort)

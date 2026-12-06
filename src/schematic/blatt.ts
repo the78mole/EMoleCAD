@@ -37,7 +37,8 @@ const TITEL: Record<Modus, string> = {
   allpolig: 'Stromlaufplan (allpolig)',
 }
 
-export function erzeugeBlatt(plan: Plan, p: Projekt, modus: Modus, v: Vorlage, blattNr = 1, blattGesamt = 1, farbig = true, logo?: BlattLogo): Blatt {
+/** `zusatz`: hinter die Zeichnungsart im Schriftfeld, z. B. der Schrank einer Dokumentationsmappe */
+export function erzeugeBlatt(plan: Plan, p: Projekt, modus: Modus, v: Vorlage, blattNr = 1, blattGesamt = 1, farbig = true, logo?: BlattLogo, zusatz?: string): Blatt {
   if (v.breite === 0) {
     const w = plan.breite + 10, h = plan.hoehe + 10
     return {
@@ -47,7 +48,7 @@ export function erzeugeBlatt(plan: Plan, p: Projekt, modus: Modus, v: Vorlage, b
   }
   const { W, H, L, U, sfHoehe, dx, dy, massstab } = aufteilung(plan, modus, v)
   const s = new Svg()
-  rahmen(s, p, v, TITEL[modus], blattNr, blattGesamt, logo)
+  rahmen(s, p, v, zusatz ? `${TITEL[modus]} · ${zusatz}` : TITEL[modus], blattNr, blattGesamt, logo)
 
   if (modus === 'allpolig' && farbig) {
     // Leiterlegende links unten
@@ -92,7 +93,10 @@ export function rahmen(s: Svg, p: Projekt, v: Vorlage, titel: string, blattNr = 
     const feld = (x: number, y: number, w: number, h: number, titel: string, wert: string, gr = 3, fett = false) => {
       s.rechteck(x, y, w, h, { breite: 0.25, fuellung: 'none' })
       s.text(x + 1.2, y + 2.6, titel, { groesse: 1.8, farbe: '#555' })
-      s.text(x + 1.2, y + h - 1.8, wert, { groesse: gr, fett })
+      // lange Werte (z. B. Zeichnung mit Schrank) verkleinern, damit sie im Feld bleiben
+      const b = textBreite(wert, gr, fett)
+      const g = b > w - 2.4 ? Math.max(1.8, (gr * (w - 2.4)) / b) : gr
+      s.text(x + 1.2, y + h - 1.8, g < gr && textBreite(wert, g, fett) > w - 2.4 ? kuerzen(wert, g, w - 2.4, fett) : wert, { groesse: g, fett })
     }
     feld(x0, y0, 110, 12, 'Projekt', info.titel ?? '', 3.6, true)
     feld(x0 + 110, y0, 70, 12, 'Kunde', info.kunde ?? '', 2.8)
