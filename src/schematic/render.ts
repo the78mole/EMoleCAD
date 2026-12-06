@@ -1436,6 +1436,8 @@ function boxInhalt(svg: Svg, art: SymbolArt, x0: number, y0: number, w: number, 
 
 /** Schaltzeichen der Verbraucher nach DIN EN 60617 je Verwendung */
 export function verbraucherArt(n: Knoten): 'steckdose' | 'leuchte' | 'herd' | 'backofen' | 'kuehl' | 'gefrier' | 'wasch' | 'trockner' | 'spuel' | 'motor' | 'reserve' | 'geraet' {
+  if (n.k.typ === 'steckdose') return 'steckdose'
+  if (n.k.typ === 'leuchte') return 'leuchte'
   const v = String(n.k.params?.verwendung ?? '').toLowerCase()
   if (v.startsWith('steckdose')) return 'steckdose'
   if (v.startsWith('beleuchtung') || v.startsWith('licht')) return 'leuchte'
@@ -1574,6 +1576,12 @@ function symbolEinpolig(svg: Svg, l: Lage) {
     case 'trenner':
       schalter(svg, x, y0, y1, { kreis: true })
       break
+    case 'stromstoss':
+    case 'treppenlicht': {
+      const m = schalter(svg, x, y0, y1, {})
+      relaisAntrieb(svg, m.mitteX, m.mitteY, art)
+      break
+    }
     case 'umschalter':
       l.ersatzEin = umschalterSymbol(svg, [{ le: 'L1', x, fa: '#000', geschaltet: true }], y0, y1, umschalterOpt(l, false))
       break
@@ -1677,7 +1685,7 @@ function symbolAllpolig(svg: Svg, l: Lage, cx: (l: Lage, le: LeiterName, liste?:
     switch (art) {
       case 'trenner': case 'umschalter':
         return istPhase(le) || (le === 'N' && !!n.nGeschaltet)
-      case 'hak': case 'sicherung': case 'ls': case 'sls': case 'schuetz':
+      case 'hak': case 'sicherung': case 'ls': case 'sls': case 'schuetz': case 'stromstoss': case 'treppenlicht':
         return istPhase(le)
       case 'rcd': case 'rcbo':
         return istPhase(le) || le === 'N'
@@ -1715,6 +1723,12 @@ function symbolAllpolig(svg: Svg, l: Lage, cx: (l: Lage, le: LeiterName, liste?:
     if (phasen.length) svg.linie(cx(l, phasen[0]) + 0.6, ya, xmax + 2.5, ya, { farbe: '#c2410c', breite: 0.25 })
   }
   if (art === 'schuetz' && n.k.params?.antrieb === 'Motor' && glieder.length) motorAntrieb(svg, glieder[0].mitteX, glieder[0].mitteY)
+  if ((art === 'stromstoss' || art === 'treppenlicht') && glieder.length) {
+    // gemeinsamer Antrieb aller Kontakte: Wirklinie durch alle Schaltstücke, Antrieb links
+    const a = glieder[0], b = glieder[glieder.length - 1]
+    if (glieder.length > 1) svg.linie(a.mitteX, a.mitteY, b.mitteX, b.mitteY, { strich: '0.8 0.6', breite: 0.25 })
+    relaisAntrieb(svg, a.mitteX, a.mitteY, art)
+  }
   if (art === 'zaehler' && halbindirekt(n)) {
     wandlerZaehler(svg, n, n.leiter.map((le) => ({ le, x: cx(l, le), farbe: farbe(le) })), y0, true)
     return
@@ -2164,6 +2178,15 @@ function stromwandler(svg: Svg, x: number, ym: number, r: number, yAnschluss: nu
 }
 
 /** Motorantrieb eines Schaltgeräts: Kästchen mit M links, Wirkverbindung gestrichelt zum Schaltstück */
+/** Antrieb links neben dem Schaltstück: Stromstoßschalter (Impuls) bzw. Treppenlichtautomat (Zeitglied t) */
+function relaisAntrieb(svg: Svg, mx: number, my: number, art: 'stromstoss' | 'treppenlicht') {
+  const bx = mx - 7.5
+  svg.linie(bx + 1.8, my, mx, my, { strich: '0.8 0.6', breite: 0.25 })
+  svg.rechteck(bx - 1.8, my - 2, 3.6, 4, { fuellung: '#fff', breite: 0.3 })
+  if (art === 'stromstoss') svg.pfad(`M ${bx - 1.2} ${my + 1.1} H ${bx - 0.5} V ${my - 1.1} H ${bx + 0.5} V ${my + 1.1} H ${bx + 1.2}`, { breite: 0.25 })
+  else svg.text(bx, my + 0.9, 't', { groesse: 2.4, anker: 'middle' })
+}
+
 function motorAntrieb(svg: Svg, mx: number, my: number) {
   const bx = mx - 7
   svg.linie(bx + 1.5, my, mx, my, { strich: '0.8 0.6', breite: 0.25 })

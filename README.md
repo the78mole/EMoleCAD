@@ -129,6 +129,8 @@ Ohne `pole` gilt der Standard des Typs; unter einer einphasigen Zuleitung wird a
 | `ls` | Leitungsschutzschalter | FC | charakteristik, nennstrom |
 | `rcbo` | FI/LS | FB | charakteristik, nennstrom, fehlerstrom, rcdtyp |
 | `spd` | Überspannungsschutz | FA | spdtyp |
+| `stromstoss` | Stromstoßschalter (z. B. Eltako ES12): Strompfad wie beim LS, Antrieb mit Impulszeichen; Tastereingänge noch nicht dargestellt | QA | nennstrom, steuerspannung |
+| `treppenlicht` | Treppenlichtautomat (z. B. Eltako TLZ12): Strompfad wie beim LS, Antrieb mit Zeitglied t | QA | nennstrom, zeit (min), steuerspannung |
 | `wechselrichter` | PV-Wechselrichter | TB | leistung, modell, hybrid |
 | `pv_generator` | PV-Generator (DC) | GC | leistung, module, strings |
 | `ersatzstromerzeuger` | Notstromaggregat / Ersatzstromerzeuger (ohne Eingang, speist z. B. Eingang II eines Lastumschalters) | GA | leistung (kVA), art (fest/mobil), antrieb |
@@ -136,6 +138,8 @@ Ohne `pole` gilt der Standard des Typs; unter einer einphasigen Zuleitung wird a
 | `wallbox` | Wallbox | XD | leistung, steuerbar |
 | `waermepumpe` | Wärmepumpe | EG | leistung, steuerbar |
 | `verbraucher` | Verbraucher / Stromkreis | je Verwendung: XD Steckdosen, EA Beleuchtung, EB Heizung/Herd, Backofen, Waschmaschine, Wäschetrockner, Spülmaschine, Elektrogerät, EC Kühl-/Gefriergerät, MA Motor, XD Reserve; eigener Freitext möglich (im Projekt verwendete Texte erscheinen in der Auswahl, Kennbuchstaben dann XD) | verwendung, leistung |
+| `leuchte` | Beleuchtung (Schaltzeichen Leuchte) | EA | anzahl, leistung |
+| `steckdose` | Steckdosen (Schaltzeichen Steckdose) | XD | anzahl, leistung |
 | `steuerbox` | Steuerbox / Rundsteuerempfänger | KE | art |
 | `smgw` | Smart-Meter-Gateway | KE | modell |
 | `sammelschiene` | Sammelschiene (Abgänge hängen daran) | WD | nennstrom, querschnitt |

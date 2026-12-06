@@ -219,6 +219,8 @@ describe('Schrankblätter', () => {
     const fl = zeichenflaeche(a3)
     expect(frontMassstab(s, fl.w, fl.h)).toBe(5)
     expect(frontMassstab(s, fl.w, 200)).toBe(10)
+    // passt kein üblicher Maßstab, wird weiter verkleinert statt abgeschnitten
+    expect(frontMassstab(s, 6, 20)).toBeGreaterThan(100)
     const seiten = schrankSeiten(p, a3)
     expect(seiten).toHaveLength(2)
     const b = seiten[0](3, 4)
@@ -226,7 +228,8 @@ describe('Schrankblätter', () => {
     expect(b.svg).toContain('Schrankansicht +1 Zählerschrank')
     expect(b.svg).toContain('3 / 4')
     expect(seiten[1](4, 4).svg).toContain('Beschriftungsstreifen')
-    // ohne Belegung keine Blätter
+    // ohne Belegung bzw. nur mit veralteten Plätzen keine Blätter
+    expect(schrankSeiten({ ...p, schraenke: [{ ...s, belegung: [{ ort: '9:1:1', id: 'FC1' }] }] }, a3)).toHaveLength(0)
     expect(schrankSeiten({ ...p, schraenke: [{ ...s, belegung: [] }] }, a3)).toHaveLength(0)
   })
 })
