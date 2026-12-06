@@ -1,4 +1,5 @@
 import type { Analyse, Knoten } from '../model/analyse'
+import { standardParams } from '../model/library'
 import { planquadrat, type Vorlage } from './blatt'
 import { einspeiseKette, hatZaehler, VERWEIS_MUSTER, zeichnePlan, type BlattBezug, type Plan, type PlanOptionen } from './render'
 
@@ -12,6 +13,8 @@ interface Teil {
   /** Folgeblatt: nur diese Abgänge von `zu` stehen auf dem Blatt; `zu` selbst wird nur als
    *  Fortsetzung (Zuführung von seinem Blatt) gezeichnet */
   nur?: Knoten[]
+  /** Blatt einer Unterverteilung (Abgänge hinter `zu`) */
+  uv?: boolean
 }
 
 /** Weitere Zählerstränge, die aus der Einspeisekette (vor dem Hauptzähler) abzweigen */
@@ -24,9 +27,51 @@ function weitereZaehlerstraenge(w: Knoten): Knoten[] {
   return vor.flatMap((k) => k.kinder.filter((c) => !inKette.has(c) && hatZaehler(c)))
 }
 
-/** Anzahl der Endstromkreise (Spalten) eines Teilbaums */
-function endstromkreise(n: Knoten): number {
-  return n.kinder.length ? n.kinder.reduce((s, c) => s + endstromkreise(c), 0) : 1
+/**
+ * Anzahl der Endstromkreise (Spalten) eines Teilbaums. Abgänge, die schon auf einem anderen
+ * Blatt stehen (z.B. hinter einer Unterverteilung), zählen je Zielblatt als ein Verweis.
+ */
+function endstromkreise(n: Knoten, teilVon?: Map<Knoten, Teil>, hier?: Teil): number {
+  if (!n.kinder.length) return 1
+  const ziele = new Set<Teil>()
+  let s = 0
+  for (const c of n.kinder) {
+    const z = teilVon?.get(c)
+    if (z?.uv && z !== hier) { if (!ziele.has(z)) { ziele.add(z); s++ } continue }
+    s += endstromkreise(c, teilVon, hier)
+  }
+  return s
+}
+
+/** Unterverteilung, deren Abgänge auf einem eigenen Blatt weitergehen (Parameter `eigenesBlatt`) */
+export function uvEigenesBlatt(n: Knoten): boolean {
+  if (n.k.typ !== 'unterverteilung' || !n.kinder.length) return false
+  return ({ ...standardParams(n.k.typ), ...(n.k.params ?? {}) }).eigenesBlatt !== false
+}
+
+/** Bezeichnung einer UV für ihr Blatt: Name, sonst Ort */
+function uvName(n: Knoten): string | undefined {
+  const ort = n.k.params?.ort
+  return n.k.name || (ort ? `Unterverteilung ${ort}` : 'Unterverteilung')
+}
+
+/**
+ * Lagert die Abgänge der Unterverteilungen eines Blatts auf eigene Blätter aus. Die UV selbst
+ * bleibt an ihrem Platz stehen (mit Verweis), nur der Teil unterhalb geht auf das neue Blatt.
+ */
+function uvBlaetter(t: Teil, teilVon: Map<Knoten, Teil>): Teil[] {
+  const neu: Teil[] = []
+  const gehe = (n: Knoten) => {
+    if (uvEigenesBlatt(n)) {
+      const u: Teil = { wurzeln: [], potential: [], zu: n, nur: [...n.kinder], uv: true }
+      n.kinder.forEach((c) => teilVon.set(c, u))
+      neu.push(u)
+      return
+    }
+    n.kinder.forEach((c) => { const z = teilVon.get(c); if (!z || z === t) gehe(c) })
+  }
+  ;(t.nur ?? t.wurzeln).forEach(gehe)
+  return neu
 }
 
 /**
@@ -68,7 +113,8 @@ function umbrechen(t: Teil, kopf: Knoten, fest: number, max: number, teilVon: Ma
   const folge: Teil[] = []
   let akt = t
   let anzahl = fest
-  let rest = endstromkreise(kopf)
+  const ek = (n: Knoten) => endstromkreise(n, teilVon, t)
+  let rest = ek(kopf)
   /** Blatt, auf dem eine Komponente mit Abgängen steht */
   const blattVon = new Map<Knoten, Teil>([[kopf, t]])
   const neu = (p: Knoten) => {
@@ -85,9 +131,18 @@ function umbrechen(t: Teil, kopf: Knoten, fest: number, max: number, teilVon: Ma
     }
     blattVon.set(u, akt)
   }
+  /** UV-Blätter, deren Verweis schon gezählt ist */
+  const uvGezaehlt = new Set<Teil>()
   const verteile = (liste: Knoten[], p: Knoten) => {
     for (const u of liste) {
-      const c = endstromkreise(u)
+      // Abgang steht schon auf einem UV-Blatt (z.B. wenn die UV selbst Kopf der Kette ist):
+      // bleibt dort und zählt je UV-Blatt nur als ein Verweis
+      const z = teilVon.get(u)
+      if (z?.uv && z !== t) {
+        if (!uvGezaehlt.has(z)) { uvGezaehlt.add(z); anzahl += 1; rest -= 1 }
+        continue
+      }
+      const c = ek(u)
       // Platz für den Verweis auf das Folgeblatt freihalten, falls danach noch etwas kommt
       const passt = anzahl + c + (rest - c > 0 ? 1 : 0) <= max
       if (passt) {
@@ -134,13 +189,23 @@ export function blattTeilung(a: Analyse, o: Pick<PlanOptionen, 'anordnung' | 'ma
   }
   const max = o.maxAbgaenge ?? 0
   const teile: Teil[] = []
-  for (const t of basis) {
+  /** Nimmt ein Blatt auf: erst UV-Blätter abtrennen, dann umbrechen; UV-Blätter folgen dahinter */
+  const nimm = (t: Teil) => {
+    const uvs = uvBlaetter(t, teilVon)
     teile.push(t)
+    const folge = umbrechenTeil(t)
+    teile.push(...folge)
+    // UVs, die erst auf einem Folgeblatt stehen, wurden schon mit t abgetrennt
+    uvs.forEach(nimm)
+  }
+  const umbrechenTeil = (t: Teil): Teil[] => {
+    if (max <= 0) return []
+    if (t.uv) return umbrechen(t, t.zu!, 0, max, teilVon)
     const haupt = t.start ?? t.wurzeln.find((w) => w.def.wurzel)
-    if (max <= 0 || !haupt) continue
+    if (!haupt) return []
     const kette = einspeiseKette(haupt)
     const kopf = kette[kette.length - 1]
-    if (!kopf.kinder.length) continue
+    if (!kopf.kinder.length) return []
     // Spalten außerhalb des Verteilerbaums: ungezählter Bereich, Abzweige, Verweise, lose Teile
     const inKette = new Set(kette)
     const gesehen = new Set<Teil>()
@@ -152,8 +217,9 @@ export function blattTeilung(a: Analyse, o: Pick<PlanOptionen, 'anordnung' | 'ma
       return n.kinder.reduce((s, c) => s + fest(c), 0)
     }
     const festAnzahl = t.wurzeln.reduce((s, w) => s + fest(w), 0)
-    teile.push(...umbrechen(t, kopf, festAnzahl, max, teilVon))
+    return umbrechen(t, kopf, festAnzahl, max, teilVon)
   }
+  basis.forEach(nimm)
   if (teile.length === 1) return [{ sicht: a }]
 
   const nr = new Map(teile.map((t, i) => [t, startNr + i]))
@@ -170,7 +236,7 @@ export function blattTeilung(a: Analyse, o: Pick<PlanOptionen, 'anordnung' | 'ma
   return teile.map((t) => {
     const s = t.start ?? t.zu
     const leiter = (k: Knoten) => (k.dc ? 'DC' : k.pole === 3 ? '3/N/PE' : `${k.phase}/N/PE`)
-    const zufuehrung = t.zu && s ? { id: t.zu.k.id, bmk: t.zu.bmk, blatt: ort.get(t.zu.k.id)!.blatt, leiter: t.nur?.some((c) => c.dc) ? 'DC' : leiter(s) } : undefined
+    const zufuehrung = t.zu && s ? { id: t.zu.k.id, bmk: t.zu.bmk, blatt: ort.get(t.zu.k.id)!.blatt, leiter: t.nur?.some((c) => c.dc) ? 'DC' : leiter(s), name: t.uv ? uvName(t.zu) : undefined } : undefined
     const { sicht: v, gruppen } = sicht(a, t, teilVon)
     const verweis = new Map<string, string>()
     for (const [id, g] of gruppen) {

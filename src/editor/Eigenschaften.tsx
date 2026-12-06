@@ -143,7 +143,7 @@ export function Eigenschaften({ projekt, analyse, id, onAendern, onProjekt, onLo
         if (pd.art === 'bool')
           return (
             <label key={pd.key} className="check">
-              <input type="checkbox" checked={!!wert} onChange={(e) => setzeParam(pd.key, e.target.checked)} /> {pd.label}
+              <input type="checkbox" checked={(wert ?? pd.standard) === true} onChange={(e) => setzeParam(pd.key, e.target.checked)} /> {pd.label}
             </label>
           )
         if (pd.art === 'auswahl' && pd.frei)
