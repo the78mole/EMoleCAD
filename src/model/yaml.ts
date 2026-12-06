@@ -118,6 +118,18 @@ function schrankAus(s: unknown, i: number): Schrank {
     if (art !== 'verteiler') throw new YamlFehler(`${wo}: te gibt es nur bei Verteilern (Zählerschrank: 12 TE je Reihe)`)
     out.te = ganzzahl(s.te, `${wo}: te`, 1, 48)
   }
+  if (s.praefix !== undefined && s.praefix !== null) {
+    if (!istObjekt(s.praefix)) throw new YamlFehler(`${wo}: praefix muss ein Objekt sein, z. B. { nar: "0", zaehlerplatz: "0" }`)
+    const pr: Schrank['praefix'] = {}
+    for (const key of ['nar', 'zaehlerplatz'] as const) {
+      const v = s.praefix[key]
+      if (v === undefined || v === null) continue
+      const t = String(v)
+      if (!/^[0-9]{0,3}$/.test(t)) throw new YamlFehler(`${wo}: praefix.${key} darf nur aus bis zu 3 Ziffern bestehen`)
+      pr[key] = t
+    }
+    if (Object.keys(pr).length) out.praefix = pr
+  }
   if (!Array.isArray(s.felder) || !s.felder.length) throw new YamlFehler(`${wo}: "felder" muss eine Liste mit mindestens einem Feld sein`)
   out.felder = s.felder.map((f, j): Feld => {
     const fw = `${wo}, Feld ${j + 1}`
@@ -331,6 +343,7 @@ function schraenkeYaml(p: Projekt): string {
     if (s.name) o.name = s.name
     o.art = s.art
     if (s.art === 'verteiler' && s.te !== undefined) o.te = s.te
+    if (s.praefix && Object.keys(s.praefix).length) o.praefix = s.praefix
     o.felder = s.felder.map((f) => {
       const x: Record<string, unknown> = { vorlage: f.vorlage }
       if (f.vorlage !== 'verteiler' && f.vorlage !== 'leer' && f.aar === 1) x.aar = 1

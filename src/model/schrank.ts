@@ -506,6 +506,39 @@ export function einbaureihenfolge(p: Projekt): string[] {
   return out
 }
 
+/** Standard-Präfix für Sammelschiene/APZ und Zählerplätze */
+export const PRAEFIX_STANDARD = '0'
+
+/** Präfix eines Bereichs im Schrank */
+export function praefixVon(s: Schrank, bereich: 'nar' | 'zaehlerplatz'): string {
+  return s.praefix?.[bereich] ?? PRAEFIX_STANDARD
+}
+
+/**
+ * Präfix in der Nummer je eingebautem Gerät für das Neu nummerieren: Geräte auf der Sammelschiene
+ * (NAR) und im APZ bekommen das NAR-Präfix, Geräte im Zählerbauch und auf freien Zählerplätzen das
+ * Zählerplatz-Präfix (z. B. SMGW → KE01). Zähler und Geräte in Reihen bleiben ohne Präfix.
+ */
+export function einbauPraefixe(p: Projekt): Map<string, string> {
+  const ks = komponentenMap(p)
+  const out = new Map<string, string>()
+  for (const s of [...(p.schraenke ?? [])].sort((a, b) => a.nr - b.nr)) {
+    for (const e of s.belegung ?? []) {
+      const k = e.id ? ks.get(e.id) : undefined
+      const o = ortLesen(e.ort)
+      if (!k || !o || out.has(k.id)) continue
+      const f = s.felder[o.seg - 1]
+      const z = f ? zeilen(f, s)[o.zeile - 1] : undefined
+      if (!z) continue
+      let pre = ''
+      if (z.bereich === 'nar' || z.bereich === 'apz') pre = praefixVon(s, 'nar')
+      else if (z.art === 'platz' && k.typ !== 'zaehler') pre = praefixVon(s, 'zaehlerplatz')
+      out.set(k.id, pre)
+    }
+  }
+  return out
+}
+
 /** Belegung für die Ausgabe sortieren */
 export function sortierteBelegung(s: Schrank): Belegung[] {
   return [...(s.belegung ?? [])].sort((a, b) => {

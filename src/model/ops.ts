@@ -1,5 +1,6 @@
 import { analysiere, naechsteId } from './analyse'
 import { kennbuchstaben, standardParams } from './library'
+import { einbauPraefixe } from './schrank'
 import type { Datenverbindung, Komponente, Leitungstyp, Projekt, Schrank } from './types'
 
 /** Reine Funktionen, die ein neues Projekt zurückgeben (unveränderlich). */
@@ -140,8 +141,10 @@ function belegungUmbenennen(schraenke: Schrank[] | undefined, m: (id: string) =>
 /** Betriebsmittelkennzeichen je Kennbuchstabe neu vergeben: von links nach rechts in Baumreihenfolge
  *  (wie im grafischen Editor angeordnet), Einspeisung zuerst. Mit `vorne` kommen diese Geräte in der
  *  angegebenen Reihenfolge zuerst dran (z. B. Einbaureihenfolge im Schrank); ein festgeschriebenes Kennzeichen
- *  darunter setzt die Zählung seiner Kennbuchstaben fort (FC101 fest → das nächste wird FC102). */
-export function neuNummerieren(p: Projekt, vorne: string[] = []): Projekt {
+ *  darunter setzt die Zählung seiner Kennbuchstaben fort (FC101 fest → das nächste wird FC102).
+ *  `praefix` setzt je Gerät ein Präfix vor die Nummer (Sammelschiene "0" → FC01, FA01); jedes Präfix
+ *  hat je Kennbuchstabe eine eigene Zählung. Standard: Präfixe aus der Schrankbelegung (einbauPraefixe). */
+export function neuNummerieren(p: Projekt, vorne: string[] = [], praefix: Map<string, string> = einbauPraefixe(p)): Projekt {
   const editor = { ...autoLayout(p), ...(p.editor ?? {}) }
   // Lesereihenfolge: Zeile für Zeile von oben nach unten, innerhalb der Zeile von links nach rechts.
   // Bausteine, deren Oberkante weniger als ZEILE px auseinander liegt, gelten als eine Zeile.
@@ -156,6 +159,8 @@ export function neuNummerieren(p: Projekt, vorne: string[] = []): Projekt {
   }
   const festeIds = new Set(p.komponenten.filter((k) => k.fest).map((k) => k.id))
   const neu = new Map<string, string>()
+  /** schon vergebene neue Kennzeichen (ein Präfix wie "1" könnte sonst FC11 doppelt vergeben) */
+  const vergeben = new Set<string>()
   const zaehler: Record<string, number> = {}
   const nachId = new Map(p.komponenten.map((k) => [k.id, k]))
   const reihe = vorne.filter((id) => nachId.has(id)).map((id) => [nachId.get(id)!])
@@ -167,13 +172,17 @@ export function neuNummerieren(p: Projekt, vorne: string[] = []): Projekt {
         neu.set(k.id, k.id)
         // In Einbaureihenfolge: ein festgeschriebenes Kennzeichen (z. B. FC101 als erster LS der zweiten Reihe)
         // setzt die Zählung fort, damit davor Nummern für Reserveplätze frei bleiben.
-        const m = zuerst.has(k.id) ? /^([A-Za-z]+)0*(\d+)$/.exec(k.id) : null
-        if (m) zaehler[m[1]] = Math.max(zaehler[m[1]] ?? 0, Number(m[2]))
+        const vor = praefix.get(k.id) ?? ''
+        const m = zuerst.has(k.id) ? new RegExp(`^([A-Za-z]+)${vor}${vor ? '' : '0*'}(\\d+)$`).exec(k.id) : null
+        if (m) zaehler[m[1] + '|' + vor] = Math.max(zaehler[m[1] + '|' + vor] ?? 0, Number(m[2]))
         continue
       }
       const pre = kennbuchstaben(k.typ, k.params)
+      const vor = praefix.get(k.id) ?? ''
+      const sch = pre + '|' + vor
       let id: string
-      do { zaehler[pre] = (zaehler[pre] ?? 0) + 1; id = `${pre}${zaehler[pre]}` } while (festeIds.has(id))
+      do { zaehler[sch] = (zaehler[sch] ?? 0) + 1; id = `${pre}${vor}${zaehler[sch]}` } while (festeIds.has(id) || vergeben.has(id))
+      vergeben.add(id)
       neu.set(k.id, id)
     }
   }
