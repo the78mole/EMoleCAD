@@ -585,7 +585,7 @@ function SchrankDialog({ projekt, dialog, schrank, onSchliessen, onAendern }: {
           {typDef(k.typ).params.length > 0 && <div className="eig-abschnitt">Parameter</div>}
           {typDef(k.typ).params.map((pd) => {
             const w = params[pd.key]
-            if (pd.art === 'bool') return <label key={pd.key} className="check"><input type="checkbox" checked={w === true} onChange={(e) => setP(pd.key, e.target.checked)} /> {pd.label}</label>
+            if (pd.art === 'bool') return <label key={pd.key} className="check"><input type="checkbox" checked={(w ?? pd.standard) === true} onChange={(e) => setP(pd.key, e.target.checked)} /> {pd.label}</label>
             if (pd.art === 'auswahl' && !pd.frei) return (
               <label key={pd.key}><span>{pd.label}</span>
                 <select value={String(w ?? pd.standard ?? '')} onChange={(e) => setP(pd.key, e.target.value)}>
