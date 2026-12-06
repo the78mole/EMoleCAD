@@ -12,7 +12,9 @@ import { aktuelleDatei, merkeZuletzt, setzeAktuelleDatei, speicherort, zuletzt, 
 import { DateiMenue } from './ui/DateiMenue'
 import { Einstellungen } from './ui/Einstellungen'
 import { TeilenDialog } from './ui/TeilenDialog'
-import { dekodiere, istTeilLink, type GeteilterPlan } from './teilen/link'
+import { type GeteilterPlan } from './teilen/link'
+import { geteiltLaden, istGeteilt } from './teilen/gist'
+import { gistZugangHolen } from './einstellungen/gist'
 import { useLogo } from './einstellungen/logo'
 import type { BlattLogo } from './schematic/blatt'
 
@@ -89,7 +91,7 @@ export default function App() {
   const [ansicht, setAnsicht] = useState<{ projekt: Projekt; logo?: BlattLogo }>()
   /** Geteilter Plan zum Bearbeiten, der auf die Entscheidung wartet, was mit dem Entwurf passiert */
   const [angebot, setAngebot] = useState<GeteilterPlan>()
-  const [linkLaedt, setLinkLaedt] = useState(() => istTeilLink(location.hash))
+  const [linkLaedt, setLinkLaedt] = useState(() => istGeteilt(location.hash))
   const ansichtAnalyse = useMemo(() => (ansicht ? analysiere(ansicht.projekt) : undefined), [ansicht])
 
   const analyse = useMemo(() => analysiere(projekt), [projekt])
@@ -211,14 +213,14 @@ export default function App() {
     const aktuell = () => nr === linkNr.current
     const hash = location.hash
     setAngebot(undefined)
-    if (!istTeilLink(hash)) {
+    if (!istGeteilt(hash)) {
       setAnsicht(undefined)
       setLinkLaedt(false)
       return
     }
     setLinkLaedt(true)
     try {
-      const g = await dekodiere(hash)
+      const g = await geteiltLaden(hash, gistZugangHolen()?.token)
       // vorab prüfen: ein kaputtes YAML darf weder angezeigt noch über den Entwurf geschrieben werden
       const projekt = parseYaml(g.yaml)
       if (!aktuell()) return
@@ -356,11 +358,11 @@ export default function App() {
           onSpeichern={speichernDatei}
           onSpeichernUnter={() => void speichernUnter()}
         />
-        <button className="teilen-knopf" onClick={() => setTeilenOffen(true)} title="Plan per Link teilen (nur lesen oder bearbeiten)">Teilen</button>
-        <button className="einstellungen-knopf" onClick={() => setEinstellungenOffen(true)} title="Einstellungen (Logo im Schriftfeld)" aria-label="Einstellungen">⚙</button>
+        <button className="teilen-knopf" onClick={() => setTeilenOffen(true)} title="Plan teilen: per Link oder über GitHub Gist (nur lesen oder bearbeiten)">Teilen</button>
+        <button className="einstellungen-knopf" onClick={() => setEinstellungenOffen(true)} title="Einstellungen (Logo, GitHub-Token, Kabelwerte)" aria-label="Einstellungen">⚙</button>
       </header>
+      {teilenOffen && <TeilenDialog yaml={yamlText} titel={projekt.projekt.titel || datei?.name || 'Unbenannter Plan'} logo={logo} onSchliessen={() => setTeilenOffen(false)} onDatei={() => void speichernUnter()} onEinstellungen={() => setEinstellungenOffen(true)} />}
       {einstellungenOffen && <Einstellungen onSchliessen={einstellungenZu} />}
-      {teilenOffen && <TeilenDialog yaml={yamlText} logo={logo} onSchliessen={() => setTeilenOffen(false)} onDatei={() => void speichernUnter()} />}
       {angebotDialog}
       <main className="haupt">
         {eingeklappt === 'editor' ? (

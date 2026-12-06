@@ -50,9 +50,14 @@ Menü **Datei** (oben rechts) und Knopf **Speichern**:
 - Ungespeicherte Änderungen werden mit ● neben dem Dateinamen markiert, beim Schließen des Tabs gibt es eine Warnung. Zusätzlich liegt immer ein Entwurf im Browser (localStorage), sodass nach einem Absturz nichts verloren geht.
 - Speicherorte sind austauschbar (`src/speicher/`): jeder Ort implementiert `oeffnen`, `laden`, `speichern`, `speichernUnter`. Lokal ist umgesetzt; GitHub, Nextcloud (WebDAV) und Google Drive werden dort als weitere Speicherorte angehängt.
 
-### Per Link teilen
+### Teilen
 
-Knopf **Teilen** (oben rechts): Der Plan wird komprimiert in den Link geschrieben (hinter das `#`, das der Browser nie an einen Server schickt). Wählbar ist:
+Knopf **Teilen** (oben rechts) öffnet einen Dialog mit zwei Reitern, nach dem Vorbild des „Code“-Menüs auf GitHub:
+
+- **Link → Standalone**: Der Plan wird komprimiert in den Link geschrieben (hinter das `#`, das der Browser nie an einen Server schickt). Kein Konto nötig, aber der Link ist lang.
+- **Dienste → GitHub Gist**: Der Plan wird als geheimes Gist unter deinem GitHub-Konto gespeichert, der Link enthält nur die Gist-ID (`#gist=<id>&lesen` bzw. `&bearbeiten`, gut 80 Zeichen). Erneutes Teilen desselben Plans (gleicher Titel) aktualisiert dasselbe Gist, GitHub hebt alte Fassungen auf; **Als neues Gist** legt ein weiteres an. Dafür einmalig in den Einstellungen (⚙) ein Token hinterlegen, das nur Gists anlegen darf (klassisch mit Recht `gist` oder feingranular mit „Gists: Lesen und Schreiben“). Das Token bleibt nur in diesem Browser. Der Empfänger braucht kein Konto, EMoleCAD lädt das Gist direkt über die GitHub-API (ohne Anmeldung ca. 60 Abrufe pro Stunde). „Geheim“ heißt nur „nicht gelistet“; zurückschreiben kann nur der Besitzer, gelöscht wird das Gist auf GitHub.
+
+In beiden Fällen wählbar:
 
 - **Nur lesen**: Der Empfänger sieht nur die Planansicht mit SVG- und PDF-Export. Sein eigener Entwurf bleibt unberührt; **Zu meinem Entwurf** führt zurück. Das ist eine Ansichtsart, kein Schutz: Wer den Link hat, hat auch das YAML.
 - **Bearbeiten**: Der Plan öffnet sich im Editor als neuer Entwurf. Hat der Empfänger ungespeicherte Änderungen, fragt EMoleCAD vorher (erst speichern, verwerfen, nur ansehen oder abbrechen).
