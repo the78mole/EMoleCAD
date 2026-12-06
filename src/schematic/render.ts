@@ -1,7 +1,8 @@
 import type { Analyse, Knoten, LeiterName } from '../model/analyse'
 import { anschluesse, klemmenText, standardParams, type SymbolArt } from '../model/library'
-import type { Datenverbindung, Leitungstyp, PaVerbindung, Projekt } from '../model/types'
-import { Svg } from './svg'
+import type { Datenverbindung, Leitungstyp, PaVerbindung, Projekt, Schrank } from '../model/types'
+import { EINBAU_TYPEN, ortGueltig, ortLesen } from '../model/schrank'
+import { Svg, textBreite } from './svg'
 
 export type Modus = 'einpolig' | 'allpolig'
 /** hager: Einspeisung links von unten nach oben, Abgänge als Spalten rechts, Tabelle unten.
@@ -18,6 +19,8 @@ export interface PlanOptionen {
   pa?: PaVerbindung[]
   /** Aufteilung auf mehrere Blätter (z.B. zweiter Zählerstrang) */
   blatt?: BlattBezug
+  /** Schränke: eingebaute Geräte bekommen einen Strichpunkt-Rahmen „+<nr> <name>“ */
+  schraenke?: Schrank[]
   /** Höchstzahl Endstromkreise je Blatt, danach geht es auf einem Folgeblatt weiter (0 = unbegrenzt).
    *  Wirkt nur über zeichnePlaene/blattTeilung; zeichnePlan zeichnet immer genau ein Blatt. */
   maxAbgaenge?: number
@@ -535,21 +538,47 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   }
 
   const daten = datenLinien(svg, eigene, o, allp, cx, vw, kanal)
-  // Einbauorte (z. B. eigener Messumformerschrank) als Strichpunkt-Rahmen um Geräte und Klemmleisten
-  const orte = new Map<string, { x0: number; y0: number; x1: number; y1: number }>()
-  const erweitere = (ort: string, b: { x0: number; y0: number; x1: number; y1: number }) => {
-    const r = orte.get(ort)
-    orte.set(ort, r ? { x0: Math.min(r.x0, b.x0), y0: Math.min(r.y0, b.y0), x1: Math.max(r.x1, b.x1), y1: Math.max(r.y1, b.y1) } : { ...b })
-  }
+  // Einbauorte als Strichpunkt-Rahmen um Geräte und Klemmleisten: Schrank aus der Schrankbelegung
+  // („+1 Zählerschrank“, auch Geräte der Einspeisekette) oder Parameter `ort` (z. B. eigener Messumformerschrank).
+  // Je Ort ein Rahmen pro zusammenhängender Gruppe nebeneinander liegender Geräte, damit sich die Rahmen
+  // verschiedener Schränke nicht überdecken.
+  const imSchrank = schrankOrte(o.schraenke)
+  // Schrank nur für einbaubare Geräte; `ort` am Gerät hat Vorrang
+  const ortVon = (l: { n: Knoten }) => (l.n.k.params?.ort ? String(l.n.k.params.ort) : EINBAU_TYPEN.has(l.n.k.typ) ? imSchrank.get(l.n.k.id) : undefined)
+  type Box = { x0: number; y0: number; x1: number; y1: number }
+  const gruppen: { ort: string; kette: boolean; r: Box }[] = []
+  let rahmenRechts = 0
+  // Geräte, die nicht in Schränke gehören (Verbraucher, Erzeuger …), unterbrechen eine Gruppe nicht
+  const folge: { ort?: string; kette: boolean; einbau: boolean; b: Box }[] = []
   for (const l of eigene.values()) {
-    const ort = l.n.k.params?.ort
-    if (!ort || l.kette || l.n.def.symbol === 'verteiler') continue
+    if (l.n.def.symbol === 'verteiler') continue
+    const ort = ortVon(l)
     const g = geometrie(l, allp, cx)
-    erweitere(String(ort), { x0: l.x - g.hb - 1.5, y0: g.oben - 1.5, x1: Math.max(l.x + g.hb + 1.5, beschriftungsEnde(l)), y1: g.unten + 1.5 })
+    folge.push({ ort, kette: l.kette, einbau: EINBAU_TYPEN.has(l.n.k.typ), b: { x0: l.x - g.hb - 1.5, y0: g.oben - 1.5, x1: Math.max(l.x + g.hb + 1.5, beschriftungsEnde(l)), y1: g.unten + 1.5 } })
   }
-  for (const k of klemmOrte) if (k.n.k.params?.ort) erweitere(String(k.n.k.params.ort), { x0: k.x0 - 1.5, y0: k.y0 - 1.5, x1: k.x1 + 1, y1: k.y1 + 1 })
-  for (const [ort, r] of orte) {
+  for (const kette of [true, false]) {
+    let akt: { ort: string; kette: boolean; r: Box } | undefined
+    for (const f of folge.filter((x) => x.kette === kette).sort((p, q) => (kette ? p.b.y0 - q.b.y0 : p.b.x0 - q.b.x0 || p.b.y0 - q.b.y0))) {
+      if (!f.ort) { if (f.einbau) akt = undefined; continue }
+      // nur zusammenfassen, wenn der vergrößerte Rahmen kein Gerät eines anderen Orts einschließt
+      const neu = akt && akt.ort === f.ort ? vereinige(akt.r, f.b) : undefined
+      if (akt && neu && !folge.some((x) => x.einbau && x.ort !== f.ort && x.kette === kette && schneidet(neu, x.b))) akt.r = neu
+      else gruppen.push(akt = { ort: f.ort, kette, r: { ...f.b } })
+    }
+  }
+  for (const k of klemmOrte) {
+    const ort = ortVon(k)
+    if (!ort) continue
+    const b = { x0: k.x0 - 1.5, y0: k.y0 - 1.5, x1: k.x1 + 1, y1: k.y1 + 1 }
+    const naechste = gruppen.filter((g) => g.ort === ort && !g.kette).sort((p, q) => abstand(p.r, b) - abstand(q.r, b))[0]
+    if (naechste) naechste.r = vereinige(naechste.r, b)
+    else gruppen.push({ ort, kette: false, r: b })
+  }
+  for (const { ort, r } of gruppen) {
     const y0 = r.y0 - 3
+    // Rahmen mindestens so breit wie seine Beschriftung
+    r.x1 = Math.max(r.x1, r.x0 + 1.6 + textBreite(ort, 1.6, true))
+    rahmenRechts = Math.max(rahmenRechts, r.x1)
     svg.rechteck(r.x0, y0, r.x1 - r.x0, r.y1 - y0, { farbe: '#444', fuellung: 'none', breite: 0.25, strich: '2 0.8 0.4 0.8' })
     svg.text(r.x0 + 0.8, y0 + 2, ort, { groesse: 1.6, farbe: '#444', fett: true })
   }
@@ -569,7 +598,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   if (pa.tief !== undefined) yNetz = Math.max(yNetz, pa.tief + 6)
   for (const f of amNetz) f()
   for (const l of eigene.values()) vw.orte.set(l.n.k.id, { x: l.x, y: (l.symTop + l.symBot) / 2 })
-  breite = Math.max(breite, pa.rechts + 4, daten.rechts + 4)
+  breite = Math.max(breite, pa.rechts + 4, daten.rechts + 4, rahmenRechts + 2)
 
   let hoehe = Math.max(hager ? yNetz + 12 : OBEN + zeilen * H + BESCHRIFTUNG_UNTEN, pa.unten + 4, daten.unten + 4)
   if (mitTabelle) {
@@ -645,6 +674,23 @@ function zufuehrung(svg: Svg, l: Lage, allp: boolean, cx: Cx, yNetz: number, z: 
 type Seite = 'oben' | 'unten' | 'kette' | 'rechts' | 'links'
 
 /** Umriss eines Geräts für Anschlüsse von Hilfsleitungen */
+/** Kennzeichen des Einbauorts je eingebautem Gerät: „+1 Zählerschrank“ */
+export function schrankOrte(schraenke?: Schrank[]): Map<string, string> {
+  const m = new Map<string, string>()
+  for (const s of schraenke ?? []) for (const e of s.belegung ?? []) {
+    const o = ortLesen(e.ort)
+    if (e.id && o && ortGueltig(s, o) && !m.has(e.id)) m.set(e.id, `+${s.nr}${s.name ? ' ' + s.name : ''}`)
+  }
+  return m
+}
+
+const vereinige = (a: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }) =>
+  ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) })
+const schneidet = (a: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }) =>
+  a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
+const abstand = (a: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }) =>
+  Math.max(0, a.x0 - b.x1, b.x0 - a.x1) + Math.max(0, a.y0 - b.y1, b.y0 - a.y1)
+
 function geometrie(l: Lage, allp: boolean, cx: Cx) {
   const xs = l.n.leiter.map((le) => cx(l, le))
   const spann = Math.max(...xs) - Math.min(...xs)

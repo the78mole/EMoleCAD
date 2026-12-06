@@ -4,6 +4,8 @@ import {
   MAX_KLEMMEN, TE, ausbauen, einbauen, einbaureihenfolge, einrasten, fundort, klemmenMass, komponentenMap, ortLesen, pruefen, schrankMeldungen, segmentVerschieben, teBreite, umbauen, zeilen,
 } from '../model/schrank'
 import { parseYaml, toYaml } from '../model/yaml'
+import { analysiere } from '../model/analyse'
+import { schrankOrte, zeichnePlan } from '../schematic/render'
 
 const YAML = `
 netz: { form: TN-C-S }
@@ -166,5 +168,32 @@ describe('Schränke', () => {
     expect(m.n).toBe(MAX_KLEMMEN)
     expect(m.ehb).toBe(0)
     expect(m.abb).toBe(0)
+  })
+})
+
+describe('Schrankrahmen im Plan', () => {
+  it('zeichnet je Schrank einen Strichpunkt-Rahmen „+nr name“, auch um die Einspeisekette', () => {
+    const p = parseYaml(YAML)
+    expect(schrankOrte(p.schraenke).get('PG1')).toBe('+1 Zählerschrank')
+    // Eintrag auf einem Platz, den es nicht gibt, bekommt keinen Rahmen
+    expect(schrankOrte([{ nr: 2, art: 'verteiler', felder: [{ vorlage: 'verteiler', bloecke: [{ reihen: 1, npe: 'oben' }] }], belegung: [{ ort: '1:5:1', id: 'FC3' }] }]).has('FC3')).toBe(false)
+    for (const modus of ['einpolig', 'allpolig'] as const) {
+      const svg = zeichnePlan(analysiere(p), { modus, farbig: true, netz: p.netz, schraenke: p.schraenke }).inhalt
+      const rahmen = svg.match(/>\+1 Zählerschrank</g) ?? []
+      expect(rahmen.length).toBeGreaterThanOrEqual(2) // Einspeisekette und Verteilung
+      expect(zeichnePlan(analysiere(p), { modus, farbig: true, netz: p.netz }).inhalt).not.toContain('+1 Zählerschrank')
+    }
+  })
+
+  it('nimmt `ort` am Gerät vor dem Schrank und rahmt nur einbaubare Geräte', () => {
+    const p = parseYaml(YAML.replace('{ id: PG1, typ: zaehler, quelle: FC1 }', '{ id: PG1, typ: zaehler, quelle: FC1, params: { ort: "+9 Wandlerschrank" } }'))
+    const svg = zeichnePlan(analysiere(p), { modus: 'einpolig', farbig: true, netz: p.netz, schraenke: p.schraenke }).inhalt
+    expect(svg).toContain('+9 Wandlerschrank')
+    // Verbraucher im Schrank (nur per YAML möglich) bekommt keinen Rahmen
+    const q = parseYaml(YAML.replace('  - { id: XD3, typ: klemmleiste', '  - { id: EA1, typ: verbraucher, quelle: FC3 }\n  - { id: XD3, typ: klemmleiste').replace('{ ort: "3:4:1", id: XD3 }', '{ ort: "3:4:1", id: EA1 }'))
+    const r = zeichnePlan(analysiere(q), { modus: 'einpolig', farbig: true, netz: q.netz, schraenke: q.schraenke }).inhalt
+    const ohne = { ...q, schraenke: q.schraenke!.map((x) => ({ ...x, belegung: x.belegung!.filter((e) => e.id !== 'EA1') })) }
+    const r0 = zeichnePlan(analysiere(ohne), { modus: 'einpolig', farbig: true, netz: q.netz, schraenke: ohne.schraenke }).inhalt
+    expect(r).toBe(r0)
   })
 })
