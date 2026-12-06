@@ -4,7 +4,7 @@ import { aktualisieren, neuNummerieren } from '../model/ops'
 import {
   TE, aufZaehlerplatz, ausbauen, bauform, beschriftungEntfernen, beschriftungSetzen, bloecke, brauchtAdapter, breiteMm, einbauParams,
   einbauStandard, einbaubar, einbauen, einrasten, einbaureihenfolge, fundort, klemmenMass, komponentenMap, lageMm, mitAdapter,
-  neuerSchrank, ortLesen, platzMass, platzNutzbreite, PLATZ_RAND, ortText, ortVoll, pruefen, segmentVerschieben, teBreite, teJeReihe, teilVonMm, umbauen, zeilen, type Ort, type Zeile,
+  neuerSchrank, ortLesen, platzMass, platzNutzbreite, PLATZ_RAND, PRAEFIX_STANDARD, praefixVon, ortText, ortVoll, pruefen, segmentVerschieben, teBreite, teJeReihe, teilVonMm, umbauen, zeilen, type Ort, type Zeile,
 } from '../model/schrank'
 import type { Belegung, Feld, FeldVorlage, Komponente, NpeLage, ParamWert, Projekt, Schrank } from '../model/types'
 
@@ -470,13 +470,27 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
           <label>Nr. <input type="number" min={1} value={nr} onChange={(ev) => nrSetzen(Number(ev.target.value))} style={{ width: 60 }} /></label>
           <label>Name <input value={schrank.name ?? ''} onChange={(ev) => schrankSetzen({ name: ev.target.value || undefined })} /></label>
           <span className="leise">{schrank.art === 'verteiler' ? 'Verteiler' : 'Zählerschrank'}</span>
+          {schrank.art === 'zaehlerschrank' && (['nar', 'zaehlerplatz'] as const).map((b) => (
+            <label key={b} title={b === 'nar'
+              ? 'Präfix in der Nummer für Geräte auf der Sammelschiene und im APZ beim Neu nummerieren (0 → FC01, FA01; leer = ohne)'
+              : 'Präfix in der Nummer für Geräte im Zählerbauch und auf freien Zählerplätzen (0 → KE01); Zähler behalten PG1, PG2 …'}>
+              {b === 'nar' ? 'Präfix Sammelschiene' : 'Präfix Zählerplätze'}{' '}
+              <input value={praefixVon(schrank, b)} maxLength={3} inputMode="numeric" style={{ width: 40 }}
+                onChange={(ev) => {
+                  const v = ev.target.value.replace(/\D/g, '').slice(0, 3)
+                  const pr = { ...(schrank.praefix ?? {}), [b]: v }
+                  if (pr[b] === PRAEFIX_STANDARD) delete pr[b]
+                  schrankSetzen({ praefix: Object.keys(pr).length ? pr : undefined })
+                }} />
+            </label>
+          ))}
           {schrank.art === 'verteiler' && <label>TE je Reihe <input type="number" min={1} max={48} value={teN} onChange={(ev) => teSetzen(Number(ev.target.value))} style={{ width: 60 }} /></label>}
           <span className="spacer" />
           <button className="sg-loeschen" onClick={schrankLoeschen}>Schrank löschen</button>
         </div>
         <div className="sg-segkarten">{segKarten}<button onClick={segmentNeu}>+ Segment</button></div>
         <div className="sg-leiste">
-          <button className="primaer" onClick={nummerieren} title="Kennzeichen in Einbaureihenfolge vergeben (Schrank 1 zuerst, dann Segment, Zeile, von links)">Neu nummerieren (Einbaureihenfolge)</button>
+          <button className="primaer" onClick={nummerieren} title="Kennzeichen in Einbaureihenfolge vergeben (Schrank 1 zuerst, dann Segment, Zeile, von links); Sammelschiene und Zählerplätze mit eigenem Präfix (FC01, KE01)">Neu nummerieren (Einbaureihenfolge)</button>
           <button onClick={rueckgaengig} disabled={!hist.length || hist[hist.length - 1].nach !== projekt}>Rückgängig</button>
           <button onClick={() => setS((x) => Math.min(2, Math.round((x + 0.1) * 10) / 10))}>Größer</button>
           <button onClick={() => setS((x) => Math.max(0.4, Math.round((x - 0.1) * 10) / 10))}>Kleiner</button>

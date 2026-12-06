@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { aktualisieren, entfernen, neuNummerieren } from '../model/ops'
 import {
-  MAX_KLEMMEN, TE, ausbauen, einbauen, einbaureihenfolge, einrasten, fundort, klemmenMass, komponentenMap, ortLesen, pruefen, schrankMeldungen, segmentVerschieben, teBreite, umbauen, zeilen,
+  MAX_KLEMMEN, TE, ausbauen, einbauen, einbauPraefixe, einbaureihenfolge, einrasten, fundort, klemmenMass, komponentenMap, ortLesen, pruefen, schrankMeldungen, segmentVerschieben, teBreite, umbauen, zeilen,
 } from '../model/schrank'
 import { parseYaml, toYaml } from '../model/yaml'
 import { analysiere } from '../model/analyse'
 import { schrankOrte, zeichnePlan } from '../schematic/render'
+import type { Projekt } from '../model/types'
 
 const YAML = `
 netz: { form: TN-C-S }
@@ -129,15 +130,17 @@ describe('Schränke', () => {
     expect(a.schraenke![0].belegung!.filter((e) => e.id === 'FB9')).toHaveLength(1)
     expect(fundort(entfernen(p, ['FB1']), 'FB1')).toBeUndefined()
     expect(fundort(ausbauen(p, 'FB1'), 'FB1')).toBeUndefined()
-    // FC3 vor FC2 einbauen: nach dem Nummerieren in Einbaureihenfolge heißt FC3 dann FC2 und umgekehrt
+    // FC3 vor FC2 einbauen: nach dem Nummerieren in Einbaureihenfolge heißt FC3 dann FC1, FC2 bleibt FC2
+    // (der SLS FC1 auf der Sammelschiene bekommt das Präfix 0 und heißt FC01)
     let q = einbauen(p, 1, 'FC3', { seg: 3, zeile: 1, teil: 5 })
     q = einbauen(q, 1, 'FC2', { seg: 3, zeile: 1, teil: 6 })
     expect(einbaureihenfolge(q)).toEqual(['PG1', 'FC1', 'FB1', 'FC3', 'FC2', 'XD3'])
     const n = neuNummerieren(q, einbaureihenfolge(q))
     const o = (id: string) => ortLesen(fundort(n, id)!.eintrag.ort)
-    expect(o('FC2')).toEqual({ seg: 3, zeile: 1, teil: 5 })
-    expect(o('FC3')).toEqual({ seg: 3, zeile: 1, teil: 6 })
-    expect(n.komponenten.find((k) => k.id === 'FC2')!.quelle).toBe('FB1')
+    expect(n.komponenten.find((k) => k.id === 'FC01')!.typ).toBe('sls')
+    expect(o('FC1')).toEqual({ seg: 3, zeile: 1, teil: 5 })
+    expect(o('FC2')).toEqual({ seg: 3, zeile: 1, teil: 6 })
+    expect(n.komponenten.find((k) => k.id === 'FC1')!.quelle).toBe('FB1')
   })
   it('fährt nach einem festgeschriebenen Kennzeichen mit dessen Nummer fort', () => {
     const p = parseYaml(YAML)
@@ -148,7 +151,7 @@ describe('Schränke', () => {
     const n = neuNummerieren(q, einbaureihenfolge(q))
     expect(ortLesen(fundort(n, 'FC101')!.eintrag.ort)).toEqual({ seg: 3, zeile: 2, teil: 1 })
     expect(ortLesen(fundort(n, 'FC102')!.eintrag.ort)).toEqual({ seg: 3, zeile: 2, teil: 2 })
-    expect(n.komponenten.some((k) => k.id === 'FC1' && k.typ === 'sls')).toBe(true)
+    expect(n.komponenten.some((k) => k.id === 'FC01' && k.typ === 'sls')).toBe(true)
   })
   it('meldet unbekannte Geräte, ungültige Plätze und Überlappungen', () => {
     const p = parseYaml(YAML.replace('{ ort: "3:4:1", id: XD3 }', '{ ort: "9:1:1", id: XD3 }').replace('{ ort: "1:4:1", id: PG1 }', '{ ort: "1:4:1", id: PG9 }'))
@@ -288,5 +291,58 @@ schraenke:
     const falsch = { ...q, schraenke: [{ ...q.schraenke![0], belegung: [{ ort: '1:3:2', id: 'PG1' }] }] }
     expect(schrankMeldungen(falsch).map((m) => m.text).join()).toMatch(/nicht in den Zählerbauch/)
     expect(schrankSeiten(einbauen(p, 1, 'KE1', o(2)), VORLAGEN[0])[0](1, 1).svg).toContain('Platz 3 Zählerbauch')
+  })
+})
+
+describe('Präfix für Sammelschiene und Zählerplätze', () => {
+  /** Ort der ersten Zeile eines Bereichs in Segment seg */
+  const zeileVon = (p: Projekt, seg: number, pruef: (z: ReturnType<typeof zeilen>[number]) => boolean) =>
+    zeilen(p.schraenke![0].felder[seg - 1], p.schraenke![0]).findIndex(pruef) + 1
+  const aufbau = (praefix?: string) => {
+    let p = parseYaml(YAML.replace('    art: zaehlerschrank\n', `    art: zaehlerschrank\n${praefix ?? ''}`))
+    p = { ...p, komponenten: [...p.komponenten, { id: 'KE1', typ: 'smgw', quelle: 'FC1' }] }
+    const nar = zeileVon(p, 1, (z) => z.bereich === 'nar')
+    const platz = zeileVon(p, 2, (z) => z.platz === 'dreipunkt')
+    p = einbauen(p, 1, 'FA1', { seg: 1, zeile: nar, teil: 4 })
+    p = einbauen(p, 1, 'PG2', { seg: 2, zeile: platz, teil: 1 })
+    p = einbauen(p, 1, 'KE1', { seg: 2, zeile: platz, teil: 2 })
+    return p
+  }
+  it('Sammelschiene und Zählerbauch bekommen Präfix 0, Zähler und Reihen nicht', () => {
+    const p = aufbau()
+    expect(einbauPraefixe(p)).toEqual(new Map([['PG1', ''], ['FC1', '0'], ['FA1', '0'], ['PG2', ''], ['KE1', '0'], ['FB1', ''], ['XD3', '']]))
+    const n = neuNummerieren(p, einbaureihenfolge(p))
+    const typ = (id: string) => n.komponenten.find((k) => k.id === id)?.typ
+    expect(typ('FC01')).toBe('sls')
+    expect(typ('FA01')).toBe('spd')
+    expect(typ('KE01')).toBe('smgw')
+    expect(typ('PG1')).toBe('zaehler')
+    expect(typ('PG2')).toBe('zaehler')
+    expect(typ('FB1')).toBe('rcd')
+    // nicht eingebaute LS zählen ohne Präfix ab 1
+    expect(typ('FC1')).toBe('ls')
+    // Belegung zieht mit
+    expect(fundort(n, 'KE01')).toBeDefined()
+  })
+  it('Präfix je Bereich einstellbar, leer = ohne', () => {
+    const p = aufbau('    praefix: { nar: "", zaehlerplatz: "9" }\n')
+    expect(p.schraenke![0].praefix).toEqual({ nar: '', zaehlerplatz: '9' })
+    const n = neuNummerieren(p, einbaureihenfolge(p))
+    expect(n.komponenten.find((k) => k.typ === 'sls')!.id).toBe('FC1')
+    expect(n.komponenten.find((k) => k.typ === 'smgw')!.id).toBe('KE91')
+    // verlustfrei geschrieben
+    expect(parseYaml(toYaml(n)).schraenke![0].praefix).toEqual({ nar: '', zaehlerplatz: '9' })
+  })
+  it('vergibt kein Kennzeichen doppelt, wenn Präfix und Nummer zusammenfallen', () => {
+    const p = aufbau('    praefix: { nar: "1" }\n')
+    // FC mit Präfix 1 → FC11; zehn LS ohne Präfix dürfen FC11 nicht noch einmal bekommen
+    const ls = Array.from({ length: 12 }, (_, i) => ({ id: `FC${20 + i}`, typ: 'ls', quelle: 'FB1' }))
+    const n = neuNummerieren({ ...p, komponenten: [...p.komponenten, ...ls] }, einbaureihenfolge(p))
+    const ids = n.komponenten.map((k) => k.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(n.komponenten.find((k) => k.typ === 'sls')!.id).toBe('FC11')
+  })
+  it('prüft das Präfix im YAML', () => {
+    expect(() => parseYaml(YAML.replace('    art: zaehlerschrank\n', '    art: zaehlerschrank\n    praefix: { nar: "N" }\n'))).toThrow(/Ziffern/)
   })
 })

@@ -142,4 +142,9 @@ export interface Schrank {
   te?: number
   felder: Feld[]
   belegung?: Belegung[]
+  /** Präfix in der Nummer beim Neu nummerieren (z. B. "0" → -FC01): Sammelschiene/APZ und
+   *  Zählerplätze (Bauch, freie Plätze; Zähler selbst behalten PG1, PG2 …). Standard "0", "" = ohne. */
+  praefix?: SchrankPraefix
 }
+
+export interface SchrankPraefix { nar?: string; zaehlerplatz?: string }
