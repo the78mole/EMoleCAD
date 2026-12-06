@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { aktualisieren, entfernen, neuNummerieren } from '../model/ops'
 import {
-  TE, ausbauen, einbauen, einbaureihenfolge, fundort, klemmenMass, komponentenMap, ortLesen, pruefen, segmentVerschieben, teBreite, umbauen, zeilen,
+  MAX_KLEMMEN, TE, ausbauen, einbauen, einbaureihenfolge, einrasten, fundort, klemmenMass, komponentenMap, ortLesen, pruefen, schrankMeldungen, segmentVerschieben, teBreite, umbauen, zeilen,
 } from '../model/schrank'
 import { parseYaml, toYaml } from '../model/yaml'
 
@@ -54,6 +54,10 @@ describe('Schränke', () => {
     expect(() => parseYaml('schraenke: [{ nr: 1, art: kiste, felder: [{ vorlage: ehz }] }]')).toThrow(/art muss/)
     expect(() => parseYaml('schraenke: [{ nr: 1, art: verteiler, felder: [{ vorlage: ehz }] }]')).toThrow(/nur Felder mit vorlage verteiler/)
     expect(() => parseYaml('schraenke: [{ nr: 1, felder: [{ vorlage: ehz }], belegung: [{ ort: "1-2", id: X }] }]')).toThrow(/Segment:Zeile:Teilung/)
+    expect(() => parseYaml('schraenke: [{ nr: 1, felder: [{ vorlage: verteiler, aar: 1 }] }]')).toThrow(/aar gibt es nur/)
+    expect(() => parseYaml('schraenke: [{ nr: 1, felder: [{ vorlage: ehz, apz: true }] }]')).toThrow(/apz gibt es nur/)
+    expect(() => parseYaml('schraenke: [{ nr: 1, art: verteiler, felder: [{ vorlage: verteiler, aufsatz: 2 }] }]')).toThrow(/aufsatz gibt es nur/)
+    expect(() => parseYaml('schraenke: [{ nr: 1, felder: [{ vorlage: ehz }], belegung: [{ ort: "1:1:1", id: A1 }, { ort: "1:2:1", id: A1 }] }]')).toThrow(/doppelt eingebaut/)
   })
 
   it('zählt Zeilen je Segment von oben über alle Bereiche', () => {
@@ -88,10 +92,17 @@ describe('Schränke', () => {
     expect(m.ab).toEqual([3, 6, 9])
     expect(m.mm).toBeCloseTo(9 * 5.2 + 2 * 6 + 3 * 2.2)
     expect(teBreite(k)).toBe(Math.ceil(m.mm / TE))
-    // LS direkt hinter der Klemmleiste (nicht im TE-Raster)
-    const q = einbauen(p, 1, 'FC2', { seg: 3, zeile: 4, teil: Math.floor(m.mm / TE) + 1 }, m.mm)
-    expect(fundort(q, 'FC2')!.eintrag.mm).toBeCloseTo(Math.round(m.mm * 10) / 10)
-    expect(toYaml(q)).toMatch(/id: FC2, mm: 65\.4/)
+    // Maus knapp rechts neben der Klemmleiste: LS rastet an deren rechter Kante ein (nicht im TE-Raster)
+    const s = p.schraenke![0]
+    const r = einrasten(s, komponentenMap(p), 3, 4, m.mm + 12, { id: 'FC2' })
+    expect(r).toMatchObject({ teil: Math.floor(m.mm / TE) + 1, fehler: '', kante: true })
+    expect(r.mm).toBeCloseTo(m.mm)
+    // weit weg davon: TE-Raster
+    expect(einrasten(s, komponentenMap(p), 3, 4, 9.5 * TE, { id: 'FC2' })).toEqual({ teil: 10, mm: undefined, fehler: '', kante: false })
+    const q = einbauen(p, 1, 'FC2', { seg: 3, zeile: 4, teil: r.teil }, r.mm)
+    const zurueck = fundort(parseYaml(toYaml(q)), 'FC2')!
+    expect(zurueck.eintrag.ort).toBe(`3:4:${r.teil}`)
+    expect(zurueck.eintrag.mm).toBe(65.4)
     // davor geht nicht mehr
     expect(() => einbauen(q, 1, 'FC3', { seg: 3, zeile: 4, teil: 4 })).toThrow(/belegt/)
   })
@@ -111,7 +122,9 @@ describe('Schränke', () => {
   it('führt Umbenennen, Entfernen und Neu nummerieren in der Belegung nach', () => {
     const p = parseYaml(YAML)
     const a = aktualisieren(p, 'FB1', { ...p.komponenten.find((k) => k.id === 'FB1')!, id: 'FB9' })
-    expect(fundort(a, 'FB9')).toBeTruthy()
+    expect(fundort(a, 'FB9')!.eintrag.ort).toBe('3:1:1')
+    expect(fundort(a, 'FB1')).toBeUndefined()
+    expect(a.schraenke![0].belegung!.filter((e) => e.id === 'FB9')).toHaveLength(1)
     expect(fundort(entfernen(p, ['FB1']), 'FB1')).toBeUndefined()
     expect(fundort(ausbauen(p, 'FB1'), 'FB1')).toBeUndefined()
     // FC3 vor FC2 einbauen: nach dem Nummerieren in Einbaureihenfolge heißt FC3 dann FC2 und umgekehrt
@@ -134,5 +147,24 @@ describe('Schränke', () => {
     expect(ortLesen(fundort(n, 'FC101')!.eintrag.ort)).toEqual({ seg: 3, zeile: 2, teil: 1 })
     expect(ortLesen(fundort(n, 'FC102')!.eintrag.ort)).toEqual({ seg: 3, zeile: 2, teil: 2 })
     expect(n.komponenten.some((k) => k.id === 'FC1' && k.typ === 'sls')).toBe(true)
+  })
+  it('meldet unbekannte Geräte, ungültige Plätze und Überlappungen', () => {
+    const p = parseYaml(YAML.replace('{ ort: "3:4:1", id: XD3 }', '{ ort: "9:1:1", id: XD3 }').replace('{ ort: "1:4:1", id: PG1 }', '{ ort: "1:4:1", id: PG9 }'))
+    const m = schrankMeldungen(p).map((x) => x.text)
+    expect(m.some((t) => /PG9.*gibt es nicht/.test(t))).toBe(true)
+    expect(m.some((t) => /XD3 gilt als nicht eingebaut/.test(t))).toBe(true)
+    expect(fundort(p, 'XD3')).toBeUndefined()
+    // FB1 wird 4-polig und damit breiter: überlappt dann nichts, aber 12 TE-Ende wird geprüft
+    const q = einbauen(parseYaml(YAML), 1, 'FC2', { seg: 3, zeile: 1, teil: 5 })
+    const breiter = { ...q, komponenten: q.komponenten.map((k) => (k.id === 'FB1' ? { ...k, params: { te: 6 } } : k)) }
+    expect(schrankMeldungen(breiter).some((x) => /FC2 passt nicht|FB1 passt nicht/.test(x.text))).toBe(true)
+  })
+
+  it('begrenzt Klemmenanzahl und Maße', () => {
+    const k = { id: 'XD9', typ: 'klemmleiste', params: { klemmen: 1e9, endklemmeBreite: -50, abdeckplatteDicke: -3 } }
+    const m = klemmenMass(k)
+    expect(m.n).toBe(MAX_KLEMMEN)
+    expect(m.ehb).toBe(0)
+    expect(m.abb).toBe(0)
   })
 })

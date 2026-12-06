@@ -95,6 +95,7 @@ export function parseYaml(text: string): Projekt {
     const nrn = p.schraenke.map((s) => s.nr)
     const doppelt = nrn.find((n, i) => nrn.indexOf(n) !== i)
     if (doppelt !== undefined) throw new YamlFehler(`Schrank ${doppelt} gibt es doppelt`)
+    doppelteEinbauten(p.schraenke)
   }
   return p
 }
@@ -126,16 +127,20 @@ function schrankAus(s: unknown, i: number): Schrank {
     if (!FELD_VORLAGEN.includes(v)) throw new YamlFehler(`${fw}: vorlage muss ${FELD_VORLAGEN.join(', ')} sein`)
     if (art === 'verteiler' && v !== 'verteiler') throw new YamlFehler(`${fw}: ein Verteiler hat nur Felder mit vorlage verteiler`)
     const feld: Feld = { vorlage: v }
+    const zaehlerfeld = v !== 'verteiler' && v !== 'leer'
     if (f.aar !== undefined && f.aar !== null) {
+      if (!zaehlerfeld) throw new YamlFehler(`${fw}: aar gibt es nur bei Zählerfeldern (ehz, dreipunkt, dreipunkt-2)`)
       const a = ganzzahl(f.aar, `${fw}: aar`, 1, 2)
       if (a === 1) feld.aar = 1
     }
     if (f.aufsatz !== undefined && f.aufsatz !== null && f.aufsatz !== false && f.aufsatz !== 0) {
+      if (art !== 'zaehlerschrank') throw new YamlFehler(`${fw}: aufsatz gibt es nur im Zählerschrank`)
       if (f.aufsatz !== true && Number(f.aufsatz) !== 2) throw new YamlFehler(`${fw}: aufsatz hat 2 Reihen (aufsatz: 2)`)
       feld.aufsatz = true
     }
     if (f.apz !== undefined && f.apz !== null) {
       if (typeof f.apz !== 'boolean') throw new YamlFehler(`${fw}: apz muss true oder false sein`)
+      if (f.apz && (art !== 'zaehlerschrank' || v !== 'verteiler')) throw new YamlFehler(`${fw}: apz gibt es nur im Verteilerfeld eines Zählerschranks`)
       if (f.apz) feld.apz = true
     }
     if (f.bloecke !== undefined && f.bloecke !== null) {
@@ -171,8 +176,21 @@ function schrankAus(s: unknown, i: number): Schrank {
       // adapter wird aus Gerät und Ort abgeleitet und beim Lesen ignoriert
       return b
     })
+    // Ob Ort und Gerät zum Schrank bzw. Plan passen, meldet die Analyse (Warnung), damit Umbenennen im YAML nicht blockiert
   }
   return out
+}
+
+/** Ein Gerät darf nur einmal eingebaut sein (über alle Schränke) */
+function doppelteEinbauten(schraenke: Schrank[]) {
+  const gesehen = new Map<string, string>()
+  for (const s of schraenke) for (const e of s.belegung ?? []) {
+    if (!e.id) continue
+    const hier = `${s.nr}-${e.ort}`
+    const vorher = gesehen.get(e.id)
+    if (vorher) throw new YamlFehler(`${e.id} ist doppelt eingebaut (${vorher} und ${hier})`)
+    gesehen.set(e.id, hier)
+  }
 }
 
 function komponenteAus(k: unknown, i: number): Komponente {

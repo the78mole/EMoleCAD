@@ -1,3 +1,4 @@
+import { schrankMeldungen } from './schrank'
 import { typDef, type TypDef } from './library'
 import type { Komponente, Phase, Projekt } from './types'
 
@@ -262,6 +263,8 @@ export function analysiere(p: Projekt): Analyse {
     if (s.def.eigenversorgt && !n.nGeschaltet)
       meldungen.push({ stufe: 'info', text: `${n.bmk}: Ersatzstromerzeuger an 3-poligem Umschalter – prüfen, ob der N mitgeschaltet werden muss (DIN VDE 0100-551)`, id: n.k.id })
   }
+
+  meldungen.push(...schrankMeldungen(p))
 
   const pl = Object.values(phasenlast)
   if (Math.max(...pl) - Math.min(...pl) > 4.6) // 20 A Schieflast-Grenze ≈ 4,6 kVA

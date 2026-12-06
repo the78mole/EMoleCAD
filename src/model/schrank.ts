@@ -176,14 +176,17 @@ export interface KlemmenMass {
   mm: number
 }
 
-/** Maße einer Klemmleiste: Klemmen + Endklemmen + Abdeckplatten */
+/** Obergrenze für die Klemmenanzahl einer Leiste (mehr passt in keine Reihe) */
+export const MAX_KLEMMEN = 200
+
+/** Maße einer Klemmleiste: Klemmen + Endklemmen + Abdeckplatten (Maße auf sinnvolle Bereiche begrenzt) */
 export function klemmenMass(k: Komponente): KlemmenMass {
   const p = k.params ?? {}
-  const n = Math.max(1, Math.round(zahl(p.klemmen, 7)))
-  const kb = zahl(p.klemmenbreite, 5.2)
+  const n = Math.min(MAX_KLEMMEN, Math.max(1, Math.round(zahl(p.klemmen, 7))))
+  const kb = Math.min(50, Math.max(1, zahl(p.klemmenbreite, 5.2)))
   const eh = String(p.endklemmen ?? 'beide')
-  const ehb = zahl(p.endklemmeBreite, 6)
-  const abb = zahl(p.abdeckplatteDicke, 2.2)
+  const ehb = Math.min(50, Math.max(0, zahl(p.endklemmeBreite, 6)))
+  const abb = Math.min(20, Math.max(0, zahl(p.abdeckplatteDicke, 2.2)))
   const abSeite = p.abdeckplatten === 'links' || p.abdeckplatten === 'keine' ? p.abdeckplatten : 'rechts'
   let ab = String(p.abdeckplattenAn ?? '').split(/[ ,;]+/).map(Number).filter((x) => Number.isInteger(x) && x >= 1 && x <= n)
   if (!ab.length) ab = [abSeite === 'links' ? 1 : n]
@@ -222,14 +225,68 @@ export function eintragBreiteMm(e: Belegung, ks: Komponenten): number {
   return k ? breiteMm(k) : Math.max(1, e.breite ?? 1) * TE
 }
 
-/** Wo ist ein Gerät eingebaut? */
+/** Gibt es Segment und Zeile des Orts im Schrank? */
+export function ortGueltig(s: Schrank, o: Ort): boolean {
+  const f = s.felder[o.seg - 1]
+  const z = f ? zeilen(f, s)[o.zeile - 1] : undefined
+  return !!z && z.art !== 'leer' && (z.art !== 'platz' || o.teil <= (z.plaetze ?? 1))
+}
+
+/** Wo ist ein Gerät eingebaut? Einträge mit ungültigem Ort zählen nicht (das Gerät erscheint wieder in der Liste). */
 export function fundort(p: Projekt, id: string): { schrank: Schrank; eintrag: Belegung; ort: Ort } | undefined {
   for (const schrank of p.schraenke ?? []) for (const eintrag of schrank.belegung ?? []) {
     if (eintrag.id !== id) continue
     const ort = ortLesen(eintrag.ort)
-    if (ort) return { schrank, eintrag, ort }
+    if (ort && ortGueltig(schrank, ort)) return { schrank, eintrag, ort }
   }
   return undefined
+}
+
+/** Prüft die Belegung aller Schränke (z. B. nach Änderungen im YAML oder an der Gerätebreite) */
+export function schrankMeldungen(p: Projekt): { stufe: 'fehler' | 'warnung'; text: string; id?: string }[] {
+  const out: { stufe: 'fehler' | 'warnung'; text: string; id?: string }[] = []
+  const ks = komponentenMap(p)
+  for (const s of p.schraenke ?? []) for (const e of s.belegung ?? []) {
+    const wo = `Schrank ${s.nr}, ${ortVoll(s, e.ort)}`
+    const o = ortLesen(e.ort)
+    if (e.id && !ks.has(e.id)) { out.push({ stufe: 'warnung', text: `${wo}: Gerät "${e.id}" gibt es nicht im Plan` }); continue }
+    if (!o || !ortGueltig(s, o)) { out.push({ stufe: 'warnung', text: `${wo}: diesen Platz gibt es im Schrank nicht${e.id ? `, ${e.id} gilt als nicht eingebaut` : ''}`, id: e.id }); continue }
+    const f = pruefen(s, ks, o, { id: e.id, breite: e.breite, mm: e.mm, ohne: e })
+    if (f) out.push({ stufe: 'warnung', text: `${wo}: ${e.id ?? e.text ?? 'Beschriftung'} passt nicht (${f})`, id: e.id })
+  }
+  return out
+}
+
+/** Ergebnis des Einrastens beim Ziehen */
+export interface Einrasten { teil: number; mm?: number; fehler: string; kante: boolean }
+
+/**
+ * Einrasten auf einer Reihe: Kandidaten sind das TE-Raster und die Kanten der Nachbargeräte (rechts daneben
+ * bzw. links davor). Gewählt wird der nächste freie Kandidat innerhalb von 2 TE um die Mausposition
+ * (Gerätemitte), Kanten werden leicht bevorzugt. `maus` in mm ab Reihenanfang.
+ */
+export function einrasten(s: Schrank, ks: Komponenten, seg: number, zeile: number, maus: number, was: { id?: string; breite?: number }): Einrasten {
+  const k = was.id ? ks.get(was.id) : undefined
+  const w = k ? breiteMm(k) : Math.max(1, was.breite ?? 1) * TE
+  const teN = teJeReihe(s)
+  const max = teN * TE - w
+  const wunsch = maus - w / 2
+  const kand: [number, boolean][] = []
+  for (let i = 0; i < teN; i++) kand.push([i * TE, false])
+  for (const e of s.belegung ?? []) {
+    const eo = ortLesen(e.ort)
+    if ((was.id && e.id === was.id) || !eo || eo.seg !== seg || eo.zeile !== zeile) continue
+    const ex = lageMm(e, eo)
+    const ew = eintragBreiteMm(e, ks)
+    kand.push([ex + ew, true], [ex - w, true])
+  }
+  const pr = (v: number) => pruefen(s, ks, { seg, zeile, teil: teilVonMm(v) }, { id: was.id, breite: was.breite, mm: v })
+  const ok = kand.filter(([v]) => v >= -0.01 && v <= max + 0.01).map(([v, kt]) => ({ v: Math.max(0, v), kt, d: Math.abs(v - wunsch) - (kt ? 2 : 0) })).sort((a, b) => a.d - b.d)
+  const passt = ok.find((c) => !pr(c.v))
+  const wahl = passt && Math.abs(passt.v - wunsch) < 2 * TE ? passt : ok[0] ?? { v: Math.max(0, Math.min(Math.max(0, max), wunsch)), kt: false }
+  const teil = teilVonMm(wahl.v)
+  const imRaster = Math.abs(wahl.v - (teil - 1) * TE) < 0.05
+  return { teil, mm: imRaster ? undefined : wahl.v, fehler: pr(wahl.v), kante: wahl.kt && !imRaster }
 }
 
 /** Prüft, ob ein Gerät (id) bzw. eine Beschriftung (breite TE) an den Ort passt. Leer = passt, sonst Grund. */
@@ -305,12 +362,15 @@ export function ausbauen(p: Projekt, id: string): Projekt {
 }
 
 /** Freie Beschriftung (z. B. „Reserve“) setzen */
-export function beschriftungSetzen(p: Projekt, nr: number, o: Ort, text: string, breite: number, alt?: Belegung): Projekt {
+export function beschriftungSetzen(p: Projekt, nr: number, o: Ort, text: string, breite: number, alt?: Belegung, mm?: number): Projekt {
   const s = p.schraenke?.find((x) => x.nr === nr)
   if (!s) throw new Error(`Schrank ${nr} fehlt`)
-  const f = pruefen(s, komponentenMap(p), o, { breite, ohne: alt })
+  const lage = mm ?? alt?.mm
+  const f = pruefen(s, komponentenMap(p), o, { breite, ohne: alt, mm: lage })
   if (f) throw new Error(f)
   const neu: Belegung = { ort: ortText(o), text: text || 'Reserve', breite }
+  const m = mmAngabe(o, lage)
+  if (m !== undefined) neu.mm = m
   const bel = (s.belegung ?? []).filter((e) => e !== alt)
   return schrankErsetzen(p, nr, { ...s, belegung: [...bel, neu] })
 }

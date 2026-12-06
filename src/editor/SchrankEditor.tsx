@@ -3,8 +3,8 @@ import { TYPEN, kennbuchstaben, typDef } from '../model/library'
 import { aktualisieren, neuNummerieren } from '../model/ops'
 import {
   TE, aufZaehlerplatz, ausbauen, bauform, beschriftungEntfernen, beschriftungSetzen, bloecke, brauchtAdapter, breiteMm, einbauParams,
-  einbauStandard, einbaubar, einbauen, einbaureihenfolge, eintragBreiteMm, fundort, klemmenMass, komponentenMap, lageMm, mitAdapter,
-  neuerSchrank, ortLesen, ortVoll, pruefen, segmentVerschieben, teBreite, teJeReihe, teilVonMm, umbauen, zeilen, type Ort, type Zeile,
+  einbauStandard, einbaubar, einbauen, einrasten, einbaureihenfolge, fundort, klemmenMass, komponentenMap, lageMm, mitAdapter,
+  neuerSchrank, ortLesen, ortText, ortVoll, pruefen, segmentVerschieben, teBreite, teJeReihe, teilVonMm, umbauen, zeilen, type Ort, type Zeile,
 } from '../model/schrank'
 import type { Belegung, Feld, FeldVorlage, Komponente, NpeLage, ParamWert, Projekt, Schrank } from '../model/types'
 
@@ -16,6 +16,10 @@ const NPE: [NpeLage, string][] = [['oben', 'N/PE oben'], ['unten', 'N/PE unten']
 /** Abstand der Hutschiene vom linken Feldrand (mm) */
 const RAND = 20
 const ZOOM = 'molecad.schrankZoom'
+const MAX_NR = 999
+/** Pseudo-Gerät „freie Beschriftung“ in der Liste */
+const TEXT = '__text'
+let blockZaehler = 0
 const AKTIV = 'molecad.schrank'
 
 interface Ziel { seg: number; zeile: number; teil: number; mm?: number; fehler: string; kante: boolean }
@@ -37,7 +41,9 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
   const [msg, setMsg] = useState('')
   const [ziel, setZiel] = useState<Ziel>()
   const [dialog, setDialog] = useState<Dialog>()
-  const [hist, setHist] = useState<Projekt[]>([])
+  /** Rückgängig: je Schritt Stand davor und danach; gilt nur, solange das Projekt noch der Stand danach ist
+   *  (nach Öffnen einer anderen Datei oder Änderungen anderswo nicht mehr) */
+  const [hist, setHist] = useState<{ vor: Projekt; nach: Projekt }[]>([])
   const [segOrdnung, setSegOrdnung] = useState<number[]>()
   const zieh = useRef<string | undefined>(undefined)
   const segZieh = useRef<number | undefined>(undefined)
@@ -46,21 +52,22 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
   const [segZiehI, setSegZiehI] = useState<number>()
   const klick = useRef({ k: '', t: 0 })
 
-  const idx = Math.min(aktiv, Math.max(0, schraenke.length - 1))
+  const idx = Number.isInteger(aktiv) && aktiv >= 0 ? Math.min(aktiv, Math.max(0, schraenke.length - 1)) : 0
   const schrank = schraenke[idx]
   const ks = useMemo(() => komponentenMap(projekt), [projekt])
   useEffect(() => { try { localStorage.setItem(ZOOM, String(s)); localStorage.setItem(AKTIV, String(idx)) } catch { /* egal */ } }, [s, idx])
 
   const aendern = (p: Projekt, m = '') => {
-    setHist((h) => [...h.slice(-49), projekt])
+    const basis = hist.length && hist[hist.length - 1].nach === projekt ? hist : []
+    setHist([...basis.slice(-49), { vor: projekt, nach: p }])
     onChange(p)
     setMsg(m)
   }
   const rueckgaengig = () => {
-    const vor = hist[hist.length - 1]
-    if (!vor) return
+    const letzt = hist[hist.length - 1]
+    if (!letzt || letzt.nach !== projekt) return
     setHist((h) => h.slice(0, -1))
-    onChange(vor)
+    onChange(letzt.vor)
     setMsg('Rückgängig gemacht')
   }
   const umbauMeldung = (raus: string[], m: string) => (raus.length ? `Passt nicht mehr, zurück in die Bibliothek: ${raus.join(', ')}` : m)
@@ -93,6 +100,7 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
   // ---------- Schränke ----------
   const schrankNeu = (art: Schrank['art']) => {
     const n = Math.max(0, ...schraenke.map((x) => x.nr)) + 1
+    if (n > MAX_NR) { setMsg(`Schranknummern gehen bis ${MAX_NR}`); return }
     const neu = neuerSchrank(n, art)
     if (art === 'verteiler') neu.name = `Verteiler ${n}`
     aendern({ ...projekt, schraenke: [...schraenke, neu] }, `Schrank ${n} angelegt`)
@@ -106,7 +114,7 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
     setAktiv(Math.max(0, idx - 1))
   }
   const nrSetzen = (v: number) => {
-    if (!Number.isInteger(v) || v < 1) return
+    if (!Number.isInteger(v) || v < 1 || v > MAX_NR) { setMsg(`Schranknummer 1 bis ${MAX_NR}`); return }
     if (schraenke.some((x, i) => i !== idx && x.nr === v)) { setMsg(`Schrank ${v} gibt es schon`); return }
     schrankSetzen({ nr: v })
   }
@@ -145,6 +153,17 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
   // ---------- Einbauen ----------
   const setzen = (id: string, z: Ziel) => {
     if (z.fehler) { setMsg(z.fehler); return }
+    if (id === TEXT) {
+      try {
+        const o = { seg: z.seg, zeile: z.zeile, teil: z.teil }
+        const p = beschriftungSetzen(projekt, nr, o, 'Reserve', 1, undefined, z.mm)
+        aendern(p, `Beschriftung auf ${ortVoll(schrank, o)}; Doppelklick zum Ändern`)
+        const e = p.schraenke?.find((x) => x.nr === nr)?.belegung?.find((x) => !x.id && x.ort === ortText(o))
+        if (e) setDialog({ art: 'text', nr, e })
+        setSel(undefined)
+      } catch (e) { setMsg((e as Error).message) }
+      return
+    }
     try {
       aendern(einbauen(projekt, nr, id, { seg: z.seg, zeile: z.zeile, teil: z.teil }, z.mm), `${id} eingebaut auf ${ortVoll(schrank, z)}`)
       setSel(id)
@@ -162,33 +181,15 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
   /** Zielplatz aus Mausposition in einer Zeile; auf Reihen Einrasten am TE-Raster oder an der Kante eines Nachbargeräts */
   const zielVon = (ev: { clientX: number; currentTarget: HTMLElement; target: EventTarget }, si: number, zi: number, z: Zeile, id: string): Ziel => {
     const o0 = { seg: si + 1, zeile: zi + 1 }
-    const k = ks.get(id)
+    const was = id === TEXT ? { breite: 1 } : { id }
     if (z.art === 'platz') {
       const pl = (ev.target as HTMLElement).closest<HTMLElement>('[data-platz]')
       const teil = pl ? Number(pl.dataset.platz) : 1
-      return { ...o0, teil, fehler: pl ? pruefen(schrank, ks, { ...o0, teil }, { id }) : 'Auf einen Zählerplatz ziehen', kante: false }
+      return { ...o0, teil, fehler: pl ? pruefen(schrank, ks, { ...o0, teil }, was) : 'Auf einen Zählerplatz ziehen', kante: false }
     }
-    if (z.art !== 'reihe' || !k) return { ...o0, teil: 1, fehler: pruefen(schrank, ks, { ...o0, teil: 1 }, { id }), kante: false }
+    if (z.art !== 'reihe' || (id !== TEXT && !ks.get(id))) return { ...o0, teil: 1, fehler: pruefen(schrank, ks, { ...o0, teil: 1 }, was), kante: false }
     const r = ev.currentTarget.getBoundingClientRect()
-    const maus = (ev.clientX - r.left) / s - RAND
-    const w = breiteMm(k)
-    const max = teN * TE - w
-    const wunsch = maus - w / 2
-    const kand: [number, boolean][] = []
-    for (let i = 0; i < teN; i++) kand.push([i * TE, false])
-    for (const e of schrank.belegung ?? []) {
-      const eo = ortLesen(e.ort)
-      if (e.id === id || !eo || eo.seg !== o0.seg || eo.zeile !== o0.zeile) continue
-      const ex = lageMm(e, eo)
-      const ew = eintragBreiteMm(e, ks)
-      kand.push([ex + ew, true], [ex - w, true])
-    }
-    const ok = kand.filter(([v]) => v >= -0.01 && v <= max + 0.01).map(([v, kt]) => ({ v: Math.max(0, v), kt, d: Math.abs(v - wunsch) - (kt ? 2 : 0) })).sort((a, b) => a.d - b.d)
-    const passt = ok.find((c) => !pruefen(schrank, ks, { ...o0, teil: teilVonMm(c.v) }, { id, mm: c.v }))
-    const wahl = passt && Math.abs(passt.v - wunsch) < 2 * TE ? passt : ok[0] ?? { v: Math.max(0, Math.min(max, wunsch)), kt: false }
-    const teil = teilVonMm(wahl.v)
-    const imRaster = Math.abs(wahl.v - (teil - 1) * TE) < 0.05
-    return { ...o0, teil, mm: imRaster ? undefined : wahl.v, fehler: pruefen(schrank, ks, { ...o0, teil }, { id, mm: wahl.v }), kante: wahl.kt && !imRaster }
+    return { ...o0, ...einrasten(schrank, ks, o0.seg, o0.zeile, (ev.clientX - r.left) / s - RAND, was) }
   }
 
   const zeileDragOver = (ev: DragEvent<HTMLDivElement>, si: number, zi: number, z: Zeile) => {
@@ -272,12 +273,12 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
 
   const geist = (si: number, zi: number, z: Zeile, oben: number) => {
     if (!ziel || ziel.seg !== si + 1 || ziel.zeile !== zi + 1) return null
-    const id = ziehId ?? (sel && !fundort(projekt, sel) ? sel : undefined)
+    const id = ziehId ?? (sel && (sel === TEXT || !fundort(projekt, sel)) ? sel : undefined)
     const k = id ? ks.get(id) : undefined
-    if (!k) return null
+    if (!k && id !== TEXT) return null
     if (z.art === 'reihe') {
       const x = ziel.mm ?? (ziel.teil - 1) * TE
-      return <div className={`sg-geist${ziel.fehler ? ' schlecht' : ''}`} style={{ left: (RAND + x) * s, top: oben - 24, width: breiteMm(k) * s, height: 70 }} />
+      return <div className={`sg-geist${ziel.fehler ? ' schlecht' : ''}`} style={{ left: (RAND + x) * s, top: oben - 24, width: (k ? breiteMm(k) : TE) * s, height: 70 }} />
     }
     if (z.art === 'platz') {
       const p = platzMass(z, ziel.teil)
@@ -402,7 +403,7 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
             {bloecke(f).length > 1 && <button aria-label={`Block ${bi + 1} entfernen`} onClick={() => feldAendern(i, (x, ids) => { x.bloecke = bloecke(x); x.bloecke.splice(bi, 1); ids.splice(bi, 1) })}>✕</button>}
           </span>
         ))}
-        {f.vorlage === 'verteiler' && <button onClick={() => feldAendern(i, (x, ids) => { x.bloecke = [...bloecke(x), { reihen: 2, npe: 'oben' }]; ids.push('neu') })}>+ Block</button>}
+        {f.vorlage === 'verteiler' && <button onClick={() => feldAendern(i, (x, ids) => { x.bloecke = [...bloecke(x), { reihen: 2, npe: 'oben' }]; ids.push(`neu${++blockZaehler}`) })}>+ Block</button>}
         <span className="spacer" />
         <button onClick={() => segmentLoeschen(i)} aria-label={`Segment ${i + 1} entfernen`} title="Segment entfernen">✕</button>
       </div>
@@ -422,6 +423,8 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
       {ab > 0.05 && <span className="leise">+{ab.toFixed(1).replace('.', ',')} mm{ziel.kante ? ' · an Gerätekante' : ''}</span>}
       {id && <span className={ziel.fehler ? 'fehler' : 'leise'}>{ziel.fehler || (z?.sammelschiene && ks.get(id) && mitAdapter(ks.get(id)!) ? 'frei · mit Sammelschienenadapter' : 'frei')}</span>}
     </>
+  } else if (sel === TEXT) {
+    info = <span className="leise">Freie Beschriftung: Platz auf einer Reihe anklicken</span>
   } else if (selK) {
     info = <>
       <b>{selK.id}</b> <span>{typDef(selK.typ).label} {kurzVon(selK)}</span>
@@ -447,6 +450,10 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
             <span className="te">{aufZaehlerplatz(k) ? (bauform(k) === 'ehz' ? 'eHZ' : '3-Pkt') : k.typ === 'klemmleiste' ? `${klemmenMass(k).mm.toFixed(1).replace('.', ',')} mm` : `${teBreite(k)} TE`}</span>
           </div>
         ))}
+        <div className={`sg-eintrag sg-text${sel === TEXT ? ' sel' : ''}`} draggable tabIndex={0} title="Freie Beschriftung (z. B. Reserve) in eine Reihe ziehen"
+          onDragStart={(ev) => ziehStart(ev, TEXT)} onDragEnd={ziehEnde} onClick={() => { setSel(sel === TEXT ? undefined : TEXT); setMsg('') }}>
+          <i style={{ background: '#9aa5ad' }} /><b>Text</b><span className="k">Beschriftung, z. B. Reserve</span><span className="te">1 TE</span>
+        </div>
         {frei.length > 0 && <p className="leise">Ein Gerät aus dem Schrank hierher zurückziehen baut es aus. Doppelklick öffnet die Eigenschaften.</p>}
       </aside>
       <div className="sg-haupt">
@@ -466,7 +473,7 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
         <div className="sg-segkarten">{segKarten}<button onClick={segmentNeu}>+ Segment</button></div>
         <div className="sg-leiste">
           <button className="primaer" onClick={nummerieren} title="Kennzeichen in Einbaureihenfolge vergeben (Schrank 1 zuerst, dann Segment, Zeile, von links)">Neu nummerieren (Einbaureihenfolge)</button>
-          <button onClick={rueckgaengig} disabled={!hist.length}>Rückgängig</button>
+          <button onClick={rueckgaengig} disabled={!hist.length || hist[hist.length - 1].nach !== projekt}>Rückgängig</button>
           <button onClick={() => setS((x) => Math.min(2, Math.round((x + 0.1) * 10) / 10))}>Größer</button>
           <button onClick={() => setS((x) => Math.max(0.4, Math.round((x - 0.1) * 10) / 10))}>Kleiner</button>
         </div>
@@ -488,6 +495,7 @@ function SchrankDialog({ projekt, dialog, schrank, onSchliessen, onAendern }: {
   const [id, setId] = useState(k?.id ?? '')
   const [name, setName] = useState(k?.name ?? '')
   const [fest, setFest] = useState(!!k?.fest)
+  const [pole, setPole] = useState(k?.pole ? `${k.pole}${k.voreilend ? 'v' : ''}` : '')
   const [params, setParams] = useState<Record<string, ParamWert>>({ ...(k?.params ?? {}) })
   const [text, setText] = useState(dialog.art === 'text' ? dialog.e.text ?? '' : '')
   const [breite, setBreite] = useState(dialog.art === 'text' ? dialog.e.breite ?? 1 : 1)
@@ -517,6 +525,9 @@ function SchrankDialog({ projekt, dialog, schrank, onSchliessen, onAendern }: {
     if (neuId !== k.id && projekt.komponenten.some((x) => x.id === neuId)) { setFehler(`${neuId} gibt es schon`); return }
     const neu: Komponente = { ...k, id: neuId, fest: fest || undefined, name: name.trim() || undefined, params: Object.keys(params).length ? params : undefined }
     if (!neu.fest) delete neu.fest
+    delete neu.pole
+    delete neu.voreilend
+    if (pole) { neu.pole = Number(pole[0]) as 1 | 2 | 3 | 4; if (pole.endsWith('v')) neu.voreilend = true }
     if (!neu.name) delete neu.name
     if (!neu.params) delete neu.params
     const p = aktualisieren(projekt, k.id, neu)
@@ -545,6 +556,19 @@ function SchrankDialog({ projekt, dialog, schrank, onSchliessen, onAendern }: {
           <label className="check" title="Neu nummerieren lässt das Kennzeichen stehen; die Zählung läuft danach mit der nächsten Nummer weiter (z. B. FC101 → FC102)"><input type="checkbox" checked={fest} onChange={(e) => setFest(e.target.checked)} /> Kennzeichen festschreiben (Nummerierung fährt danach fort)</label>
           <label><span>Name</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
           {vorschau.typ === 'klemmleiste' && <div className="leise">Belegt {klemmenMass(vorschau).mm.toFixed(1).replace('.', ',')} mm inkl. Endklemmen und Abdeckplatten = {teBreite(vorschau)} TE</div>}
+          {(typDef(k.typ).poleWaehlbar || typDef(k.typ).nSchaltbar) && (
+            <label><span>Polzahl</span>
+              <select value={pole} onChange={(e) => setPole(e.target.value)}>
+                <option value="">Standard ({typDef(k.typ).pole}-polig)</option>
+                <option value="1">1-polig</option>
+                {(typDef(k.typ).nSchaltbar || pole === '2') && <option value="2">2-polig (L/N)</option>}
+                {typDef(k.typ).nSchaltbar && pole === '2v' && <option value="2v">2-polig voreilend</option>}
+                <option value="3">3-polig</option>
+                {(typDef(k.typ).nSchaltbar || pole === '4') && <option value="4">4-polig (L1, L2, L3, N)</option>}
+                {typDef(k.typ).nSchaltbar && <option value="4v">4-polig voreilend</option>}
+              </select>
+            </label>
+          )}
           <div className="eig-abschnitt">Einbau</div>
           {einbauParams(vorschau).map((d) => (
             <label key={d.key}>
