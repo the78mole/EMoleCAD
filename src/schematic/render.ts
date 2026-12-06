@@ -138,9 +138,9 @@ interface Lage {
   busMax?: number
   /** Am Potentialausgleich angeschlossen (Erdungssymbol entfällt beim SPD) */
   pa?: boolean
-  /** Abgang aus der Einspeisekette, der nach unten aufgebaut wird: Steigleitung links
-   *  vom Abgang (x) hoch zur Speiseleitung (y je Leiter) */
-  steig?: { x: number; y: Partial<Record<LeiterName, number>> }
+  /** Kettengerät mit Abgängen, die nach unten aufgebaut werden: Speiseleitung oben (y je Leiter),
+   *  gespeist über eine Steigleitung neben der Einspeisekette */
+  speise?: Partial<Record<LeiterName, number>>
   /** Senkrechte Gasse rechts neben dem Teilbaum für Steuerleitungen in den Kanal */
   kanalX?: number
   /** Senkrechte Gasse rechts neben dem Teilbaum für den Potentialausgleich */
@@ -252,10 +252,17 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   const busBand = allp ? 5 * BUS_ABSTAND : 0
   const hatAb = seitenWurzeln.some((s) => s.ab)
   // allpolig: eigenes Band für die Speiseleitungen der nach unten aufgebauten Abzweige
-  const abBand = hatAb && allp ? 5 * BUS_ABSTAND + 2 : 0
+  // Je Kettengerät mit solchen Abgängen eine eigene Speiseleitung oben, gespeist über eine Steigleitung
+  // direkt neben der Kette: Die Leitung läuft nicht quer durch die Verteilung und nicht als Schlaufe
+  // neben jedem Abgang hoch. Das tiefer liegende Kettengerät bekommt die untere Spur.
+  const abKette = [...new Set(seitenWurzeln.filter((s) => s.ab).map((s) => s.k))].sort((p, q) => p - q)
+  const spurHoehe = allp ? 5 * BUS_ABSTAND + 2 : 3
+  const abBand = hatAb ? (allp ? abKette.length : abKette.length - 1) * spurHoehe : 0
   const rowTop0 = hager ? busTop + busBand + 6 + abBand : OBEN
   const symTopZeile = (z: number) => rowTop0 + z * H + (hager ? 3 : 7)
-  const speiseY = (iv: number) => (allp ? busTop + busBand + 4 + iv * BUS_ABSTAND : symTopZeile(0) - 5)
+  /** y der Speiseleitung (Leiter iv) für das Kettengerät mit Spur p (0 = unterste) */
+  const speiseY = (iv: number, p: number) =>
+    allp ? busTop + busBand + 4 + (abKette.length - 1 - p) * spurHoehe + iv * BUS_ABSTAND : symTopZeile(0) - 5 - p * spurHoehe
 
   // Steuerleitungen, die über den Kanal unter den Endverbrauchern geführt werden
   const kanalVerb = new Set<Datenverbindung>()
@@ -360,18 +367,8 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
     return summe + mitGasse(l, x0 + summe)
   }
 
-  /** Abzweig hinter dem Zähler: Steigleitung links, darüber Speiseleitung, Strang nach unten */
-  const platziereAb = (n: Knoten, x0: number, quelle: Knoten): number => {
-    const steigW = allp ? n.leiter.length * D + 4 : 6
-    const w = platziere(n, x0 + steigW)
-    const l = lagen.get(n)!
-    const ausListe = allp ? ausgaenge(quelle) : (['L1'] as LeiterName[])
-    const y: Partial<Record<LeiterName, number>> = {}
-    for (const le of allp ? n.leiter : (['L1'] as LeiterName[])) y[le] = speiseY(Math.max(0, ausListe.indexOf(le)))
-    l.steig = { x: x0 + steigW / 2, y }
-    verbreitere(n, x0 + steigW, steigW, true)
-    return w + steigW
-  }
+  /** Steigleitungen der Kettengeräte mit Abzweigen hinter dem Zähler (x der Mitte) */
+  const steigKette = new Map<Knoten, number>()
 
   let x = 6
   let kopfBreite = 0
@@ -396,19 +393,31 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
       gasseKette = { x, breite }
       x += breite
     }
+    // Steigleitungen direkt rechts neben der Einspeisekette (vor dem ungezählten Bereich): die des
+    // höheren Kettengeräts liegt näher an der Kette, so kreuzen sich Abgriffe, Steigleitungen und
+    // Speiseleitungen nicht
+    const steigX0 = x
+    for (const k of [...abKette].reverse()) {
+      const w = allp ? lagen.get(kette[k])!.aus.length * D + 2 : 3
+      steigKette.set(kette[k], x + w / 2)
+      x += w
+    }
+    if (abKette.length) x += 2
+    const steigBreite = x - steigX0
     for (const s of seitenWurzeln) {
       if (s.ab) setzeGasseKette()
-      if (s.ab) x += platziereAb(s.n, x, kette[s.k])
+      if (s.ab) x += platziere(s.n, x)
       else x += platziereSeite(s.n, x, lagen.get(kette[s.k])!.symTop - abzweigAbstand, 0)
       if (!s.ab) trennX = x
     }
     setzeGasseKette()
     for (const c of kette[kette.length - 1].kinder) x += platziere(c, x)
     x += 6
-    if (gasseKette) {
-      const { x: gx, breite } = gasseKette
-      const erster = [...lagen.values()].find((l) => l.slotX0 !== undefined && Math.abs(l.slotX0 - gx - breite) < 0.01)
-      if (erster) { erster.slotX0 = gx; erster.slotW! += breite }
+    // Gasse und Steigleitungen gehören zum Tabellenplatz des folgenden Stromkreises
+    for (const b of [gasseKette, steigBreite ? { x: steigX0, breite: steigBreite } : undefined]) {
+      if (!b) continue
+      const erster = [...lagen.values()].find((l) => l.slotX0 !== undefined && Math.abs(l.slotX0 - b.x - b.breite) < 0.01)
+      if (erster) { erster.slotX0 = b.x; erster.slotW! += b.breite }
     }
   }
   for (const w of a.wurzeln) if (!lagen.has(w)) x += platziere(w, x) + 6
@@ -439,17 +448,37 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
     const i = liste.indexOf(leiter)
     return l.x + (i - (liste.length - 1) / 2) * D
   }
-  /** x der Steigleitung je Leiter */
-  const steigX = (l: Lage, le: LeiterName) => (allp ? l.steig!.x + (l.n.leiter.indexOf(le) - (l.n.leiter.length - 1) / 2) * D : l.steig!.x)
 
   // --- Sammelschienen / Verbindungen zwischen Eltern und Kindern ---
   for (const l of lagen.values()) {
-    const kinder = l.n.kinder.map((k) => lagen.get(k)!).filter((k) => !k.kette)
-    if (!kinder.length) continue
-    const ausListe = allp ? l.aus : (['L1'] as LeiterName[])
-    const benutzt = ausListe.filter((le) => !allp || kinder.some((k) => k.n.leiter.includes(le)))
+    const alleKinder = l.n.kinder.map((k) => lagen.get(k)!).filter((k) => !k.kette)
     const istKopf = l.kette && l.n === kette[kette.length - 1]
     const istAbzweig = l.kette && !istKopf
+    const ausListe = allp ? l.aus : (['L1'] as LeiterName[])
+    // Abzweige hinter dem Zähler: Abgriff an der Kette, Steigleitung daneben, Speiseleitung oben
+    const sx = istAbzweig ? steigKette.get(l.n) : undefined
+    const abKinder = sx === undefined ? [] : alleKinder.filter((k) => seiteAb.has(k.n))
+    if (sx !== undefined && abKinder.length) {
+      const p = abKette.indexOf(kette.indexOf(l.n))
+      const nA = ausListe.length
+      l.speise = {}
+      for (const le of ausListe.filter((le) => !allp || abKinder.some((k) => k.n.leiter.includes(le)))) {
+        const iv = ausListe.indexOf(le)
+        const ya = l.symTop - (allp ? 1.5 + (nA - 1 - iv) * 1.8 : 3)
+        const rx = allp ? sx + (iv - (nA - 1) / 2) * D : sx
+        const yt = speiseY(iv, p)
+        const fa = farbe(le)
+        const xs = abKinder.filter((k) => !allp || k.n.leiter.includes(le)).map((k) => (allp ? cx(k, le) : k.x))
+        const max = Math.max(rx, ...xs)
+        svg.pfad(`M ${cx(l, le, ausListe)} ${ya} H ${rx} V ${yt} H ${max}`, { farbe: fa })
+        svg.punkt(cx(l, le, ausListe), ya, fa)
+        for (const kx of xs) if (kx < max - 0.01) svg.punkt(kx, yt, fa)
+        l.speise[le] = yt
+      }
+    }
+    const kinder = alleKinder.filter((k) => !abKinder.includes(k))
+    if (!kinder.length) continue
+    const benutzt = ausListe.filter((le) => !allp || kinder.some((k) => k.n.leiter.includes(le)))
     benutzt.forEach((le, i) => {
       const iv = ausListe.indexOf(le)
       let y: number
@@ -462,7 +491,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
       const punkte: { x: number; senk: number }[] = [{ x: px, senk: istAbzweig ? 2 : 1 }]
       for (const k of kinder) {
         if (allp && !k.n.leiter.includes(le)) continue
-        const kx = k.steig ? steigX(k, le) : allp ? cx(k, le) : k.x
+        const kx = allp ? cx(k, le) : k.x
         const p = punkte.find((pp) => Math.abs(pp.x - kx) < 0.01)
         if (p) p.senk++
         else punkte.push({ x: kx, senk: 1 })
@@ -511,12 +540,9 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
       }
       if (!eltern && n.def.eigenversorgt) continue // keine Zuleitung; Abgang zum Umschalter siehe unten
       let yStart: number
-      if (l.steig && eltern && l.steig.y[le] !== undefined && eltern.busY[allp ? le : 'L1'] !== undefined) {
-        // Steigleitung vom Abgriff hoch, dann waagerecht über den Abgang
-        const sx = steigX(l, le)
-        yStart = l.steig.y[le]!
-        svg.pfad(`M ${sx} ${eltern.busY[allp ? le : 'L1']} V ${yStart} H ${xx}`, { farbe: fa })
-      } else if (eltern) yStart = eltern.busY[allp ? le : 'L1'] ?? l.symTop - 4
+      const speise = eltern && seiteAb.has(n) ? eltern.speise : undefined
+      if (speise) yStart = speise[allp ? le : 'L1'] ?? l.symTop - 4
+      else if (eltern) yStart = eltern.busY[allp ? le : 'L1'] ?? l.symTop - 4
       else yStart = n.def.wurzel && !hager ? OBEN - 2 : l.symTop - 5
       svg.linie(xx, yStart, xx, l.aufwaerts ? l.symBot : l.symTop, { farbe: fa })
     }
@@ -549,7 +575,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
         if (!allp) leiterZahl(svg, { ...l, aufwaerts: true }, yNetz, !!o.farbig)
       })
     }
-    else if (!allp && eltern && !l.kette) leiterZahl(svg, l, l.steig?.y.L1 ?? eltern.busY.L1, !!o.farbig, ohnePE.has(eltern.n))
+    else if (!allp && eltern && !l.kette) leiterZahl(svg, l, (seiteAb.has(n) ? eltern.speise?.L1 : undefined) ?? eltern.busY.L1, !!o.farbig, ohnePE.has(eltern.n))
     if (allp) symbolAllpolig(svg, l, cx, farbe, o)
     else symbolEinpolig(svg, l)
     if (allp && n === aufteilung && n.leiter.includes('N') && n.leiter.includes('PE')) penAufteilung(svg, l, cx, farbe)

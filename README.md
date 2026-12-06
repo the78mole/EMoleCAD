@@ -167,7 +167,8 @@ rechts neben der Einspeisung als paralleler Abgriff nach oben gezeichnet, z. B. 
 Die Einspeisekette läuft über Sammelschiene, SLS, Zähler, HLAK, SLS, Trennschalter oder Sicherung weiter; an der ersten anderen Verzweigung beginnt die Sammelschiene.
 
 Abzweige hinter dem (ersten) Zähler, etwa eine zweite HLAK mit eigener Verteilung, werden dagegen wie die
-Hauptverteilung von oben nach unten aufgebaut: Eine Steigleitung führt vom Abgriff hoch, darunter folgen die
+Hauptverteilung von oben nach unten aufgebaut: Je Kettengerät führt eine Steigleitung direkt neben der Einspeisekette
+vom Abgriff hoch zu einer eigenen Speiseleitung oben, von der die Abgänge nach unten abgehen. Darunter folgen die
 Schutzorgane, die Endverbraucher stehen immer in der untersten Zeile direkt über der Stromkreistabelle.
 
 ### Steuerleitungen
