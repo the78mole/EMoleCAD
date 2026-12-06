@@ -54,6 +54,14 @@ describe('Speiseleitung der Abgänge hinter dem Zähler', () => {
     expect(tief[3]).toBeGreaterThan(hoch[3])
     expect(tief[2]).toBeGreaterThan(hoch[2])
     expect(tief[4]).toBeLessThan(textX(svg, '-FC13'))
+    // jeder Abgang hängt senkrecht an der Speiseleitung seines Zählers, die Leitung endet am letzten Abgang
+    const abgang = (bmk: string) => textX(svg, bmk) - 5.5
+    const haengtAn = (x: number, y: number) => new RegExp(`<line x1="${x}" y1="${y}" x2="${x}"`).test(svg)
+    expect(haengtAn(abgang('-FC3'), tief[3])).toBe(true)
+    expect(tief[4]).toBe(abgang('-FC3'))
+    for (const bmk of ['-FC13', '-FC15']) expect(haengtAn(abgang(bmk), hoch[3]), bmk).toBe(true)
+    expect(hoch[4]).toBe(abgang('-FC15'))
+    expect(haengtAn(abgang('-FC3'), hoch[3])).toBe(false)
     // keine Schlaufe mehr neben jedem einzelnen Abgang
     expect(svg).not.toMatch(/d="M [\d.]+ [\d.]+ V [\d.]+ H [\d.]+"/)
   })
@@ -61,8 +69,26 @@ describe('Speiseleitung der Abgänge hinter dem Zähler', () => {
   it('zeichnet allpolig je Leiter eine Steigleitung', () => {
     const p = parseYaml(YAML)
     const svg = zeichnePlan(analysiere(p), { modus: 'allpolig', farbig: true, netz: p.netz, tabelle: true }).inhalt
-    const pfade = [...svg.matchAll(/d="M [\d.]+ ([\d.]+) H [\d.]+ V ([\d.]+) H [\d.]+"/g)].filter((m) => Number(m[1]) - Number(m[2]) > 20)
+    const pfade = [...svg.matchAll(/d="M [\d.]+ ([\d.]+) H ([\d.]+) V ([\d.]+) H ([\d.]+)" fill="none" stroke="([^"]+)"/g)]
+      .map((m) => ({ ya: Number(m[1]), rx: Number(m[2]), yt: Number(m[3]), ende: Number(m[4]), farbe: m[5] }))
+      .filter((q) => q.ya - q.yt > 20)
     // PG1: L1–L3, N, PE; PG2 ebenso
     expect(pfade).toHaveLength(10)
+    const farben = ['#7a4a1e', '#111111', '#7d7d7d', '#1f6fd1', '#2e9e3e'] // L1, L2, L3, N, PE
+    for (const gruppe of [pfade.slice(0, 5), pfade.slice(5)]) {
+      expect(gruppe.map((q) => q.farbe)).toEqual(farben)
+      // je Leiter eigene Steigleitung und Spur, ohne Kreuzung untereinander
+      for (let i = 1; i < 5; i++) {
+        expect(gruppe[i].ya).toBeGreaterThan(gruppe[i - 1].ya)
+        expect(gruppe[i].rx).toBeGreaterThan(gruppe[i - 1].rx)
+        expect(gruppe[i].yt).toBeGreaterThan(gruppe[i - 1].yt)
+      }
+    }
+    // jeder Leiter speist nur Abgänge in seiner Farbe, die senkrecht an seiner Spur hängen; die Spur endet am letzten
+    for (const q of pfade) {
+      const xs = [...svg.matchAll(new RegExp(`<line x1="([\\d.]+)" y1="${q.yt}" x2="\\1" y2="[\\d.]+" stroke="${q.farbe}"`, 'g'))].map((m) => Number(m[1]))
+      expect(xs.length, q.farbe).toBeGreaterThan(0)
+      expect(Math.max(...xs)).toBe(q.ende)
+    }
   })
 })
