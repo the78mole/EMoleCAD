@@ -267,7 +267,7 @@ export const BIBLIOTHEK: TypDef[] = [
   {
     typ: 'spd', pa: true, label: 'Überspannungsschutz (SPD)', kategorie: 'Schutz', bmk: 'FA', farbe: '#eab308',
     pole: 3, poleWaehlbar: true, kinder: false, durchgang: false, symbol: 'spd',
-    params: [{ key: 'spdtyp', label: 'Typ', art: 'auswahl', optionen: ['1+2', '2', '3'], standard: '1+2' }],
+    params: [{ key: 'spdtyp', label: 'Typ', art: 'auswahl', frei: true, optionen: ['1', '1+2', '1+2+3', '2', '2+3', '3'], standard: '1+2' }],
     kurz: (p) => `SPD Typ ${n(p.spdtyp)}`,
   },
   {
