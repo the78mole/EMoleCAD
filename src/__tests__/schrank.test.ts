@@ -351,9 +351,10 @@ describe('Präfix für Sammelschiene und Zählerplätze', () => {
   })
   it('Präfix aus dem Modell mit Sonderzeichen bricht nicht ab', () => {
     const p = aufbau()
-    p.schraenke![0].praefix = { nar: '[x' }
+    // nur die Ziffern zählen: "[7" → Präfix 7
+    p.schraenke![0].praefix = { nar: '[7' }
     const n = neuNummerieren(p, einbaureihenfolge(p))
-    expect(n.komponenten.find((k) => k.typ === 'sls')!.id).toBe('FC1')
+    expect(n.komponenten.find((k) => k.typ === 'sls')!.id).toBe('FC71')
   })
   it('festes Kennzeichen setzt die Zählung seiner Gruppe fort, auch ohne Präfix', () => {
     let p = aufbau()
@@ -366,7 +367,9 @@ describe('Präfix für Sammelschiene und Zählerplätze', () => {
     expect(n.komponenten.find((k) => k.id === 'FA06')).toBeDefined()
     // altes festes Kennzeichen ohne Präfix (FA5) zählt in der Gruppe ohne Präfix, die SPD mit Präfix beginnen bei FA01
     p = aktualisieren(p, 'FA05', { ...p.komponenten.find((k) => k.id === 'FA05')!, id: 'FA5', fest: true })
+    // dazu eine nicht eingebaute SPD ohne Präfix: folgt auf FA5
+    p = { ...p, komponenten: [...p.komponenten, { id: 'FA30', typ: 'spd', quelle: 'FC1' }] }
     n = neuNummerieren(p, einbaureihenfolge(p))
-    expect(n.komponenten.map((k) => k.id)).toEqual(expect.arrayContaining(['FA5', 'FA01']))
+    expect(n.komponenten.map((k) => k.id)).toEqual(expect.arrayContaining(['FA5', 'FA01', 'FA6']))
   })
 })
