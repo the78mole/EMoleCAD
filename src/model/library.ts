@@ -6,6 +6,9 @@ export type SymbolArt =
   | 'steuerbox' | 'smgw' | 'verteiler' | 'klemme' | 'schiene' | 'pas'
   | 'wandler' | 'schuetz' | 'messumformer' | 'fernwirk' | 'klemmleiste'
   | 'umschalter' | 'generator'
+  | 'stromstoss' | 'treppenlicht'
+  /** nur Piktogramme (Bibliothek, Knoten) */
+  | 'steckdose' | 'leuchte'
 
 export interface ParamDef {
   key: string
@@ -21,7 +24,7 @@ export interface ParamDef {
 export interface TypDef {
   typ: string
   label: string
-  kategorie: 'Einspeisung' | 'Schutz' | 'Erzeugung' | 'Verbraucher' | 'Sonstiges'
+  kategorie: 'Einspeisung' | 'Schutz' | 'Schalten' | 'Erzeugung' | 'Verbraucher' | 'Sonstiges'
   /** Kennbuchstaben (Klasse + Unterklasse) nach DIN EN IEC 81346-2:2019 */
   bmk: string
   /** Kennbuchstaben abhängig von den Parametern (z. B. Verwendung eines Stromkreises) */
@@ -43,6 +46,8 @@ export interface TypDef {
   /** Im Strompfad liegend (Leiter laufen durch) statt Abschluss/Box */
   durchgang: boolean
   symbol: SymbolArt
+  /** Piktogramm in Bibliothek und Knoten, wenn es vom Schaltzeichen abweicht */
+  icon?: SymbolArt
   params: ParamDef[]
   /** Hat eine Kommunikationsschnittstelle (Datenverbindungen möglich) */
   daten?: boolean
@@ -239,9 +244,30 @@ export const BIBLIOTHEK: TypDef[] = [
     kurz: (p) => `${n(p.charakteristik)}${n(p.nennstrom)} ${n(p.fehlerstrom)}mA`,
   },
   {
+    // Eltako ES12, Hager EPN … : Strompfad wie ein LS, Tastereingänge (A1/A2) vorerst nicht dargestellt
+    typ: 'stromstoss', label: 'Stromstoßschalter', kategorie: 'Schalten', bmk: 'QA', farbe: '#0d9488',
+    pole: 1, poleWaehlbar: true, kinder: true, durchgang: true, symbol: 'stromstoss',
+    params: [
+      { key: 'nennstrom', label: 'Bemessungsstrom', art: 'zahl', einheit: 'A', standard: 16 },
+      { key: 'steuerspannung', label: 'Steuerspannung', art: 'text', standard: '230 V AC' },
+    ],
+    kurz: (p) => `${n(p.nennstrom)}A`,
+  },
+  {
+    // Eltako TLZ12, Hager EMN … : Strompfad wie ein LS, Tastereingänge vorerst nicht dargestellt
+    typ: 'treppenlicht', label: 'Treppenlichtautomat', kategorie: 'Schalten', bmk: 'QA', farbe: '#0f766e',
+    pole: 1, poleWaehlbar: true, kinder: true, durchgang: true, symbol: 'treppenlicht',
+    params: [
+      { key: 'nennstrom', label: 'Bemessungsstrom', art: 'zahl', einheit: 'A', standard: 16 },
+      { key: 'zeit', label: 'Ausschaltverzögerung', art: 'zahl', einheit: 'min', standard: 3 },
+      { key: 'steuerspannung', label: 'Steuerspannung', art: 'text', standard: '230 V AC' },
+    ],
+    kurz: (p) => `${n(p.nennstrom)}A ${n(p.zeit)} min`,
+  },
+  {
     typ: 'spd', pa: true, label: 'Überspannungsschutz (SPD)', kategorie: 'Schutz', bmk: 'FA', farbe: '#eab308',
     pole: 3, poleWaehlbar: true, kinder: false, durchgang: false, symbol: 'spd',
-    params: [{ key: 'spdtyp', label: 'Typ', art: 'auswahl', optionen: ['1+2', '2', '3'], standard: '1+2' }],
+    params: [{ key: 'spdtyp', label: 'Typ', art: 'auswahl', frei: true, optionen: ['1', '1+2', '1+2+3', '2', '2+3', '3'], standard: '1+2' }],
     kurz: (p) => `SPD Typ ${n(p.spdtyp)}`,
   },
   {
@@ -311,6 +337,24 @@ export const BIBLIOTHEK: TypDef[] = [
     ],
     bmkAus: (p) => (Object.hasOwn(VERWENDUNG, String(p.verwendung)) ? VERWENDUNG[String(p.verwendung)] : 'XD'),
     kurz: (p) => (p.leistung ? `${p.leistung} kW` : ''),
+  },
+  {
+    typ: 'leuchte', label: 'Beleuchtung', kategorie: 'Verbraucher', bmk: 'EA', farbe: '#ca8a04',
+    pole: 1, poleWaehlbar: true, kinder: false, durchgang: false, symbol: 'verbraucher', icon: 'leuchte',
+    params: [
+      { key: 'anzahl', label: 'Anzahl Leuchten', art: 'zahl', standard: '' },
+      { key: 'leistung', label: 'Leistung', art: 'zahl', einheit: 'kW', standard: '' },
+    ],
+    kurz: (p) => [p.anzahl ? `${p.anzahl} Leuchten` : '', p.leistung ? `${p.leistung} kW` : ''].filter(Boolean).join(', '),
+  },
+  {
+    typ: 'steckdose', label: 'Steckdosen', kategorie: 'Verbraucher', bmk: 'XD', farbe: '#7c3aed',
+    pole: 1, poleWaehlbar: true, kinder: false, durchgang: false, symbol: 'verbraucher', icon: 'steckdose',
+    params: [
+      { key: 'anzahl', label: 'Anzahl Steckdosen', art: 'zahl', standard: '' },
+      { key: 'leistung', label: 'Leistung', art: 'zahl', einheit: 'kW', standard: '' },
+    ],
+    kurz: (p) => [p.anzahl ? `${p.anzahl}x` : '', p.leistung ? `${p.leistung} kW` : ''].filter(Boolean).join(', '),
   },
   {
     typ: 'steuerbox', daten: true, label: 'Steuerbox / Steuergerät', kategorie: 'Sonstiges', bmk: 'KE', farbe: '#64748b',

@@ -5,7 +5,7 @@ import { erzeugeBlatt, VORLAGEN, type Blatt, type BlattLogo } from '../schematic
 import { useLogo } from '../einstellungen/logo'
 import { usePlanLogo } from '../einstellungen/planlogo'
 import { zeichnePlaene } from '../schematic/blaetter'
-import { schrankSeiten } from '../schematic/schrankBlatt'
+import { belegt, schrankSeiten } from '../schematic/schrankBlatt'
 import type { Anordnung, Modus } from '../schematic/render'
 import { svgElement } from '../schematic/svg'
 import { dateiname, exportierePdf, herunterladen } from './export'
@@ -94,7 +94,7 @@ export function PlanAnsicht({ projekt, analyse, aufgeklappt, onAufklappen }: Pro
   const planLogo = usePlanLogo(projekt.logo)
   const logo = projekt.logo && !planLogo.fehler ? planLogo.logo : eigenesLogo
   const [schraenke, setSchraenke] = useState<boolean>(() => lese('molecad.schrankblaetter', true))
-  const hatSchraenke = (projekt.schraenke ?? []).some((s) => s.belegung?.length)
+  const hatSchraenke = (projekt.schraenke ?? []).some(belegt)
   const d: DarstellungsOptionen = { vorlage, farbig, anordnung, tabelle, abgaenge, logo, schraenke: schraenke && hatSchraenke }
   const [zoom, setZoom] = useState<number | 'fit'>('fit')
   const [exportiert, setExportiert] = useState(false)

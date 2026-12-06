@@ -1,6 +1,6 @@
 import { typDef } from '../model/library'
 import {
-  FELD_RAND, TE, eintragBreiteMm, komponentenMap, lageMm, ortLesen, platzMass, teJeReihe, zeilen, type Komponenten, type Ort,
+  FELD_RAND, TE, eintragBreiteMm, komponentenMap, lageMm, ortGueltig, ortLesen, platzMass, teJeReihe, zeilen, type Komponenten, type Ort,
 } from '../model/schrank'
 import type { Belegung, Komponente, Projekt, Schrank } from '../model/types'
 import { huelle, rahmen, zeichenflaeche, type Blatt, type BlattLogo, type Vorlage } from './blatt'
@@ -27,12 +27,12 @@ export type Seite = (blattNr: number, blattGesamt: number) => Blatt
 export const kurzText = (k: Komponente) => k.name || typDef(k.typ).kurz?.(k.params ?? {}) || typDef(k.typ).label
 export const schrankTitel = (s: Schrank) => `+${s.nr}${s.name ? ' ' + s.name : ''}`
 
-const belegt = (s: Schrank) => (s.belegung ?? []).some((e) => ortLesen(e.ort))
-
-/** Einträge mit lesbarem Ort */
+/** Einträge mit gültigem Ort (veraltete Plätze nach Umbau im YAML bleiben dort stehen, werden aber nicht gezeichnet) */
 function eintraege(s: Schrank): { e: Belegung; o: Ort }[] {
-  return (s.belegung ?? []).map((e) => ({ e, o: ortLesen(e.ort) })).filter((x): x is { e: Belegung; o: Ort } => !!x.o)
+  return (s.belegung ?? []).map((e) => ({ e, o: ortLesen(e.ort) })).filter((x): x is { e: Belegung; o: Ort } => !!x.o && ortGueltig(s, x.o))
 }
+/** Hat der Schrank mindestens einen gültig belegten Platz? */
+export const belegt = (s: Schrank) => eintraege(s).length > 0
 
 /** Größte Schriftgröße ≤ max, mit der der Text in die Breite passt; unter `min` wird der Text mit „…“ gekürzt */
 function passend(t: string, breite: number, max: number, fett = false, min = 1.3): { t: string; g: number } {
@@ -103,7 +103,7 @@ export function zeichneFront(sch: Schrank, ks: Komponenten, n: number): Front {
           s.text(rx + teN * TE * m - 1, yy + 15 * m + 0.6, 'PE', { groesse: 1.6, farbe: '#2e9e3e', anker: 'end' })
         }
         if (no) npe(y + 19 * m)
-        if (nu) npe(y + h - 49 * m)
+        if (nu) npe(y + h - 34 * m)
         if (z.sammelschiene) {
           ;['L1', 'L2', 'L3', 'N', 'PE'].forEach((l, j) => {
             const yy = yc + (j - 2) * 20 * m
@@ -151,7 +151,9 @@ export function frontMassstab(sch: Schrank, w: number, h: number): number {
   const teN = teJeReihe(sch)
   const breite = sch.felder.length * (teN * TE + 2 * FELD_RAND)
   const hoehe = Math.max(0, ...sch.felder.map((f) => zeilen(f, sch).reduce((a, x) => a + x.h, 0)))
-  return MASSSTAEBE.find((n) => breite / n + 4 <= w && hoehe / n + KOPF <= h) ?? MASSSTAEBE[MASSSTAEBE.length - 1]
+  const passt = MASSSTAEBE.find((n) => breite / n + 4 <= w && hoehe / n + KOPF <= h)
+  // sehr große Schränke: nächster ganzzahliger Maßstab, der noch passt
+  return passt ?? Math.ceil(Math.max(breite / Math.max(1, w - 4), hoehe / Math.max(1, h - KOPF)))
 }
 
 // ---------- Beschriftungsstreifen ----------

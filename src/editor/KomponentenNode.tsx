@@ -34,7 +34,7 @@ export function KomponentenNode({ data, selected }: NodeProps<KomponentenNodeTyp
       {def.daten && <Handle type="source" id="daten-out-l" position={Position.Left} className="daten-handle verdeckt" isConnectable={false} />}
       {def.daten && <Handle type="target" id="daten-in-r" position={Position.Right} className="daten-handle verdeckt" isConnectable={false} />}
       <div className="kn-kopf">
-        <TypIcon art={def.symbol} />
+        <TypIcon art={def.icon ?? def.symbol} />
         <span>{def.label}</span>
         {leiter && <span className="kn-leiter">{leiter}</span>}
       </div>

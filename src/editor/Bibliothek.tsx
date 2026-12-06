@@ -1,7 +1,7 @@
 import { BIBLIOTHEK, type TypDef } from '../model/library'
 import { TypIcon } from './TypIcon'
 
-const KATEGORIEN: TypDef['kategorie'][] = ['Einspeisung', 'Schutz', 'Erzeugung', 'Verbraucher', 'Sonstiges']
+const KATEGORIEN: TypDef['kategorie'][] = ['Einspeisung', 'Schutz', 'Schalten', 'Erzeugung', 'Verbraucher', 'Sonstiges']
 
 export function Bibliothek({ onHinzufuegen }: { onHinzufuegen: (typ: string) => void }) {
   return (
@@ -24,7 +24,7 @@ export function Bibliothek({ onHinzufuegen }: { onHinzufuegen: (typ: string) => 
               onDoubleClick={() => onHinzufuegen(t.typ)}
               title={`${t.label} – ziehen zum Einfügen`}
             >
-              <TypIcon art={t.symbol} />
+              <TypIcon art={t.icon ?? t.symbol} />
               <span>{t.label}</span>
             </div>
           ))}

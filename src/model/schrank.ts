@@ -121,7 +121,7 @@ export const FELD_RAND = 20
 // ---------- Geräte ----------
 
 /** Typen, die in einen Schrank eingebaut werden können */
-export const EINBAU_TYPEN = new Set(['hlak', 'zaehler', 'stromwandler', 'sls', 'trennschalter', 'lastumschalter', 'schuetz', 'sicherung', 'rcd', 'ls', 'rcbo', 'spd', 'steuerbox', 'smgw', 'messumformer', 'fernwirk', 'klemmleiste'])
+export const EINBAU_TYPEN = new Set(['hlak', 'zaehler', 'stromwandler', 'sls', 'trennschalter', 'lastumschalter', 'schuetz', 'sicherung', 'rcd', 'ls', 'rcbo', 'spd', 'steuerbox', 'smgw', 'messumformer', 'fernwirk', 'klemmleiste', 'stromstoss', 'treppenlicht'])
 
 export const einbaubar = (k: Komponente) => EINBAU_TYPEN.has(k.typ)
 
@@ -163,6 +163,7 @@ export function standardTe(k: Komponente): number {
     case 'sicherung': return p
     case 'stromwandler': return 3
     case 'fernwirk': return 6
+    case 'stromstoss': case 'treppenlicht': return 1
     default: return 4
   }
 }
