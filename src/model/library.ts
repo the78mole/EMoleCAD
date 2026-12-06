@@ -435,7 +435,10 @@ export const BIBLIOTHEK: TypDef[] = [
   {
     typ: 'unterverteilung', pa: true, label: 'Unterverteilung', kategorie: 'Sonstiges', bmk: 'UC', farbe: '#334155',
     pole: 3, poleWaehlbar: true, kinder: true, durchgang: true, symbol: 'verteiler',
-    params: [{ key: 'ort', label: 'Ort', art: 'text', standard: '' }],
+    params: [
+      { key: 'ort', label: 'Ort', art: 'text', standard: '' },
+      { key: 'eigenesBlatt', label: 'Abgänge auf eigenem Blatt', art: 'bool', standard: true },
+    ],
     kurz: (p) => n(p.ort),
   },
   {

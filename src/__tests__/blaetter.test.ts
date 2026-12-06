@@ -226,3 +226,72 @@ describe('Querverweise mit Planquadrat', () => {
     expect(planquadrat(plan, 'einpolig', VORLAGEN.find((v) => v.id === 'frei')!, 60, 70)).toBeUndefined()
   })
 })
+
+describe('Unterverteilung auf eigenem Blatt', () => {
+  const mitUv = (eigenesBlatt?: boolean) => {
+    const p = parseYaml(BEISPIEL_YAML)
+    p.komponenten.push(
+      { id: 'FC20', typ: 'ls', quelle: 'XD2', pole: 3 },
+      { id: 'UC1', typ: 'unterverteilung', name: 'UV Garage', quelle: 'FC20', params: eigenesBlatt === undefined ? { ort: 'Garage' } : { ort: 'Garage', eigenesBlatt } },
+      { id: 'FB20', typ: 'rcd', quelle: 'UC1' },
+      { id: 'FC21', typ: 'ls', quelle: 'FB20', phase: 'L1' },
+      { id: 'XD20', typ: 'steckdose', quelle: 'FC21' },
+      { id: 'FC22', typ: 'ls', quelle: 'FB20', phase: 'L2' },
+      { id: 'EA20', typ: 'leuchte', quelle: 'FC22' },
+    )
+    return p
+  }
+  it('nur der Teil unterhalb der UV kommt auf ein eigenes Blatt (Standard)', () => {
+    const t = blattTeilung(analysiere(mitUv()), {})
+    expect(t).toHaveLength(2)
+    const ort = t[0].bezug!.ort
+    for (const id of ['FC20', 'UC1', 'FB1', 'FC5']) expect(ort.get(id)?.blatt, id).toBe(1)
+    for (const id of ['FB20', 'FC21', 'XD20', 'EA20']) expect(ort.get(id)?.blatt, id).toBe(2)
+    expect(t[1].bezug!.zufuehrung).toMatchObject({ bmk: '-UC1', blatt: 1, name: 'UV Garage' })
+    expect(t[1].bezug!.fortsetzung).toBe('UC1')
+  })
+  it('zeichnet Verweise zwischen UV und ihrem Blatt', () => {
+    const p = mitUv()
+    const [b1, b2] = zeichnePlaene(analysiere(p), { modus: 'einpolig', farbig: true, netz: p.netz, tabelle: true })
+    expect(b1.inhalt).toMatch(/>S\.2<\/text>\s*<text[^>]*>-FB20</)
+    expect(b1.inhalt).not.toContain('-FC21')
+    expect(b2.inhalt).toContain('von -UC1  S.1')
+    expect(b2.inhalt).toContain('UV Garage')
+  })
+  it('mit eigenesBlatt: false bleibt die UV auf dem Blatt', () => {
+    expect(blattTeilung(analysiere(mitUv(false)), {})).toHaveLength(1)
+  })
+  it('UV ohne Abgänge bekommt kein Blatt', () => {
+    const p = parseYaml(BEISPIEL_YAML)
+    p.komponenten.push({ id: 'UC1', typ: 'unterverteilung', quelle: 'XD2' })
+    expect(blattTeilung(analysiere(p), {})).toHaveLength(1)
+  })
+  it('verschachtelte UV bekommt ihr eigenes Blatt hinter dem der äußeren', () => {
+    const p = mitUv()
+    p.komponenten.push(
+      { id: 'UC2', typ: 'unterverteilung', name: 'UV Werkstatt', quelle: 'FB20' },
+      { id: 'FC30', typ: 'ls', quelle: 'UC2' },
+      { id: 'EA30', typ: 'leuchte', quelle: 'FC30' },
+    )
+    const t = blattTeilung(analysiere(p), {})
+    expect(t).toHaveLength(3)
+    const ort = t[0].bezug!.ort
+    expect(ort.get('UC2')?.blatt).toBe(2)
+    expect(ort.get('FC30')?.blatt).toBe(3)
+    expect(t[2].bezug!.zufuehrung).toMatchObject({ bmk: '-UC2', blatt: 2 })
+  })
+  it('zählt die UV beim Umbrechen nur als einen Verweis', () => {
+    // Blatt 1: 3 Spalten ungezählter Bereich + 9 Stromkreise + 1 Verweis der UV = 12
+    const mit = blattTeilung(analysiere(mitUv()), { maxAbgaenge: 12 })
+    expect(mit).toHaveLength(2)
+    expect(mit[0].bezug!.ort.get('UC1')?.blatt).toBe(1)
+    // Ohne eigenes Blatt stehen beide UV-Stromkreise auf Blatt 1 → 13 Spalten, Umbruch nötig
+    expect(blattTeilung(analysiere(mitUv(false)), { maxAbgaenge: 12 }).length).toBeGreaterThan(1)
+  })
+  it('UV auf einem Folgeblatt: Zuführung verweist auf das Folgeblatt', () => {
+    const t = blattTeilung(analysiere(mitUv()), { maxAbgaenge: 11 })
+    expect(t).toHaveLength(3)
+    expect(t[0].bezug!.ort.get('UC1')?.blatt).toBe(2)
+    expect(t[2].bezug!.zufuehrung).toMatchObject({ bmk: '-UC1', blatt: 2 })
+  })
+})

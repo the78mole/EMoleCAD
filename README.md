@@ -145,7 +145,7 @@ Ohne `pole` gilt der Standard des Typs; unter einer einphasigen Zuleitung wird a
 | `uebergabe14a` | Übergabeklemmleiste für das Steuersignal nach § 14a EnWG im AAR (z. B. Phoenix Contact TS -14A ENWG, 6-polig); liegt wie eine Klemmleiste im Verlauf der Steuerleitung (Steuerbox → Klemmleiste → Gerät), im Schrank 2 TE | XD | modell, belegung |
 | `rj45_14a` | RJ45-Doppelkupplung auf der Hutschiene als Übergabepunkt der digitalen Steuerung, im Plan „14a-EEBus“; liegt im Verlauf der EEBus-Leitung, im Schrank 2 TE | XD | kategorie |
 | `sammelschiene` | Sammelschiene (Abgänge hängen daran) | WD | nennstrom, querschnitt |
-| `unterverteilung` | Unterverteilung | UC | ort |
+| `unterverteilung` | Unterverteilung | UC | ort, eigenesBlatt |
 | `pas` | Potentialausgleichsschiene (ohne Quelle, siehe Potentialausgleich) | PAS | erder, querschnitt |
 
 Die Kennbuchstaben (Klasse + Unterklasse) folgen DIN EN IEC 81346-2:2019. Verbraucher werden im einpoligen Plan mit dem Schaltzeichen ihrer Verwendung nach DIN EN 60617 gezeichnet (Steckdose, Leuchte, Herd, Backofen, Kühl-/Gefriergerät, Wasch-/Spülmaschine, Wäschetrockner, Motor, Reserve als offenes Leitungsende, sonst Elektrogerät „E“). Neue Typen werden in `src/model/library.ts` ergänzt (Plansymbole in `src/schematic/render.ts`).
@@ -194,6 +194,23 @@ umgebrochen (z. B. zwischen den LS eines großen FI). Auf dem abgebenden Blatt e
 (z. B. `S.2-C1`, daneben `-FB21 ... -FB57`) auf den Zuführungspfeil des Folgeblatts. Das Folgeblatt beginnt mit
 `von -QB1 S.1-D8`, dem Verweis zurück auf den Abgangspfeil. Einpoliger und allpoliger Plan
 werden gleich aufgeteilt.
+
+### Unterverteilung auf eigenem Blatt
+
+Die Abgänge einer Unterverteilung (`unterverteilung`) gehen standardmäßig auf einem eigenen Blatt weiter. Die UV selbst
+bleibt an ihrem Platz und endet in einem Verweispfeil; nur der Teil unterhalb der UV kommt auf das neue Blatt, das mit
+`von -UC1 S.1-D7` und dem Namen der UV beginnt. Geräte daneben (FI, LS) laufen auf dem aktuellen Blatt weiter. UV-Blätter
+folgen hinter dem Blatt der UV und seinen Folgeblättern; verschachtelte UVs bekommen je ein eigenes Blatt. Beim Umbruch
+zählt eine ausgelagerte UV nur als ein Stromkreis. Soll eine UV auf dem Blatt bleiben, im Eigenschaften-Dialog
+„Abgänge auf eigenem Blatt“ abwählen bzw. im YAML:
+
+```yaml
+  - id: UC1
+    typ: unterverteilung
+    name: UV Garage
+    quelle: FC20
+    params: { ort: Garage, eigenesBlatt: false }
+```
 
 Querverweise nennen Seite und Planquadrat der Gegenstelle: `S.3-B1` heißt Blatt 3, Zeile B, Spalte 1 der Randeinteilung
 (Spalten 1, 2, … oben und unten, Zeilen A, B, … links und rechts). Gegenstelle ist die Stelle, an der die Leitung auf dem

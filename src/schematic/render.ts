@@ -30,12 +30,21 @@ export interface PlanOptionen {
 }
 
 /** Bezug eines Blatts auf die übrigen Blätter des Plansatzes */
+export interface Zufuehrung {
+  id: string
+  bmk: string
+  blatt: number
+  leiter: string
+  /** Bezeichnung der speisenden Unterverteilung (Blatt einer UV) */
+  name?: string
+}
+
 export interface BlattBezug {
   nr: number
   /** Blatt und BMK jeder Komponente des Plansatzes */
   ort: Map<string, { blatt: number; bmk: string }>
   /** Komponente auf einem anderen Blatt, von der dieses Blatt gespeist wird */
-  zufuehrung?: { id: string; bmk: string; blatt: number; leiter: string }
+  zufuehrung?: Zufuehrung
   /** BMK-Beschriftung der Verweise auf andere Blätter (je Verweis-Komponente), ohne Blattangabe */
   verweis?: Map<string, string>
   /** Folgeblatt: diese Komponente steht auf einem anderen Blatt, ihre Abgänge gehen hier weiter */
@@ -657,7 +666,7 @@ function verweisPfeil(svg: Svg, l: Lage, allp: boolean, cx: Cx, bmk: string, zie
 }
 
 /** Zuführung von einem anderen Blatt am Fuß der Einspeisekette */
-function zufuehrung(svg: Svg, l: Lage, allp: boolean, cx: Cx, yNetz: number, z: { id: string; bmk: string; blatt: number; leiter: string }, vw: Verweise, nr: number) {
+function zufuehrung(svg: Svg, l: Lage, allp: boolean, cx: Cx, yNetz: number, z: Zufuehrung, vw: Verweise, nr: number) {
   const xs = allp ? l.n.leiter.map((le) => cx(l, le)) : [l.x]
   if (xs.length > 1) svg.linie(Math.min(...xs), yNetz, Math.max(...xs), yNetz, { breite: 0.35 })
   const sx = Math.min(...xs)
@@ -667,6 +676,7 @@ function zufuehrung(svg: Svg, l: Lage, allp: boolean, cx: Cx, yNetz: number, z: 
   // Anker in der Mitte des Pfeils (Spitze bei yNetz - 2.5), damit das Planquadrat den Pfeil trifft
   vw.anker(ANKER.zu, l.x, yNetz - 1.5)
   svg.text(sx - 3, yNetz + 6.5, z.leiter, { groesse: 2 })
+  if (z.name) svg.text(sx - 3, yNetz + 9.5, z.name, { groesse: 2 })
 }
 
 // ---------- Informationsverbindungen ----------
