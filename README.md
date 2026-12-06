@@ -31,6 +31,7 @@ Ohne Installation: `emolecad.html` direkt im Browser öffnen.
 ## Bedienung
 
 - **Grafischer Editor**: Bausteine aus der Bibliothek links auf die Fläche ziehen (oder doppelklicken – dann hängt der neue Baustein direkt an der ausgewählten Komponente). Verbindung vom unteren Anschluss (Abgang) zum oberen Anschluss (Einspeisung) ziehen. Klick auf einen Baustein öffnet die Eigenschaften. `Entf` löscht Bausteine oder Verbindungen.
+- **Schränke**: Zähler- und Verteilerschränke anlegen und belegen (siehe [Schränke](#schränke)).
 - **YAML**: Dieselben Daten als Text. Änderungen werden sofort übernommen; bei Syntaxfehlern bleibt der letzte gültige Stand stehen.
 - **Plan**: Umschalten einpolig/allpolig, Anordnung wählen („Einspeisung links, Spalten“ im HagerCAD-Stil mit Stromkreistabelle oder „Baum von oben“), Blattvorlage wählen (A3/A4 mit Schriftfeld, kompakt, ohne Rahmen), Export als SVG, PDF oder PDF mit beiden Plänen.
 - **Neu nummerieren** (im grafischen Editor) vergibt die Kennzeichen je Kennbuchstaben (FC1, FC2, …) in Lesereihenfolge der Bausteine im Editor: Zeile für Zeile von oben nach unten, innerhalb einer Zeile von links nach rechts. Quellen und Datenverbindungen werden mit umbenannt. Komponenten mit Häkchen „ID festschreiben“ (im YAML `fest: true`, im Editor mit 🔒 markiert) behalten ihre ID; diese IDs werden auch nicht an andere vergeben. Beispiel: `FC001` festgeschrieben, die übrigen Überstromschutzgeräte zählen trotzdem ab `FC1`.
@@ -228,6 +229,36 @@ potentialausgleich:
 ```
 
 Im Editor haben anschließbare Bausteine (HAK, Sammelschiene, SPD, Unterverteilung, PV-Generator, Wechselrichter, Speicher, PAS) grüne runde Anschlüsse unten links/rechts.
+
+### Schränke
+
+Zähler- und Verteilerschränke stehen unter `schraenke`. Ein Schrank besteht aus Feldern (Segmenten, 250 mm breit) mit Vorlagen nach VDE-AR-N 4100:2026-04. Die Belegung gehört zum Schrank, nicht zur Komponente.
+
+```yaml
+schraenke:
+  - nr: 1
+    name: Zählerschrank
+    art: zaehlerschrank        # oder verteiler (dann te: 12 für TE je Reihe, z. B. 6 bei Kleinverteilern)
+    felder:
+      - { vorlage: ehz }       # ehz (2 Plätze), dreipunkt, dreipunkt-2, verteiler, leer; aar: 1 bei älteren Schränken, aufsatz: 2
+      - vorlage: verteiler
+        apz: true              # APZ unten auf Höhe der Sammelschienen (2 Reihen)
+        bloecke:               # von oben, je Block Reihen und N/PE-Leiste oben/unten/keine
+          - { reihen: 3, npe: oben }
+          - { reihen: 2, npe: oben }
+    belegung:                  # ort = "Segment:Zeile:Teilung", als Koordinate 1-2:3:5
+      - { ort: "1:4:1", id: PG1 }
+      - { ort: "1:5:1", id: FC1 }
+      - { ort: "1:5:12", id: FC2, adapter: true }   # LS auf den Sammelschienen (wird abgeleitet)
+      - { ort: "2:3:4", id: FC9, mm: 65.4 }         # nicht im TE-Raster, z. B. direkt hinter Reihenklemmen
+      - { ort: "2:5:11", breite: 2, text: Reserve }
+```
+
+- Zeilen werden je Segment von oben über alle Bereiche durchgezählt: Aufsatz, AAR (1 oder 2 Reihen), RfZ, Zählerfeld, NAR mit fünf Sammelschienen (L1–L3, N, PE; darauf SLS, SPD und LS mit Adapter) bzw. die Blöcke und das APZ im Verteilerfeld. Die N/PE-Leiste zählt nicht als Zeile.
+- Im Reiter **Schränke** liegen links alle einbaubaren Geräte des Plans, die noch nicht eingebaut sind. Geräte in den Schrank ziehen (oder antippen, dann den Platz antippen); sie rasten am TE-Raster oder an der Kante des Nachbargeräts ein. Zurück in die Liste ziehen baut aus. Doppelklick öffnet die Eigenschaften (Kennzeichen, Breite in TE, Zähler-Bauform, Klemmleisten mit Endklemmen und Abdeckplatten).
+- Segmente lassen sich am Griff ⠿ umsortieren; Änderungen an Feldern nehmen die Belegung mit, was nicht mehr passt, kommt zurück in die Liste.
+- **Neu nummerieren (Einbaureihenfolge)** vergibt die Kennzeichen in der Reihenfolge Schrank → Segment → Zeile → von links; nicht eingebaute Geräte folgen wie im grafischen Editor. Ein festgeschriebenes Kennzeichen (Doppelklick → „Kennzeichen festschreiben“, im YAML `fest: true`) bleibt stehen und die Zählung fährt danach fort: Ist der erste LS der zweiten Reihe fest `FC101`, wird der nächste `FC102`. So bleiben Nummern für Reserveplätze weiter oben frei.
+- Einbau-Eigenschaften stehen in `params` der Komponente: `te` (Breite), `bauform` (Zähler: `ehz`, `dreipunkt`, `hutschiene`), bei Klemmleisten `klemmenbreite`, `endklemmen`, `endklemmeBreite`, `abdeckplatten`, `abdeckplattenAn` (z. B. `"3 6 9"`), `abdeckplatteDicke`.
 
 ## Architektur
 

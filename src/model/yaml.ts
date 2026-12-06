@@ -1,6 +1,7 @@
 import YAML from 'yaml'
 import { TYPEN } from './library'
-import { LEITUNGSTYPEN, type Datenverbindung, type Komponente, type Leitungstyp, type PaVerbindung, type Projekt, type ParamWert } from './types'
+import { brauchtAdapter, komponentenMap, sortierteBelegung } from './schrank'
+import { FELD_VORLAGEN, LEITUNGSTYPEN, SCHRANK_ARTEN, type Belegung, type Feld, type FeldVorlage, type NpeLage, type Schrank, type SchrankArt, type Datenverbindung, type Komponente, type Leitungstyp, type PaVerbindung, type Projekt, type ParamWert } from './types'
 
 export class YamlFehler extends Error {
   zeile?: number
@@ -88,7 +89,108 @@ export function parseYaml(text: string): Projekt {
       else if (istObjekt(pos)) p.editor[id] = { x: Number(pos.x), y: Number(pos.y) }
     }
   }
+  if (roh.schraenke !== undefined && roh.schraenke !== null) {
+    if (!Array.isArray(roh.schraenke)) throw new YamlFehler('"schraenke" muss eine Liste sein')
+    p.schraenke = roh.schraenke.map((s, i) => schrankAus(s, i))
+    const nrn = p.schraenke.map((s) => s.nr)
+    const doppelt = nrn.find((n, i) => nrn.indexOf(n) !== i)
+    if (doppelt !== undefined) throw new YamlFehler(`Schrank ${doppelt} gibt es doppelt`)
+    doppelteEinbauten(p.schraenke)
+  }
   return p
+}
+
+function ganzzahl(v: unknown, wo: string, min: number, max: number): number {
+  const n = Number(v)
+  if (!Number.isInteger(n) || n < min || n > max) throw new YamlFehler(`${wo} muss eine ganze Zahl von ${min} bis ${max} sein`)
+  return n
+}
+
+function schrankAus(s: unknown, i: number): Schrank {
+  if (!istObjekt(s)) throw new YamlFehler(`Schrank #${i + 1} muss ein Objekt sein`)
+  const nr = s.nr === undefined ? i + 1 : ganzzahl(s.nr, `Schrank #${i + 1}: nr`, 1, 999)
+  const wo = `Schrank ${nr}`
+  const art = String(s.art ?? 'zaehlerschrank') as SchrankArt
+  if (!SCHRANK_ARTEN.includes(art)) throw new YamlFehler(`${wo}: art muss ${SCHRANK_ARTEN.join(' oder ')} sein`)
+  const out: Schrank = { nr, art, felder: [] }
+  if (s.name !== undefined && s.name !== null && s.name !== '') out.name = String(s.name)
+  if (s.te !== undefined && s.te !== null) {
+    if (art !== 'verteiler') throw new YamlFehler(`${wo}: te gibt es nur bei Verteilern (Zählerschrank: 12 TE je Reihe)`)
+    out.te = ganzzahl(s.te, `${wo}: te`, 1, 48)
+  }
+  if (!Array.isArray(s.felder) || !s.felder.length) throw new YamlFehler(`${wo}: "felder" muss eine Liste mit mindestens einem Feld sein`)
+  out.felder = s.felder.map((f, j): Feld => {
+    const fw = `${wo}, Feld ${j + 1}`
+    if (typeof f === 'string') f = { vorlage: f }
+    if (!istObjekt(f)) throw new YamlFehler(`${fw} muss ein Objekt sein`)
+    const v = String(f.vorlage ?? '') as FeldVorlage
+    if (!FELD_VORLAGEN.includes(v)) throw new YamlFehler(`${fw}: vorlage muss ${FELD_VORLAGEN.join(', ')} sein`)
+    if (art === 'verteiler' && v !== 'verteiler') throw new YamlFehler(`${fw}: ein Verteiler hat nur Felder mit vorlage verteiler`)
+    const feld: Feld = { vorlage: v }
+    const zaehlerfeld = v !== 'verteiler' && v !== 'leer'
+    if (f.aar !== undefined && f.aar !== null) {
+      if (!zaehlerfeld) throw new YamlFehler(`${fw}: aar gibt es nur bei Zählerfeldern (ehz, dreipunkt, dreipunkt-2)`)
+      const a = ganzzahl(f.aar, `${fw}: aar`, 1, 2)
+      if (a === 1) feld.aar = 1
+    }
+    if (f.aufsatz !== undefined && f.aufsatz !== null && f.aufsatz !== false && f.aufsatz !== 0) {
+      if (art !== 'zaehlerschrank') throw new YamlFehler(`${fw}: aufsatz gibt es nur im Zählerschrank`)
+      if (f.aufsatz !== true && Number(f.aufsatz) !== 2) throw new YamlFehler(`${fw}: aufsatz hat 2 Reihen (aufsatz: 2)`)
+      feld.aufsatz = true
+    }
+    if (f.apz !== undefined && f.apz !== null) {
+      if (typeof f.apz !== 'boolean') throw new YamlFehler(`${fw}: apz muss true oder false sein`)
+      if (f.apz && (art !== 'zaehlerschrank' || v !== 'verteiler')) throw new YamlFehler(`${fw}: apz gibt es nur im Verteilerfeld eines Zählerschranks`)
+      if (f.apz) feld.apz = true
+    }
+    if (f.bloecke !== undefined && f.bloecke !== null) {
+      if (v !== 'verteiler') throw new YamlFehler(`${fw}: bloecke gibt es nur bei vorlage verteiler`)
+      if (!Array.isArray(f.bloecke) || !f.bloecke.length) throw new YamlFehler(`${fw}: bloecke muss eine Liste sein`)
+      feld.bloecke = f.bloecke.map((b, k) => {
+        if (!istObjekt(b)) throw new YamlFehler(`${fw}, Block ${k + 1} muss ein Objekt sein`)
+        const npe = String(b.npe ?? 'oben') as NpeLage
+        if (!['oben', 'unten', 'keine'].includes(npe)) throw new YamlFehler(`${fw}, Block ${k + 1}: npe muss oben, unten oder keine sein`)
+        return { reihen: ganzzahl(b.reihen ?? 1, `${fw}, Block ${k + 1}: reihen`, 1, 12), npe }
+      })
+    } else if (v === 'verteiler') feld.bloecke = [{ reihen: 4, npe: 'oben' }]
+    return feld
+  })
+  if (s.belegung !== undefined && s.belegung !== null) {
+    if (!Array.isArray(s.belegung)) throw new YamlFehler(`${wo}: belegung muss eine Liste sein`)
+    out.belegung = s.belegung.map((e, j): Belegung => {
+      const ew = `${wo}, Belegung #${j + 1}`
+      if (!istObjekt(e)) throw new YamlFehler(`${ew} muss ein Objekt sein`)
+      const ort = String(e.ort ?? '').replace(/\s+/g, '')
+      if (!/^\d+:\d+:\d+$/.test(ort)) throw new YamlFehler(`${ew}: ort muss "Segment:Zeile:Teilung" sein, z. B. "1:3:5"`)
+      const b: Belegung = { ort }
+      if (e.id !== undefined && e.id !== null && e.id !== '') b.id = String(e.id)
+      else {
+        b.text = String(e.text ?? 'Reserve')
+        b.breite = ganzzahl(e.breite ?? 1, `${ew}: breite`, 1, 48)
+      }
+      if (e.mm !== undefined && e.mm !== null) {
+        const mm = Number(e.mm)
+        if (!Number.isFinite(mm) || mm < 0) throw new YamlFehler(`${ew}: mm muss eine Zahl ab 0 sein`)
+        b.mm = mm
+      }
+      // adapter wird aus Gerät und Ort abgeleitet und beim Lesen ignoriert
+      return b
+    })
+    // Ob Ort und Gerät zum Schrank bzw. Plan passen, meldet die Analyse (Warnung), damit Umbenennen im YAML nicht blockiert
+  }
+  return out
+}
+
+/** Ein Gerät darf nur einmal eingebaut sein (über alle Schränke) */
+function doppelteEinbauten(schraenke: Schrank[]) {
+  const gesehen = new Map<string, string>()
+  for (const s of schraenke) for (const e of s.belegung ?? []) {
+    if (!e.id) continue
+    const hier = `${s.nr}-${e.ort}`
+    const vorher = gesehen.get(e.id)
+    if (vorher) throw new YamlFehler(`${e.id} ist doppelt eingebaut (${vorher} und ${hier})`)
+    gesehen.set(e.id, hier)
+  }
 }
 
 function komponenteAus(k: unknown, i: number): Komponente {
@@ -217,8 +319,48 @@ export function toYaml(p: Projekt): string {
     YAML.visit(ed, { Seq(_, s) { s.flow = true } })
     out += '\n# Positionen im grafischen Editor\n' + ed.toString()
   }
+  if (p.schraenke?.length) out += '\n# Zähler- und Verteilerschränke: ort = "Segment:Zeile:Teilung"\n' + schraenkeYaml(p)
   if (p.logo) out += `\n${LOGO_KOMMENTAR}\n` + new YAML.Document({ logo: p.logo }).toString({ lineWidth: 0 })
   return out
+}
+
+function schraenkeYaml(p: Projekt): string {
+  const ks = komponentenMap(p)
+  const roh = p.schraenke!.map((s) => {
+    const o: Record<string, unknown> = { nr: s.nr }
+    if (s.name) o.name = s.name
+    o.art = s.art
+    if (s.art === 'verteiler' && s.te !== undefined) o.te = s.te
+    o.felder = s.felder.map((f) => {
+      const x: Record<string, unknown> = { vorlage: f.vorlage }
+      if (f.vorlage !== 'verteiler' && f.vorlage !== 'leer' && f.aar === 1) x.aar = 1
+      if (f.aufsatz && s.art === 'zaehlerschrank') x.aufsatz = 2
+      if (f.vorlage === 'verteiler') {
+        if (f.apz && s.art === 'zaehlerschrank') x.apz = true
+        x.bloecke = (f.bloecke ?? []).map((b) => ({ reihen: b.reihen, npe: b.npe }))
+      }
+      return x
+    })
+    if (s.belegung?.length) o.belegung = sortierteBelegung(s).map((e) => {
+      const x: Record<string, unknown> = { ort: e.ort }
+      if (e.id) x.id = e.id
+      else { x.breite = e.breite ?? 1; x.text = e.text ?? 'Reserve' }
+      if (e.mm !== undefined) x.mm = e.mm
+      if (brauchtAdapter(s, e, ks)) x.adapter = true
+      return x
+    })
+    return o
+  })
+  const doc = new YAML.Document({ schraenke: roh })
+  YAML.visit(doc, {
+    Pair(_, pair) {
+      const key = (pair.key as YAML.Scalar)?.value
+      if ((key === 'belegung' || key === 'bloecke') && YAML.isSeq(pair.value)) pair.value.items.forEach((it) => { if (YAML.isMap(it)) it.flow = true })
+      if (key === 'felder' && YAML.isSeq(pair.value)) pair.value.items.forEach((it) => { if (YAML.isMap(it) && !it.has('bloecke')) it.flow = true })
+      if (key === 'ort' && YAML.isScalar(pair.value)) pair.value.type = 'QUOTE_DOUBLE'
+    },
+  })
+  return doc.toString({ lineWidth: 0 })
 }
 
 /**

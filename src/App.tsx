@@ -5,6 +5,7 @@ import { BEISPIEL_WANDLER_YAML } from './model/beispielWandler'
 import type { Projekt } from './model/types'
 import { leeresProjekt, parseYaml, toYaml, YamlFehler, yamlLogoSetzen } from './model/yaml'
 import { NodeEditor } from './editor/NodeEditor'
+import { SchrankEditor } from './editor/SchrankEditor'
 import { PlanAnsicht } from './ui/PlanAnsicht'
 import { YamlEditor } from './ui/YamlEditor'
 import { dateiname } from './ui/export'
@@ -62,7 +63,7 @@ function sicherParsen(t: string): Projekt {
   }
 }
 
-type Tab = 'grafisch' | 'yaml'
+type Tab = 'grafisch' | 'yaml' | 'schraenke'
 
 export default function App() {
   const [yamlText, setYamlText] = useState(startText)
@@ -390,6 +391,7 @@ export default function App() {
                 <button className="einklappen" onClick={() => klappe('plan')} title="Editor aufklappen (Editor bekommt die volle Breite)">Aufklappen ▸</button>
               )}
               <button className={tab === 'grafisch' ? 'aktiv' : ''} onClick={() => tabWechsel('grafisch')}>Grafischer Editor</button>
+              <button className={tab === 'schraenke' ? 'aktiv' : ''} onClick={() => tabWechsel('schraenke')} title="Zähler- und Verteilerschränke belegen">Schränke</button>
               <button className={tab === 'yaml' ? 'aktiv' : ''} onClick={() => tabWechsel('yaml')}>YAML{fehler ? ' ⚠' : ''}</button>
               <span className="spacer" />
               <button className={`meldungen-knopf ${zaehl.fehler ? 'fehler' : zaehl.warnung ? 'warnung' : 'ok'}`} onClick={() => setMeldungenOffen((o) => !o)}>
@@ -397,7 +399,9 @@ export default function App() {
               </button>
             </div>
             <div className="tab-inhalt">
-              {tab === 'grafisch' ? <NodeEditor projekt={projekt} analyse={analyse} onChange={vonEditor} /> : <YamlEditor text={yamlText} onChange={vonYaml} fehler={fehler} />}
+              {tab === 'grafisch' ? <NodeEditor projekt={projekt} analyse={analyse} onChange={vonEditor} />
+                : tab === 'schraenke' ? <SchrankEditor projekt={projekt} onChange={vonEditor} />
+                  : <YamlEditor text={yamlText} onChange={vonYaml} fehler={fehler} />}
             </div>
             {meldungenOffen && analyse.meldungen.length > 0 && (
               <div className="meldungen">
