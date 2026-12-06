@@ -37,9 +37,9 @@ describe('PA-Schiene', () => {
     it(`weicht unter Endverbraucher und Steuerleitungen aus (${modus})`, () => {
       const p = parseYaml(YAML)
       const plan = zeichnePlan(analysiere(p), { modus, farbig: true, netz: p.netz, daten: p.datenverbindungen, pa: p.potentialausgleich, tabelle: true })
-      const pas = plan.orte.get('PAS1')!
+      const pas = plan.orte!.get('PAS1')!
       // unter den Geräten der untersten Zeile
-      for (const id of ['CC1', 'GC1', 'EB1']) expect(pas.y, id).toBeGreaterThan(plan.orte.get(id)!.y + 8)
+      for (const id of ['CC1', 'GC1', 'EB1']) expect(pas.y, id).toBeGreaterThan(plan.orte!.get(id)!.y + 8)
       // unter allen Steuerleitungen (strichpunktierte Pfade)
       const ys = [...plan.inhalt.matchAll(/<path d="([^"]+)"[^>]*stroke-dasharray/g)].flatMap((m) => [...m[1].matchAll(/V\s*([\d.]+)/g)].map((v) => Number(v[1])))
       expect(ys.length).toBeGreaterThan(0)
