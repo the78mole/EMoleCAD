@@ -57,6 +57,9 @@ export function TypIcon({ art, groesse = 18 }: { art: SymbolArt; groesse?: numbe
     case 'messumformer':
       inhalt = <><rect x="2" y="2" width="16" height="16" {...s} /><line x1="2" y1="18" x2="18" y2="2" {...s} /><text x="3.5" y="8" fontSize="5" fill="currentColor">U,I</text><text x="17" y="16" fontSize="5" textAnchor="end" fill="currentColor">mA</text></>
       break
+    case 'rj45':
+      inhalt = <><rect x="1.5" y="5" width="17" height="10" {...s} /><path d="M 4 13 V 8 H 5.5 V 7 H 7.5 V 8 H 9 V 13 Z" {...s} strokeWidth={1} /><path d="M 11 13 V 8 H 12.5 V 7 H 14.5 V 8 H 16 V 13 Z" {...s} strokeWidth={1} /></>
+      break
     case 'klemmleiste':
       inhalt = <><rect x="3" y="7" width="14" height="6" {...s} /><circle cx="6.5" cy="10" r="1.3" {...s} /><circle cx="10" cy="10" r="1.3" {...s} /><circle cx="13.5" cy="10" r="1.3" {...s} /></>
       break

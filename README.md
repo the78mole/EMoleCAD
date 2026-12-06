@@ -142,6 +142,8 @@ Ohne `pole` gilt der Standard des Typs; unter einer einphasigen Zuleitung wird a
 | `steckdose` | Steckdosen (Schaltzeichen Steckdose) | XD | anzahl, leistung |
 | `steuerbox` | Steuerbox / Rundsteuerempfänger | KE | art |
 | `smgw` | Smart-Meter-Gateway | KE | modell |
+| `uebergabe14a` | Übergabeklemmleiste für das Steuersignal nach § 14a EnWG im AAR (z. B. Phoenix Contact TS -14A ENWG, 6-polig); liegt wie eine Klemmleiste im Verlauf der Steuerleitung (Steuerbox → Klemmleiste → Gerät), im Schrank 2 TE | XD | modell, belegung |
+| `rj45_14a` | RJ45-Doppelkupplung auf der Hutschiene als Übergabepunkt der digitalen Steuerung, im Plan „14a-EEBus“; liegt im Verlauf der EEBus-Leitung, im Schrank 2 TE | XD | kategorie |
 | `sammelschiene` | Sammelschiene (Abgänge hängen daran) | WD | nennstrom, querschnitt |
 | `unterverteilung` | Unterverteilung | UC | ort |
 | `pas` | Potentialausgleichsschiene (ohne Quelle, siehe Potentialausgleich) | PAS | erder, querschnitt |

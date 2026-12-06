@@ -121,7 +121,7 @@ export const FELD_RAND = 20
 // ---------- Geräte ----------
 
 /** Typen, die in einen Schrank eingebaut werden können */
-export const EINBAU_TYPEN = new Set(['hlak', 'zaehler', 'stromwandler', 'sls', 'trennschalter', 'lastumschalter', 'schuetz', 'sicherung', 'rcd', 'ls', 'rcbo', 'spd', 'steuerbox', 'smgw', 'messumformer', 'fernwirk', 'klemmleiste', 'stromstoss', 'treppenlicht'])
+export const EINBAU_TYPEN = new Set(['hlak', 'zaehler', 'stromwandler', 'sls', 'trennschalter', 'lastumschalter', 'schuetz', 'sicherung', 'rcd', 'ls', 'rcbo', 'spd', 'steuerbox', 'smgw', 'messumformer', 'fernwirk', 'klemmleiste', 'stromstoss', 'treppenlicht', 'uebergabe14a', 'rj45_14a'])
 
 export const einbaubar = (k: Komponente) => EINBAU_TYPEN.has(k.typ)
 
@@ -164,6 +164,8 @@ export function standardTe(k: Komponente): number {
     case 'stromwandler': return 3
     case 'fernwirk': return 6
     case 'stromstoss': case 'treppenlicht': return 1
+    // Phoenix TS -14A ENWG (6 Push-in-Klemmen) und RJ45-Kupplung (30,5 mm) je etwa 2 TE
+    case 'uebergabe14a': case 'rj45_14a': return 2
     default: return 4
   }
 }

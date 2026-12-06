@@ -66,6 +66,8 @@ export function standardDatenart(p: Projekt, von: string, nach: string): string 
   const paar = new Set([typ(von), typ(nach)])
   if (paar.has('smgw') && paar.has('zaehler')) return 'LMN'
   if (paar.has('smgw') && paar.has('steuerbox')) return 'CLS'
+  if (paar.has('rj45_14a')) return 'EEBus'
+  if (paar.has('uebergabe14a')) return 'Steuersignal'
   if (paar.has('steuerbox')) return 'Steuersignal'
   // Netztrennung für Ersatzstrom, z. B. Fronius Backup Controller vom Hybridwechselrichter gesteuert
   if (paar.has('trennschalter') && paar.has('wechselrichter')) return 'Steuersignal'
