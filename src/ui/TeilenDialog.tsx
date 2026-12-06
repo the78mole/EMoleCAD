@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { BlattLogo } from '../schematic/blatt'
+import { parseYaml } from '../model/yaml'
 import { basisAdresse, kodiere, LINK_WARNUNG, LINK_ZU_LANG, type TeilModus } from '../teilen/link'
 import { logoFuerLink } from '../teilen/logo'
 
@@ -17,10 +18,14 @@ const kb = (n: number) => (n < 1024 ? `${n} Zeichen` : `${(n / 1024).toFixed(1).
 /** Plan als Link teilen, wahlweise nur zum Ansehen oder zum Bearbeiten. */
 export function TeilenDialog({ yaml, logo, onSchliessen, onDatei }: Props) {
   const [modus, setModus] = useState<TeilModus>('lesen')
-  const [mitLogo, setMitLogo] = useState(!!logo)
-  const [linkLogo, setLinkLogo] = useState<BlattLogo | null>()
-  const [link, setLink] = useState<string>()
-  const [ohneLogo, setOhneLogo] = useState<number>()
+  /** undefined = Vorgabe (mit Logo, sobald eines da ist; das Logo lädt beim Start asynchron) */
+  const [mitLogoWahl, setMitLogo] = useState<boolean>()
+  const mitLogo = mitLogoWahl ?? !!logo
+  /** verkleinertes Logo, gemerkt zusammen mit dem Logo, aus dem es entstand */
+  const [verkleinert, setVerkleinert] = useState<{ quelle: BlattLogo; l: BlattLogo; fehler?: boolean }>()
+  const linkLogo = logo && verkleinert?.quelle === logo ? verkleinert : undefined
+  /** erzeugter Link zusammen mit den Eingaben, aus denen er entstand */
+  const [erzeugt, setErzeugt] = useState<{ link: string; ohneLogo?: number; schluessel: string }>()
   const [fehler, setFehler] = useState<string>()
   const [kopiertFuer, setKopiertFuer] = useState<string>()
 
@@ -30,28 +35,34 @@ export function TeilenDialog({ yaml, logo, onSchliessen, onDatei }: Props) {
     return () => window.removeEventListener('keydown', taste)
   }, [onSchliessen])
 
-  // Logo einmal für den Link verkleinern
+  // Logo einmal für den Link verkleinern; klappt das nicht, geht das Original mit
   useEffect(() => {
     if (!logo) return
     let aktiv = true
-    logoFuerLink(logo).then((l) => { if (aktiv) setLinkLogo(l) }, () => { if (aktiv) setLinkLogo(null) })
+    logoFuerLink(logo).then((l) => { if (aktiv) setVerkleinert({ quelle: logo, l }) }, () => { if (aktiv) setVerkleinert({ quelle: logo, l: logo, fehler: true }) })
     return () => { aktiv = false }
   }, [logo])
 
-  const logoBereit = !logo || !mitLogo || linkLogo !== undefined
+  // Kaputtes YAML nicht teilen: Der Empfänger könnte damit nichts anfangen
+  const yamlFehler = useMemo(() => { try { parseYaml(yaml); return undefined } catch (e) { return (e as Error).message } }, [yaml])
+  const l = mitLogo && logo ? linkLogo?.l : undefined
+  const logoBereit = !mitLogo || !logo || !!linkLogo
+  const schluessel = JSON.stringify([modus, yaml, l?.daten ?? ''])
   useEffect(() => {
-    if (!logoBereit) return
+    if (!logoBereit || yamlFehler) return
     let aktiv = true
     const basis = basisAdresse()
-    const l = mitLogo && linkLogo ? linkLogo : undefined
     Promise.all([kodiere({ modus, yaml, logo: l }), l ? kodiere({ modus, yaml }) : undefined]).then(([mit, ohne]) => {
       if (!aktiv) return
-      setLink(`${basis}#${mit}`)
-      setOhneLogo(ohne ? basis.length + 1 + ohne.length : undefined)
+      setErzeugt({ link: `${basis}#${mit}`, ohneLogo: ohne ? basis.length + 1 + ohne.length : undefined, schluessel })
       setFehler(undefined)
     }, (e) => { if (aktiv) setFehler((e as Error).message) })
     return () => { aktiv = false }
-  }, [modus, yaml, mitLogo, linkLogo, logoBereit])
+  }, [modus, yaml, l, logoBereit, yamlFehler, schluessel])
+
+  // nur ein Link, der zu den aktuellen Eingaben passt, darf kopiert werden
+  const link = !yamlFehler && erzeugt?.schluessel === schluessel ? erzeugt.link : undefined
+  const ohneLogo = link ? erzeugt?.ohneLogo : undefined
 
   const laenge = link?.length ?? 0
   const zuLang = laenge > LINK_ZU_LANG
@@ -89,14 +100,14 @@ export function TeilenDialog({ yaml, logo, onSchliessen, onDatei }: Props) {
           </label>
           <label className="check" title={logo ? undefined : 'In den Einstellungen (⚙) ist kein Logo hinterlegt'}>
             <input type="checkbox" checked={mitLogo && !!logo} disabled={!logo} onChange={(e) => setMitLogo(e.target.checked)} />
-            Logo mitschicken{logo && mitLogo && linkLogo === null ? ' (konnte nicht verkleinert werden)' : ''}
-            {logo && <img className="teilen-logo" src={(linkLogo ?? logo).daten} alt="" />}
+            Logo mitschicken{logo && mitLogo && linkLogo?.fehler ? ' (konnte nicht verkleinert werden, geht in Originalgröße mit)' : ''}
+            {logo && <img className="teilen-logo" src={(linkLogo?.l ?? logo).daten} alt="" />}
           </label>
-          {logo && <p className="dialog-hinweis">Das Logo wird für den Link auf {linkLogo ? `${linkLogo.breite} × ${linkLogo.hoehe}` : 'max. 160'} px verkleinert und ersetzt beim Empfänger nur für diesen Plan sein eigenes Logo.</p>}
+          {logo && <p className="dialog-hinweis">Das Logo wird für den Link auf {linkLogo && !linkLogo.fehler ? `${linkLogo.l.breite} × ${linkLogo.l.hoehe}` : 'max. 160'} px verkleinert und ersetzt beim Empfänger nur für diesen Plan sein eigenes Logo.</p>}
         </section>
         <section className="dialog-abschnitt">
           <h3>Link</h3>
-          <textarea className="teilen-link" readOnly value={link ?? 'Erzeuge…'} rows={3} onFocus={(e) => e.currentTarget.select()} />
+          <textarea className="teilen-link" readOnly value={yamlFehler ? '' : link ?? 'Erzeuge…'} rows={3} onFocus={(e) => e.currentTarget.select()} />
           <p className={`dialog-hinweis ${zuLang ? 'fehler' : lang ? 'warnung' : ''}`}>
             Länge: {kb(laenge)}{ohneLogo ? `, davon Logo ${kb(laenge - ohneLogo)}` : ''}.{' '}
             {zuLang
@@ -105,6 +116,7 @@ export function TeilenDialog({ yaml, logo, onSchliessen, onDatei }: Props) {
                 ? 'Manche Messenger und Mailprogramme kürzen so lange Links oder machen sie nicht klickbar. Im Zweifel ohne Logo teilen oder als Datei schicken.'
                 : 'Der Plan steckt komplett im Link und wird auf keinem Server gespeichert.'}
           </p>
+          {yamlFehler && <p className="dialog-hinweis fehler">Das YAML enthält einen Fehler und kann so nicht geteilt werden: {yamlFehler}</p>}
           {fehler && <p className="dialog-hinweis fehler">{fehler}</p>}
           <p className="dialog-hinweis">„Nur lesen“ legt fest, was beim Öffnen angezeigt wird. Es ist kein Schutz: Wer den Link hat, kann den Plan auch kopieren.</p>
           <div className="dialog-knoepfe">

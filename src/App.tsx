@@ -75,7 +75,12 @@ export default function App() {
   const [planLogo, setPlanLogoState] = useState<BlattLogo | undefined>(startPlanLogo)
   const setPlanLogo = (l: BlattLogo | undefined) => {
     setPlanLogoState(l)
-    try { if (l) localStorage.setItem(PLAN_LOGO, JSON.stringify(l)); else localStorage.removeItem(PLAN_LOGO) } catch { /* voll/privat */ }
+    try {
+      if (l) localStorage.setItem(PLAN_LOGO, JSON.stringify(l))
+      else localStorage.removeItem(PLAN_LOGO)
+    } catch {
+      if (l) melde('Das mitgeschickte Logo konnte nicht im Browser gespeichert werden und fehlt nach dem Neuladen.', true)
+    }
   }
   /** Logo im Schriftfeld: ein mitgeschicktes Logo hat Vorrang vor dem aus den Einstellungen */
   const logo: BlattLogo | undefined = planLogo ?? eigenesLogo
@@ -201,7 +206,11 @@ export default function App() {
 
   /** Teilen-Link in der Adresse auswerten (beim Start und wenn ein Link in diesen Tab eingefügt wird) */
   const linkPruefen = async () => {
+    // nur die jüngste Prüfung darf den Zustand ändern (Links können schnell nacheinander kommen)
+    const nr = ++linkNr.current
+    const aktuell = () => nr === linkNr.current
     const hash = location.hash
+    setAngebot(undefined)
     if (!istTeilLink(hash)) {
       setAnsicht(undefined)
       setLinkLaedt(false)
@@ -210,10 +219,12 @@ export default function App() {
     setLinkLaedt(true)
     try {
       const g = await dekodiere(hash)
-      if (location.hash !== hash) return // inzwischen anderer Link
+      // vorab prüfen: ein kaputtes YAML darf weder angezeigt noch über den Entwurf geschrieben werden
+      const projekt = parseYaml(g.yaml)
+      if (!aktuell()) return
       if (g.modus === 'lesen') {
         // Link bleibt in der Adresse: Neu laden und Weitergeben funktionieren weiter
-        setAnsicht({ projekt: parseYaml(g.yaml), logo: g.logo })
+        setAnsicht({ projekt, logo: g.logo })
       } else {
         linkEntfernen()
         setAnsicht(undefined)
@@ -222,13 +233,18 @@ export default function App() {
         else setAngebot(g)
       }
     } catch (e) {
+      if (!aktuell()) return
       linkEntfernen()
       setAnsicht(undefined)
       melde(`Geteilter Plan: ${(e as Error).message}`, true)
     } finally {
-      setLinkLaedt(false)
+      if (aktuell()) setLinkLaedt(false)
     }
   }
+  const linkNr = useRef(0)
+  /** Angebot, das gerade offen ist; nach einem langsamen Speichern nur übernehmen, wenn es noch dasselbe ist */
+  const offenesAngebot = useRef<GeteilterPlan | undefined>(undefined)
+  useEffect(() => { offenesAngebot.current = angebot }, [angebot])
 
   // Tastenkürzel und Warnung beim Verlassen
   const aktionen = useRef({ speichernDatei, speichernUnter, oeffnen, uebernehmen, geaendert, yamlText, nurLesen: !!ansicht })
@@ -281,7 +297,7 @@ export default function App() {
         <section className="dialog-abschnitt">
           <p className="dialog-hinweis">Du hast einen Plan zum Bearbeiten bekommen. Dein aktueller Entwurf{datei ? ` (${datei.name})` : ''} hat ungespeicherte Änderungen. Was soll damit passieren?</p>
           <div className="dialog-knoepfe spalte">
-            <button className="primaer" onClick={() => void speichernUnter().then((ok) => { if (ok) uebernehmen(angebot) })}>Entwurf erst speichern, dann öffnen…</button>
+            <button className="primaer" onClick={() => void speichernUnter().then((ok) => { if (ok && offenesAngebot.current === angebot) uebernehmen(angebot) })}>Entwurf erst speichern, dann öffnen…</button>
             <button onClick={() => uebernehmen(angebot)}>Entwurf verwerfen und öffnen</button>
             <button onClick={() => { setAngebot(undefined); setAnsicht({ projekt: parseYaml(angebot.yaml), logo: angebot.logo }) }}>Nur ansehen</button>
             <button onClick={() => setAngebot(undefined)}>Abbrechen</button>
