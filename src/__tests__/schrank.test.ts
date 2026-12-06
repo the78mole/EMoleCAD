@@ -343,6 +343,33 @@ describe('Präfix für Sammelschiene und Zählerplätze', () => {
     expect(n.komponenten.find((k) => k.typ === 'sls')!.id).toBe('FC11')
   })
   it('prüft das Präfix im YAML', () => {
-    expect(() => parseYaml(YAML.replace('    art: zaehlerschrank\n', '    art: zaehlerschrank\n    praefix: { nar: "N" }\n'))).toThrow(/Ziffern/)
+    const mit = (x: string) => () => parseYaml(YAML.replace('    art: zaehlerschrank\n', `    art: zaehlerschrank\n    praefix: ${x}\n`))
+    expect(mit('{ nar: "N" }')).toThrow(/Ziffern/)
+    // ohne Anführungszeichen gingen führende Nullen verloren (007 → 7)
+    expect(mit('{ nar: 007 }')).toThrow(/Anführungszeichen/)
+    expect(mit('{ nar: "007" }')().schraenke![0].praefix).toEqual({ nar: '007' })
+  })
+  it('Präfix aus dem Modell mit Sonderzeichen bricht nicht ab', () => {
+    const p = aufbau()
+    // nur die Ziffern zählen: "[7" → Präfix 7
+    p.schraenke![0].praefix = { nar: '[7' }
+    const n = neuNummerieren(p, einbaureihenfolge(p))
+    expect(n.komponenten.find((k) => k.typ === 'sls')!.id).toBe('FC71')
+  })
+  it('festes Kennzeichen setzt die Zählung seiner Gruppe fort, auch ohne Präfix', () => {
+    let p = aufbau()
+    // SPD fest als FA05 (mit Präfix) → nächstes Gerät mit Präfix wäre FA06
+    p = aktualisieren(p, 'FA1', { ...p.komponenten.find((k) => k.id === 'FA1')!, id: 'FA05', fest: true })
+    p = { ...p, komponenten: [...p.komponenten, { id: 'FA9', typ: 'spd', quelle: 'FC1' }] }
+    const nar = zeileVon(p, 1, (z) => z.bereich === 'nar')
+    p = einbauen(p, 1, 'FA9', { seg: 1, zeile: nar, teil: 8 })
+    let n = neuNummerieren(p, einbaureihenfolge(p))
+    expect(n.komponenten.find((k) => k.id === 'FA06')).toBeDefined()
+    // altes festes Kennzeichen ohne Präfix (FA5) zählt in der Gruppe ohne Präfix, die SPD mit Präfix beginnen bei FA01
+    p = aktualisieren(p, 'FA05', { ...p.komponenten.find((k) => k.id === 'FA05')!, id: 'FA5', fest: true })
+    // dazu eine nicht eingebaute SPD ohne Präfix: folgt auf FA5
+    p = { ...p, komponenten: [...p.komponenten, { id: 'FA30', typ: 'spd', quelle: 'FC1' }] }
+    n = neuNummerieren(p, einbaureihenfolge(p))
+    expect(n.komponenten.map((k) => k.id)).toEqual(expect.arrayContaining(['FA5', 'FA01', 'FA6']))
   })
 })
