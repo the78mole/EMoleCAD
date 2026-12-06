@@ -14,6 +14,8 @@ export const GIST_PRAEFIX = 'gist='
 /** Dateinamen im Gist */
 export const YAML_DATEI = 'emolecad.yaml'
 export const LOGO_DATEI = 'emolecad-logo.json'
+/** Kennung in der Gist-Beschreibung, die EMoleCAD beim Teilen setzt */
+export const BESCHREIBUNG_PRAEFIX = 'EMoleCAD: '
 /** größer wird ein Gist-Plan nicht geladen */
 export const MAX_GROESSE = 5 * 1024 * 1024
 /** so lange wird auf GitHub gewartet */
@@ -107,7 +109,7 @@ export async function gistAnlegen(token: string, p: { titel: string; yaml: strin
   const r = await anfrage('/gists', {
     token,
     method: 'POST',
-    body: JSON.stringify({ description: `EMoleCAD: ${p.titel}`, public: false, files: inhalt(p) }),
+    body: JSON.stringify({ description: BESCHREIBUNG_PRAEFIX + p.titel, public: false, files: inhalt(p) }),
   })
   if (!r.ok) throw new Error(fehlerText(r, 'Gist anlegen'))
   return stand((await r.json()) as GistAntwort)
@@ -120,7 +122,7 @@ export async function gistAktualisieren(token: string, id: string, p: { titel: s
   const senden = (logoLoeschen: boolean) => anfrage(`/gists/${encodeURIComponent(id)}`, {
     token,
     method: 'PATCH',
-    body: JSON.stringify({ description: `EMoleCAD: ${p.titel}`, files: inhalt(p, logoLoeschen) }),
+    body: JSON.stringify({ description: BESCHREIBUNG_PRAEFIX + p.titel, files: inhalt(p, logoLoeschen) }),
   })
   let r = await senden(!p.logo)
   // Ohne Logo wird eine evtl. vorhandene Logo-Datei gelöscht; gab es keine, lehnt GitHub das ab (422)
@@ -166,4 +168,57 @@ export async function gistLaden(link: GistLink, token?: string): Promise<Geteilt
 /** Geteilten Plan aus der Adresse holen, egal ob Link mit Plan oder Gist-Link */
 export function geteiltLaden(hash: string, token?: string): Promise<GeteilterPlan> {
   return istGistLink(hash) ? gistLaden(gistLinkLesen(hash), token) : dekodiere(hash)
+}
+
+/** mehr Seiten (à 100 Gists) werden nicht abgefragt */
+const MAX_SEITEN = 30
+
+export interface GistEintrag {
+  id: string
+  titel: string
+  /** ISO-Zeitpunkt der letzten Änderung */
+  geaendert: string
+  url: string
+  mitLogo: boolean
+}
+
+interface ListenAntwort {
+  id?: unknown
+  description?: unknown
+  updated_at?: unknown
+  html_url?: unknown
+  files?: Record<string, unknown>
+}
+
+/** Die EMoleCAD-Pläne unter dem eigenen Konto (auch geheime), neueste zuerst.
+ *  Erkannt an der Datei `emolecad.yaml`; der Titel kommt aus der Beschreibung. */
+export async function gistsAuflisten(token: string): Promise<GistEintrag[]> {
+  const liste: GistEintrag[] = []
+  for (let seite = 1; seite <= MAX_SEITEN; seite++) {
+    const r = await anfrage(`/gists?per_page=100&page=${seite}`, { token })
+    if (!r.ok) throw new Error(fehlerText(r, 'Gists auflisten'))
+    const teil = (await r.json()) as ListenAntwort[]
+    if (!Array.isArray(teil)) throw new Error('Unerwartete Antwort von GitHub.')
+    for (const g of teil) {
+      if (!g || typeof g.id !== 'string' || !ID.test(g.id) || !g.files || !Object.hasOwn(g.files, YAML_DATEI)) continue
+      const b = typeof g.description === 'string' ? g.description : ''
+      liste.push({
+        id: g.id,
+        titel: (b.startsWith(BESCHREIBUNG_PRAEFIX) ? b.slice(BESCHREIBUNG_PRAEFIX.length) : b).trim() || 'Unbenannter Plan',
+        geaendert: typeof g.updated_at === 'string' ? g.updated_at : '',
+        url: typeof g.html_url === 'string' ? g.html_url : `https://gist.github.com/${g.id}`,
+        mitLogo: Object.hasOwn(g.files, LOGO_DATEI),
+      })
+    }
+    if (teil.length < 100) break
+  }
+  // ISO-Zeitpunkte lassen sich als Text vergleichen
+  return liste.sort((a, b) => (a.geaendert < b.geaendert ? 1 : a.geaendert > b.geaendert ? -1 : 0))
+}
+
+/** Gist endgültig löschen (ein schon gelöschtes gilt als erledigt) */
+export async function gistLoeschen(token: string, id: string): Promise<void> {
+  const r = await anfrage(`/gists/${encodeURIComponent(id)}`, { token, method: 'DELETE' })
+  if (r.status === 404 || r.ok) return
+  throw new Error(fehlerText(r, 'Gist löschen'))
 }

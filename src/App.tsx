@@ -12,9 +12,10 @@ import { aktuelleDatei, merkeZuletzt, setzeAktuelleDatei, speicherort, zuletzt, 
 import { DateiMenue } from './ui/DateiMenue'
 import { Einstellungen } from './ui/Einstellungen'
 import { TeilenDialog } from './ui/TeilenDialog'
+import { GistListe } from './ui/GistListe'
 import { type GeteilterPlan } from './teilen/link'
-import { geteiltLaden, istGeteilt, istGistLink } from './teilen/gist'
-import { gistZugangHolen } from './einstellungen/gist'
+import { geteiltLaden, gistLaden, istGeteilt, istGistLink, type GistEintrag } from './teilen/gist'
+import { gistMerken, gistZugangHolen, planSchluessel } from './einstellungen/gist'
 import { useLogo } from './einstellungen/logo'
 import type { BlattLogo } from './schematic/blatt'
 
@@ -87,6 +88,7 @@ export default function App() {
   /** Logo im Schriftfeld: ein mitgeschicktes Logo hat Vorrang vor dem aus den Einstellungen */
   const logo: BlattLogo | undefined = planLogo ?? eigenesLogo
   const [teilenOffen, setTeilenOffen] = useState(false)
+  const [gistListeOffen, setGistListeOffen] = useState(false)
   /** Geteilter Plan, der nur angesehen wird; der eigene Entwurf bleibt unberührt */
   const [ansicht, setAnsicht] = useState<{ projekt: Projekt; logo?: BlattLogo }>()
   /** Geteilter Plan zum Bearbeiten, der auf die Entscheidung wartet, was mit dem Entwurf passiert */
@@ -167,6 +169,22 @@ export default function App() {
       melde(`${d.ref.name} geöffnet`)
     } catch (e) {
       melde((e as Error).message, true)
+    }
+  }
+
+  /** eigenen Gist-Plan als neuen Entwurf öffnen; erneutes Teilen aktualisiert dann dieses Gist */
+  const ausGistOeffnen = async (e: GistEintrag) => {
+    const z = gistZugangHolen()
+    if (!verwerfenOk(`„${e.titel}“ aus GitHub Gist öffnen`)) return
+    try {
+      const g = await gistLaden({ id: e.id, modus: 'bearbeiten' }, z?.token)
+      const p = parseYaml(g.yaml)
+      uebernehmen(g)
+      setGistListeOffen(false)
+      if (z) await gistMerken(planSchluessel(z.login, p.projekt.titel || 'Unbenannter Plan'), { id: e.id, url: e.url, version: 0 })
+      melde(`„${e.titel}“ aus GitHub Gist geöffnet`)
+    } catch (err) {
+      melde(`Gist öffnen: ${(err as Error).message}`, true)
     }
   }
 
@@ -357,6 +375,7 @@ export default function App() {
           onNeu={neu}
           onBeispiel={beispiel}
           onOeffnen={oeffnen}
+          onAusGist={() => setGistListeOffen(true)}
           onSpeichern={speichernDatei}
           onSpeichernUnter={() => void speichernUnter()}
         />
@@ -364,6 +383,7 @@ export default function App() {
         <button className="einstellungen-knopf" onClick={() => setEinstellungenOffen(true)} title="Einstellungen (Logo, GitHub-Token, Kabelwerte)" aria-label="Einstellungen">⚙</button>
       </header>
       {teilenOffen && <TeilenDialog yaml={yamlText} titel={projekt.projekt.titel || datei?.name || 'Unbenannter Plan'} datei={datei?.name} logo={logo} onSchliessen={() => setTeilenOffen(false)} onDatei={() => void speichernUnter()} onEinstellungen={() => setEinstellungenOffen(true)} />}
+      {gistListeOffen && <GistListe onSchliessen={() => setGistListeOffen(false)} onOeffnen={(e) => void ausGistOeffnen(e)} onEinstellungen={() => setEinstellungenOffen(true)} />}
       {einstellungenOffen && <Einstellungen onSchliessen={einstellungenZu} />}
       {angebotDialog}
       <main className="haupt">

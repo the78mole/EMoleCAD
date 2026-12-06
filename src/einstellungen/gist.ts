@@ -83,3 +83,14 @@ export async function gistMerken(schluessel: string, s: GistStand | undefined) {
     })
   } catch { /* egal */ }
 }
+
+/** Alle Zuordnungen auf dieses Gist vergessen (nach dem Löschen) */
+export async function gistVergessen(id: string) {
+  try {
+    await idbAendern(ZUORDNUNG, (alt) => {
+      const z: Zuordnung = { ...((alt && typeof alt === 'object' ? alt : {}) as Zuordnung) }
+      for (const [k, v] of Object.entries(z)) if (istStand(v) && v.id === id) delete z[k]
+      return z
+    })
+  } catch { /* egal */ }
+}

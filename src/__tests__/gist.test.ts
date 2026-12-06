@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { geteiltLaden, gistAktualisieren, gistAnlegen, gistFragment, gistLaden, gistLinkLesen, istGeteilt, istGistLink, LOGO_DATEI, tokenPruefen, YAML_DATEI } from '../teilen/gist'
+import { geteiltLaden, gistLoeschen, gistsAuflisten, gistAktualisieren, gistAnlegen, gistFragment, gistLaden, gistLinkLesen, istGeteilt, istGistLink, LOGO_DATEI, tokenPruefen, YAML_DATEI } from '../teilen/gist'
 import { kodiere } from '../teilen/link'
 
 const ID = '8f3a51c0e2b94d7a9b6f0c1d2e3f4a5b'
@@ -135,5 +135,29 @@ describe('Grenzen', () => {
   it('hängende Verbindung endet mit verständlicher Meldung', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new DOMException('timeout', 'TimeoutError') }))
     await expect(gistLaden({ id: ID, modus: 'lesen' })).rejects.toThrow(/antwortet nicht/)
+  })
+})
+
+describe('Eigene Gists auflisten', () => {
+  const g = (id: string, zeit: string, files: Record<string, object>, description = 'EMoleCAD: Haus ' + id.slice(0, 2)) =>
+    ({ id, description, updated_at: zeit, html_url: 'https://gist.github.com/x/' + id, files })
+  it('nur EMoleCAD-Pläne, neueste zuerst, über mehrere Seiten', async () => {
+    const seite1 = Array.from({ length: 100 }, (_, i) => g(`${String(i).padStart(2, '0')}${ID.slice(2)}`, `2026-01-${String((i % 28) + 1).padStart(2, '0')}T00:00:00Z`, { 'notiz.txt': {} }))
+    seite1[5] = g('aa' + ID.slice(2), '2026-03-01T10:00:00Z', { [YAML_DATEI]: {} })
+    const a = fetchMock(json(seite1), json([g('bb' + ID.slice(2), '2026-12-06T10:00:00Z', { [YAML_DATEI]: {}, [LOGO_DATEI]: {} }), g('cc' + ID.slice(2), '2026-05-01T10:00:00Z', { [YAML_DATEI]: {} }, '')]))
+    const l = await gistsAuflisten('t')
+    expect(l.map((x) => x.id.slice(0, 2))).toEqual(['bb', 'cc', 'aa'])
+    expect(l[0]).toMatchObject({ titel: 'Haus bb', mitLogo: true })
+    expect(l[1].titel).toBe('Unbenannter Plan')
+    expect(a.map((x) => x.url)).toEqual(['https://api.github.com/gists?per_page=100&page=1', 'https://api.github.com/gists?per_page=100&page=2'])
+    expect(kopf(a[0]).get('Authorization')).toBe('Bearer t')
+  })
+  it('Löschen; schon gelöscht gilt als erledigt', async () => {
+    const a = fetchMock(new Response(null, { status: 204 }), json({}, 404))
+    await gistLoeschen('t', ID)
+    await gistLoeschen('t', ID)
+    expect(a[0].init?.method).toBe('DELETE')
+    fetchMock(json({}, 401))
+    await expect(gistLoeschen('t', ID)).rejects.toThrow(/ungültig/)
   })
 })

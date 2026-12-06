@@ -80,7 +80,7 @@ export function GistBereich({ titel, datei, yaml, logo, bereit, modus, onEinstel
       <h3>Gist</h3>
       <div className="teilen-status">
         {!geladen ? 'Lese…' : stand
-          ? <>Der Plan „{titel}“ liegt bereits als geheimes Gist <code>{stand.id.slice(0, 8)}…</code> vor (Version {stand.version}). „Aktualisieren“ ersetzt den Inhalt, GitHub behält die alten Versionen.</>
+          ? <>Der Plan „{titel}“ liegt bereits als geheimes Gist <code>{stand.id.slice(0, 8)}…</code> vor{stand.version > 0 ? ` (Version ${stand.version})` : ''}. „Aktualisieren“ ersetzt den Inhalt, GitHub behält die alten Versionen.</>
           : <>Der Plan „{titel}“ wurde noch nicht als Gist geteilt. „Gist anlegen“ speichert YAML{logo ? ' und Logo' : ''} als geheimes Gist unter <b>{zugang.login}</b>.</>}
       </div>
       <div className="dialog-knoepfe">
