@@ -13,7 +13,7 @@ import { DateiMenue } from './ui/DateiMenue'
 import { Einstellungen } from './ui/Einstellungen'
 import { TeilenDialog } from './ui/TeilenDialog'
 import { type GeteilterPlan } from './teilen/link'
-import { geteiltLaden, istGeteilt } from './teilen/gist'
+import { geteiltLaden, istGeteilt, istGistLink } from './teilen/gist'
 import { gistZugangHolen } from './einstellungen/gist'
 import { useLogo } from './einstellungen/logo'
 import type { BlattLogo } from './schematic/blatt'
@@ -236,9 +236,11 @@ export default function App() {
       }
     } catch (e) {
       if (!aktuell()) return
-      linkEntfernen()
+      // Ein Gist-Link kann später wieder gehen (GitHub kurz weg, Abruflimit): in der Adresse lassen
+      const gist = istGistLink(hash)
+      if (!gist) linkEntfernen()
       setAnsicht(undefined)
-      melde(`Geteilter Plan: ${(e as Error).message}`, true)
+      melde(`Geteilter Plan: ${(e as Error).message}${gist ? ' Neu laden versucht es erneut.' : ''}`, true)
     } finally {
       if (aktuell()) setLinkLaedt(false)
     }
@@ -361,7 +363,7 @@ export default function App() {
         <button className="teilen-knopf" onClick={() => setTeilenOffen(true)} title="Plan teilen: per Link oder über GitHub Gist (nur lesen oder bearbeiten)">Teilen</button>
         <button className="einstellungen-knopf" onClick={() => setEinstellungenOffen(true)} title="Einstellungen (Logo, GitHub-Token, Kabelwerte)" aria-label="Einstellungen">⚙</button>
       </header>
-      {teilenOffen && <TeilenDialog yaml={yamlText} titel={projekt.projekt.titel || datei?.name || 'Unbenannter Plan'} logo={logo} onSchliessen={() => setTeilenOffen(false)} onDatei={() => void speichernUnter()} onEinstellungen={() => setEinstellungenOffen(true)} />}
+      {teilenOffen && <TeilenDialog yaml={yamlText} titel={projekt.projekt.titel || datei?.name || 'Unbenannter Plan'} datei={datei?.name} logo={logo} onSchliessen={() => setTeilenOffen(false)} onDatei={() => void speichernUnter()} onEinstellungen={() => setEinstellungenOffen(true)} />}
       {einstellungenOffen && <Einstellungen onSchliessen={einstellungenZu} />}
       {angebotDialog}
       <main className="haupt">

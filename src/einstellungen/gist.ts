@@ -53,8 +53,9 @@ export function useGistZugang(): GistZugang | undefined {
   return useSyncExternalStore(abonnieren, gistZugangHolen, gistZugangHolen)
 }
 
-/** Schlüssel für „derselbe Plan“: Konto + Plantitel. Ein anderes Konto legt eigene Gists an. */
-export const planSchluessel = (login: string, titel: string) => `${login}\n${titel}`
+/** Schlüssel für „derselbe Plan“: Konto + Plantitel + Dateiname (falls gespeichert).
+ *  Zwei Dateien mit gleichem Titel bekommen so getrennte Gists; ein anderes Konto legt eigene an. */
+export const planSchluessel = (login: string, titel: string, datei?: string) => [login, titel, datei ?? ''].join('\n')
 
 type Zuordnung = Record<string, GistStand>
 

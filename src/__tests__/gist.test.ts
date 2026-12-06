@@ -125,3 +125,15 @@ describe('Gist laden', () => {
     expect(await geteiltLaden(`#gist=${ID}&bearbeiten`)).toEqual({ modus: 'bearbeiten', yaml: 'y: 2' })
   })
 })
+
+describe('Grenzen', () => {
+  it('zu großer Plan wird gar nicht erst hochgeladen', async () => {
+    const a = fetchMock()
+    await expect(gistAnlegen('t', { titel: 'x', yaml: 'a'.repeat(5 * 1024 * 1024 + 1) })).rejects.toThrow(/zu groß/)
+    expect(a).toHaveLength(0)
+  })
+  it('hängende Verbindung endet mit verständlicher Meldung', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new DOMException('timeout', 'TimeoutError') }))
+    await expect(gistLaden({ id: ID, modus: 'lesen' })).rejects.toThrow(/antwortet nicht/)
+  })
+})

@@ -13,6 +13,8 @@ interface Props {
   yaml: string
   /** Plantitel; derselbe Titel aktualisiert beim Teilen über Gist dasselbe Gist */
   titel: string
+  /** Name der gespeicherten Datei (für die Zuordnung zum Gist) */
+  datei?: string
   /** Logo, das gerade im Schriftfeld steht (geteiltes Logo oder eigenes aus den Einstellungen) */
   logo?: BlattLogo
   onSchliessen(): void
@@ -25,7 +27,7 @@ interface Props {
 const kb = (n: number) => (n < 1024 ? `${n} Zeichen` : `${(n / 1024).toFixed(1).replace('.', ',')} KB`)
 
 /** Plan teilen: als Link mit dem ganzen Plan oder über einen Dienst (GitHub Gist), wahlweise nur zum Ansehen oder zum Bearbeiten. */
-export function TeilenDialog({ yaml, titel, logo, onSchliessen, onDatei, onEinstellungen }: Props) {
+export function TeilenDialog({ yaml, titel, datei, logo, onSchliessen, onDatei, onEinstellungen }: Props) {
   const hintergrund = useRef<HTMLDivElement>(null)
   const [art, setArtState] = useState<Art>(() => { try { return localStorage.getItem(ART_SCHLUESSEL) === 'dienste' ? 'dienste' : 'link' } catch { return 'link' } })
   const setArt = (a: Art) => {
@@ -150,7 +152,7 @@ export function TeilenDialog({ yaml, titel, logo, onSchliessen, onDatei, onEinst
             {teilen && <div className="dialog-knoepfe"><button onClick={teilen} disabled={!link || zuLang}>Teilen…</button></div>}
           </section>
         ) : (
-          <GistBereich titel={titel} yaml={yaml} logo={l} bereit={logoBereit && !yamlFehler} modus={modus} onEinstellungen={onEinstellungen} />
+          <GistBereich titel={titel} datei={datei} yaml={yaml} logo={l} bereit={logoBereit && !yamlFehler} modus={modus} onEinstellungen={onEinstellungen} />
         )}
         <div className="teilen-fuss">
           <button onClick={() => { onSchliessen(); onDatei() }}><span aria-hidden="true">🗎</span> Als Datei speichern…</button>

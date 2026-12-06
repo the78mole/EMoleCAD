@@ -15,7 +15,9 @@ export const GIST_PRAEFIX = 'gist='
 export const YAML_DATEI = 'emolecad.yaml'
 export const LOGO_DATEI = 'emolecad-logo.json'
 /** größer wird ein Gist-Plan nicht geladen */
-const MAX_GROESSE = 5 * 1024 * 1024
+export const MAX_GROESSE = 5 * 1024 * 1024
+/** so lange wird auf GitHub gewartet */
+const ZEITLIMIT = 20_000
 const ID = /^[0-9a-f]{20,40}$/i
 const LOGO_DATEN = /^data:image\/(png|jpeg|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/
 
@@ -45,10 +47,19 @@ function kopfzeilen(token?: string): HeadersInit {
 async function anfrage(pfad: string, init: RequestInit & { token?: string } = {}): Promise<Response> {
   const { token, ...rest } = init
   try {
-    return await fetch(API + pfad, { ...rest, headers: { ...kopfzeilen(token), ...(rest.body ? { 'Content-Type': 'application/json' } : {}) } })
-  } catch {
-    throw new Error('GitHub ist nicht erreichbar. Bist du online?')
+    return await fetch(API + pfad, { ...rest, signal: AbortSignal.timeout(ZEITLIMIT), headers: { ...kopfzeilen(token), ...(rest.body ? { 'Content-Type': 'application/json' } : {}) } })
+  } catch (e) {
+    throw new Error(zeitText(e))
   }
+}
+
+const zeitText = (e: unknown) => (e as Error)?.name === 'TimeoutError'
+  ? 'GitHub antwortet nicht. Bitte später erneut versuchen.'
+  : 'GitHub ist nicht erreichbar. Bist du online?'
+
+/** Was der Empfänger nicht laden würde, gar nicht erst hochladen */
+function groessePruefen(yaml: string) {
+  if (new TextEncoder().encode(yaml).length > MAX_GROESSE) throw new Error('Der Plan ist zu groß zum Teilen (über 5 MB).')
 }
 
 function fehlerText(r: Response, was: string): string {
@@ -92,6 +103,7 @@ const stand = (g: GistAntwort): GistStand => ({ id: g.id, url: g.html_url, versi
 
 /** Plan als neues geheimes Gist anlegen */
 export async function gistAnlegen(token: string, p: { titel: string; yaml: string; logo?: BlattLogo }): Promise<GistStand> {
+  groessePruefen(p.yaml)
   const r = await anfrage('/gists', {
     token,
     method: 'POST',
@@ -104,6 +116,7 @@ export async function gistAnlegen(token: string, p: { titel: string; yaml: strin
 /** Bestehendes Gist mit dem aktuellen Plan überschreiben (GitHub hebt die alte Fassung auf).
  *  Liefert undefined, wenn es das Gist nicht mehr gibt oder es einem anderen Konto gehört. */
 export async function gistAktualisieren(token: string, id: string, p: { titel: string; yaml: string; logo?: BlattLogo }): Promise<GistStand | undefined> {
+  groessePruefen(p.yaml)
   const senden = (logoLoeschen: boolean) => anfrage(`/gists/${encodeURIComponent(id)}`, {
     token,
     method: 'PATCH',
@@ -123,7 +136,7 @@ async function dateiText(f: { content?: string; truncated?: boolean; raw_url?: s
   // große Dateien kürzt die API; dann die Rohfassung holen
   if (!f.raw_url || !/^https:\/\/gist\.githubusercontent\.com\//.test(f.raw_url)) throw new Error('Unerwartete Antwort von GitHub.')
   let r: Response
-  try { r = await fetch(f.raw_url) } catch { throw new Error('GitHub ist nicht erreichbar. Bist du online?') }
+  try { r = await fetch(f.raw_url, { signal: AbortSignal.timeout(ZEITLIMIT) }) } catch (e) { throw new Error(zeitText(e)) }
   if (!r.ok) throw new Error(`Gist laden: GitHub meldet Fehler ${r.status}.`)
   return r.text()
 }

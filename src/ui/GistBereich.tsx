@@ -7,6 +7,8 @@ import { KopierKnopf } from './KopierKnopf'
 
 interface Props {
   titel: string
+  /** Name der gespeicherten Datei, unterscheidet Pläne mit gleichem Titel */
+  datei?: string
   yaml: string
   /** schon verkleinertes Logo oder undefined (ohne Logo) */
   logo?: BlattLogo
@@ -18,9 +20,9 @@ interface Props {
 }
 
 /** Reiter „Dienste“ → GitHub Gist: geheimes Gist anlegen/aktualisieren, kurzen Link anzeigen. */
-export function GistBereich({ titel, yaml, logo, bereit, modus, onEinstellungen }: Props) {
+export function GistBereich({ titel, datei, yaml, logo, bereit, modus, onEinstellungen }: Props) {
   const zugang = useGistZugang()
-  const schluessel = zugang ? planSchluessel(zugang.login, titel) : undefined
+  const schluessel = zugang ? planSchluessel(zugang.login, titel, datei) : undefined
   /** gemerktes Gist zusammen mit dem Schlüssel, zu dem es gehört */
   const [gemerkt, setGemerkt] = useState<{ schluessel: string; stand?: GistStand }>()
   const stand = gemerkt && gemerkt.schluessel === schluessel ? gemerkt.stand : undefined
