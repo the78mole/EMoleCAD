@@ -36,7 +36,9 @@ export function paPunkte(
     const x = s.r > 0 ? Math.max(s.x, t.x) + STUMMEL : Math.min(s.x, t.x) - STUMMEL
     return vereinfachen([{ x: s.x, y: s.y }, { x, y: s.y }, { x, y: t.y }, { x: t.x, y: t.y }])
   }
-  const xs = s.x + s.r * STUMMEL, xt = t.x + t.r * STUMMEL
+  let xs = s.x + s.r * STUMMEL, xt = t.x + t.r * STUMMEL
+  // Spalt zwischen den Knoten zu schmal für zwei Stummel: in seiner Mitte knicken, nie im Gegenknoten
+  if ((xt - xs) * s.r < 0) xs = xt = (s.x + t.x) / 2
   const y = Math.max(kanal, s.y, t.y)
   return vereinfachen([{ x: s.x, y: s.y }, { x: xs, y: s.y }, { x: xs, y }, { x: xt, y }, { x: xt, y: t.y }, { x: t.x, y: t.y }])
 }

@@ -27,4 +27,8 @@ describe('Führung der PA-Leitung im Node-Editor', () => {
     const p = paPunkte({ x: 170, y: 50, r: 1 }, { x: 210, y: 300, r: 1 }, 0)
     expect(p).toEqual([{ x: 170, y: 50 }, { x: 210 + STUMMEL, y: 50 }, { x: 210 + STUMMEL, y: 300 }, { x: 210, y: 300 }])
   })
+  it('schmaler Spalt: Knick in der Mitte des Spalts statt im Gegenknoten', () => {
+    const p = paPunkte({ x: 170, y: 50, r: 1 }, { x: 190, y: 150, r: -1 }, 0)
+    expect(p).toEqual([{ x: 170, y: 50 }, { x: 180, y: 50 }, { x: 180, y: 150 }, { x: 190, y: 150 }])
+  })
 })
