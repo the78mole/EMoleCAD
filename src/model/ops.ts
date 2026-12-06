@@ -1,6 +1,6 @@
 import { analysiere, naechsteId } from './analyse'
 import { kennbuchstaben, standardParams } from './library'
-import type { Datenverbindung, Komponente, Leitungstyp, Projekt } from './types'
+import type { Datenverbindung, Komponente, Leitungstyp, Projekt, Schrank } from './types'
 
 /** Reine Funktionen, die ein neues Projekt zurückgeben (unveränderlich). */
 
@@ -30,7 +30,8 @@ export function aktualisieren(p: Projekt, id: string, neu: Komponente): Projekt 
       delete editor[id]
     }
   }
-  return { ...p, komponenten, editor, datenverbindungen, potentialausgleich }
+  const schraenke = neu.id !== id ? belegungUmbenennen(p.schraenke, (x) => (x === id ? neu.id : x)) : p.schraenke
+  return { ...p, komponenten, editor, datenverbindungen, potentialausgleich, ...(schraenke ? { schraenke } : {}) }
 }
 
 export function entfernen(p: Projekt, ids: string[]): Projekt {
@@ -40,6 +41,7 @@ export function entfernen(p: Projekt, ids: string[]): Projekt {
   return {
     ...p,
     editor,
+    ...(p.schraenke ? { schraenke: p.schraenke.map((s) => (s.belegung?.some((e) => e.id && weg.has(e.id)) ? { ...s, belegung: s.belegung.filter((e) => !e.id || !weg.has(e.id)) } : s)) } : {}),
     datenverbindungen: p.datenverbindungen?.filter((d) => !weg.has(d.von) && !weg.has(d.nach)),
     potentialausgleich: p.potentialausgleich?.filter((d) => !weg.has(d.von) && !weg.has(d.nach)),
     komponenten: p.komponenten
@@ -128,9 +130,15 @@ export function istVorfahr(p: Projekt, vorfahr: string, id: string): boolean {
   return false
 }
 
+/** Kennzeichen in der Schrankbelegung umbenennen */
+function belegungUmbenennen(schraenke: Schrank[] | undefined, m: (id: string) => string): Schrank[] | undefined {
+  return schraenke?.map((s) => (s.belegung ? { ...s, belegung: s.belegung.map((e) => (e.id ? { ...e, id: m(e.id) } : e)) } : s))
+}
+
 /** Betriebsmittelkennzeichen je Kennbuchstabe neu vergeben: von links nach rechts in Baumreihenfolge
- *  (wie im grafischen Editor angeordnet), Einspeisung zuerst. */
-export function neuNummerieren(p: Projekt): Projekt {
+ *  (wie im grafischen Editor angeordnet), Einspeisung zuerst. Mit `vorne` kommen diese Geräte in der
+ *  angegebenen Reihenfolge zuerst dran (z. B. Einbaureihenfolge im Schrank). */
+export function neuNummerieren(p: Projekt, vorne: string[] = []): Projekt {
   const editor = { ...autoLayout(p), ...(p.editor ?? {}) }
   // Lesereihenfolge: Zeile für Zeile von oben nach unten, innerhalb der Zeile von links nach rechts.
   // Bausteine, deren Oberkante weniger als ZEILE px auseinander liegt, gelten als eine Zeile.
@@ -146,8 +154,11 @@ export function neuNummerieren(p: Projekt): Projekt {
   const festeIds = new Set(p.komponenten.filter((k) => k.fest).map((k) => k.id))
   const neu = new Map<string, string>()
   const zaehler: Record<string, number> = {}
-  for (const z of zeilen) {
-    z.sort((x, y) => pos(x.id).x - pos(y.id).x)
+  const nachId = new Map(p.komponenten.map((k) => [k.id, k]))
+  const reihe = vorne.filter((id) => nachId.has(id)).map((id) => [nachId.get(id)!])
+  const zuerst = new Set(vorne)
+  for (const z of [...reihe, ...zeilen.map((z) => z.filter((k) => !zuerst.has(k.id)))]) {
+    if (!reihe.includes(z)) z.sort((x, y) => pos(x.id).x - pos(y.id).x)
     for (const k of z) {
       if (k.fest) { neu.set(k.id, k.id); continue }
       const pre = kennbuchstaben(k.typ, k.params)
@@ -163,6 +174,7 @@ export function neuNummerieren(p: Projekt): Projekt {
     datenverbindungen: p.datenverbindungen?.map((d) => ({ ...d, von: m(d.von), nach: m(d.nach) })),
     potentialausgleich: p.potentialausgleich?.map((d) => ({ ...d, von: m(d.von), nach: m(d.nach) })),
     editor: Object.fromEntries(Object.entries(editor).filter(([id]) => neu.has(id)).map(([id, v]) => [m(id), v])),
+    ...(p.schraenke ? { schraenke: belegungUmbenennen(p.schraenke, m) } : {}),
   }
 }
 

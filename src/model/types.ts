@@ -92,4 +92,54 @@ export interface Projekt {
   /** Logo im Schriftfeld: Bild als data:-URL (PNG, JPG, SVG, Base64) oder https-Adresse einer Bilddatei.
    *  Hat Vorrang vor dem Logo aus den Einstellungen. */
   logo?: string
+  /** Zähler- und Verteilerschränke mit Belegung (Frontansicht, Beschriftung) */
+  schraenke?: Schrank[]
+}
+
+/** Schrank: Zählerschrank (Zählerfelder mit AAR/NAR, Verteilerfelder) oder reiner Verteiler */
+export type SchrankArt = 'zaehlerschrank' | 'verteiler'
+export const SCHRANK_ARTEN: SchrankArt[] = ['zaehlerschrank', 'verteiler']
+/** Vorlage eines Felds (Segment, 250 mm breit) */
+export type FeldVorlage = 'ehz' | 'dreipunkt' | 'dreipunkt-2' | 'verteiler' | 'leer'
+export const FELD_VORLAGEN: FeldVorlage[] = ['ehz', 'dreipunkt', 'dreipunkt-2', 'verteiler', 'leer']
+export type NpeLage = 'oben' | 'unten' | 'keine'
+
+/** Block im Verteilerfeld: Reihen (Hutschienen) mit optionaler N/PE-Klemmleiste (zählt nicht als Zeile) */
+export interface Block {
+  reihen: number
+  npe: NpeLage
+}
+
+export interface Feld {
+  vorlage: FeldVorlage
+  /** Reihen im anlagenseitigen Anschlussraum (Zählerfelder), Standard 2; ältere Schränke 1 */
+  aar?: 1 | 2
+  /** Aufsatzfeld mit 2 Reihen über dem Feld (VDE-AR-N 4100:2026-04) */
+  aufsatz?: boolean
+  /** Verteilerfeld im Zählerschrank: Raum für APZ unten auf Höhe der Sammelschienen (2 Reihen) */
+  apz?: boolean
+  /** Verteilerfeld: Blöcke von oben nach unten */
+  bloecke?: Block[]
+}
+
+/** Platz im Schrank: Gerät (id) oder freie Beschriftung (text + breite) */
+export interface Belegung {
+  /** "<Segment>:<Zeile>:<Teilung>" (die Schranknummer steht am Schrank) */
+  ort: string
+  id?: string
+  text?: string
+  /** Breite in TE (nur freie Beschriftung) */
+  breite?: number
+  /** Lage in mm ab Reihenanfang, wenn das Gerät nicht im TE-Raster sitzt (z. B. hinter Reihenklemmen) */
+  mm?: number
+}
+
+export interface Schrank {
+  nr: number
+  name?: string
+  art: SchrankArt
+  /** Teilungseinheiten je Reihe (nur Verteiler, Standard 12) */
+  te?: number
+  felder: Feld[]
+  belegung?: Belegung[]
 }
