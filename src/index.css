@@ -208,9 +208,9 @@ input:focus, select:focus { outline: 2px solid var(--akzent-h); border-color: va
 .teilen-reiter button[aria-selected=true] { font-weight: 700; color: var(--text); border-bottom-color: #fd8c73; }
 .teilen-zeile { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .teilen-hilfe { width: 24px; height: 24px; padding: 0; border-radius: 50%; font-size: 12px; font-weight: 700; color: var(--leise); }
-.segment { display: inline-flex; align-self: flex-start; gap: 2px; padding: 2px; background: #eef0f3; border: 1px solid var(--rand); border-radius: 7px; }
-.segment button { border: 1px solid transparent; background: none; padding: 3px 12px; border-radius: 5px; color: #3b4558; cursor: default; }
-.segment button[aria-pressed=true] { background: #fff !important; border-color: var(--rand); font-weight: 600; color: var(--text); }
+.teilen-segment { display: inline-flex; align-self: flex-start; gap: 2px; padding: 2px; background: #eef0f3; border: 1px solid var(--rand); border-radius: 7px; }
+.teilen-segment button { border: 1px solid transparent; background: none; padding: 3px 12px; border-radius: 5px; color: #3b4558; cursor: default; }
+.teilen-segment button[aria-pressed=true] { background: #fff !important; border-color: var(--rand); font-weight: 600; color: var(--text); }
 .teilen-linkfeld { display: flex; gap: 6px; align-items: stretch; }
 .teilen-linkfeld .teilen-link { flex: 1; }
 input.teilen-link { border: 1px solid var(--rand); border-radius: 6px; padding: 6px 8px; }

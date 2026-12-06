@@ -109,7 +109,7 @@ export function TeilenDialog({ yaml, titel, datei, logo, onSchliessen, onDatei, 
             <b>{art === 'link' ? '🔗 Link' : '☁ Dienst'}</b>
             <button className="teilen-hilfe" onClick={() => setHilfe(!hilfe)} title="Was ist der Unterschied?" aria-expanded={hilfe}>?</button>
           </div>
-          <div className="segment" role="group" aria-label={art === 'link' ? 'Art des Links' : 'Dienst'}>
+          <div className="teilen-segment" role="group" aria-label={art === 'link' ? 'Art des Links' : 'Dienst'}>
             <button aria-pressed="true">{art === 'link' ? 'Standalone' : 'GitHub Gist'}</button>
           </div>
           {hilfe && <p className="dialog-hinweis">{art === 'link'
