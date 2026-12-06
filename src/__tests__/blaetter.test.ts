@@ -182,7 +182,7 @@ describe('Querverweise mit Planquadrat', () => {
       // Abgangspfeile auf Blatt 1 zeigen auf die Zuführung des Folgeblatts, diese zurück auf den Pfeil
       expect(b[0].verweise!.map((z) => z.anker)).toEqual(['#zu', '#zu', '#pa:0'])
       expect(b[1].verweise!.map((z) => z.anker)).toEqual(['#ab:2'])
-      expect(b[2].verweise!.map((z) => z.anker)).toEqual(['#ab:3', '#pa:0'])
+      expect(b[2].verweise!.map((z) => z.anker)).toEqual(['#pa:0', '#ab:3']) // Zuführung wird nach der PA-Schiene gezeichnet
       // Zielblätter unabhängig festgelegt: Folgeblätter 2 und 3, EV20 auf Blatt 3, Rückverweise auf Blatt 1
       const seiten = (s: Plan) => [...s.inhalt.matchAll(/S\.(\d+)-[A-Z]\d+</g)].map((m) => Number(m[1]))
       expect(seiten(b[0])).toEqual([2, 3, 3])

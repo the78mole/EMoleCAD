@@ -220,7 +220,11 @@ export default function App() {
         ) : (
         <section className="links" style={eingeklappt === 'plan' ? { flex: 1 } : { width: `${links}%` }}>
             <div className="tabs">
-              <button className="einklappen" onClick={() => klappe('editor')} title="Editor einklappen (Plan bekommt die volle Breite)">◂ Einklappen</button>
+              {eingeklappt === 'plan' ? (
+                <button className="einklappen" onClick={() => klappe('keins')} title="Editor wieder auf geteilte Ansicht verkleinern">◂ Zuklappen</button>
+              ) : (
+                <button className="einklappen" onClick={() => klappe('plan')} title="Editor aufklappen (Editor bekommt die volle Breite)">Aufklappen ▸</button>
+              )}
               <button className={tab === 'grafisch' ? 'aktiv' : ''} onClick={() => tabWechsel('grafisch')}>Grafischer Editor</button>
               <button className={tab === 'yaml' ? 'aktiv' : ''} onClick={() => tabWechsel('yaml')}>YAML{fehler ? ' ⚠' : ''}</button>
               <span className="spacer" />
@@ -242,7 +246,7 @@ export default function App() {
         {eingeklappt === 'plan' ? (
           <button className="leiste-zu" onClick={() => klappe('keins')} title="Plan einblenden"><span>◂ Plan</span></button>
         ) : (
-          <PlanAnsicht projekt={projekt} analyse={analyse} onEinklappen={() => klappe('plan')} />
+          <PlanAnsicht projekt={projekt} analyse={analyse} aufgeklappt={eingeklappt === 'editor'} onAufklappen={() => klappe(eingeklappt === 'editor' ? 'keins' : 'editor')} />
         )}
       </main>
     </div>
