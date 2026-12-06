@@ -18,6 +18,15 @@ function istObjekt(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
+/** Erlaubte Werte für `logo`: Bild als Base64-data:-URL oder https-Adresse */
+export const LOGO_DATEN_URL = /^data:image\/(png|jpeg|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/
+/** Obergrenze für eingebettete Bilddaten (wie beim Logo in den Einstellungen) */
+export const LOGO_MAX_ZEICHEN = 1_500_000
+export function istLogoWert(v: string): boolean {
+  if (v.startsWith('data:')) return v.length <= LOGO_MAX_ZEICHEN && LOGO_DATEN_URL.test(v)
+  try { return new URL(v).protocol === 'https:' && !/\s/.test(v) } catch { return false }
+}
+
 export function parseYaml(text: string): Projekt {
   const doc = YAML.parseDocument(text, { prettyErrors: false })
   if (doc.errors.length) {
@@ -38,6 +47,10 @@ export function parseYaml(text: string): Projekt {
     const form = String(roh.netz.form ?? 'TN-C-S')
     if (!['TN-C-S', 'TN-S', 'TT'].includes(form)) throw new YamlFehler(`Unbekannte Netzform "${form}" (erlaubt: TN-C-S, TN-S, TT)`)
     p.netz = { form: form as Projekt['netz']['form'], spannung: roh.netz.spannung ? String(roh.netz.spannung) : undefined }
+  }
+  if (roh.logo !== undefined && roh.logo !== null && roh.logo !== '') {
+    if (typeof roh.logo !== 'string' || !istLogoWert(roh.logo.trim())) throw new YamlFehler('"logo" muss ein Bild als data:-URL (PNG, JPG oder SVG, Base64) oder eine https-Adresse sein')
+    p.logo = roh.logo.trim()
   }
   const ks = roh.komponenten ?? []
   if (!Array.isArray(ks)) throw new YamlFehler('"komponenten" muss eine Liste sein')
@@ -158,6 +171,8 @@ function komponenteAus(k: unknown, i: number): Komponente {
   return out
 }
 
+const LOGO_KOMMENTAR = '# Logo im Schriftfeld (Bilddaten oder https-Adresse einer Bilddatei)'
+
 export function toYaml(p: Projekt): string {
   const roh: Record<string, unknown> = {
     projekt: p.projekt,
@@ -202,5 +217,27 @@ export function toYaml(p: Projekt): string {
     YAML.visit(ed, { Seq(_, s) { s.flow = true } })
     out += '\n# Positionen im grafischen Editor\n' + ed.toString()
   }
+  if (p.logo) out += `\n${LOGO_KOMMENTAR}\n` + new YAML.Document({ logo: p.logo }).toString({ lineWidth: 0 })
   return out
+}
+
+/**
+ * `logo` im YAML-Text setzen oder entfernen (undefined), ohne den übrigen Text neu zu formatieren.
+ * Wirft bei kaputtem YAML.
+ */
+export function yamlLogoSetzen(text: string, wert: string | undefined): string {
+  const doc = YAML.parseDocument(text)
+  if (doc.errors.length) throw new YamlFehler(doc.errors[0].message.split('\n')[0], doc.errors[0].linePos?.[0]?.line)
+  if (!wert) {
+    if (!doc.has('logo')) return text
+    doc.delete('logo')
+    return doc.toString({ lineWidth: 0 })
+  }
+  if (doc.has('logo')) {
+    doc.set('logo', wert)
+    return doc.toString({ lineWidth: 0 })
+  }
+  // neu ans Ende anhängen; der Rest bleibt Zeichen für Zeichen erhalten
+  const zeile = new YAML.Document({ logo: wert }).toString({ lineWidth: 0 })
+  return `${text.replace(/\s*$/, '')}\n\n${LOGO_KOMMENTAR}\n${zeile}`
 }

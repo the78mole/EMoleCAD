@@ -89,4 +89,7 @@ export interface Projekt {
   potentialausgleich?: PaVerbindung[]
   /** Positionen im Node-Editor, rein visuell */
   editor?: Record<string, { x: number; y: number }>
+  /** Logo im Schriftfeld: Bild als data:-URL (PNG, JPG, SVG, Base64) oder https-Adresse einer Bilddatei.
+   *  Hat Vorrang vor dem Logo aus den Einstellungen. */
+  logo?: string
 }

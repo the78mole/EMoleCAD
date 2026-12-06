@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { LOGO_TYPEN, logoAusDatei, logoSetzen, useLogo } from '../einstellungen/logo'
 import { kabelWertVergessen, useKabelWerte } from '../einstellungen/kabelwerte'
+import { GistEinstellung } from './GistEinstellung'
 
 interface Props {
   onSchliessen(): void
@@ -74,6 +75,7 @@ export function Einstellungen({ onSchliessen }: Props) {
           </div>
           {fehler && <div className="dialog-fehler">{fehler}</div>}
         </section>
+        <GistEinstellung />
         <section className="dialog-abschnitt">
           <h3>Eigene Kabeltypen und Querschnitte</h3>
           <p className="dialog-hinweis">

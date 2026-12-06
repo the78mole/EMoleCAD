@@ -3,6 +3,7 @@ import type { Analyse } from '../model/analyse'
 import type { Projekt } from '../model/types'
 import { erzeugeBlatt, VORLAGEN, type Blatt, type BlattLogo } from '../schematic/blatt'
 import { useLogo } from '../einstellungen/logo'
+import { usePlanLogo } from '../einstellungen/planlogo'
 import { zeichnePlaene } from '../schematic/blaetter'
 import type { Anordnung, Modus } from '../schematic/render'
 import { svgElement } from '../schematic/svg'
@@ -11,8 +12,6 @@ import { dateiname, exportierePdf, herunterladen } from './export'
 interface Props {
   projekt: Projekt
   analyse: Analyse
-  /** Logo im Schriftfeld; ohne Angabe das aus den Einstellungen */
-  logo?: BlattLogo
   /** Plan hat die volle Breite (Editor eingeklappt) */
   aufgeklappt?: boolean
   /** Plan aufklappen bzw. wieder auf geteilte Ansicht zuklappen; fehlt in der reinen Leseansicht */
@@ -74,7 +73,7 @@ export function erzeugeBlaetter(projekt: Projekt, analyse: Analyse, d: Darstellu
   return plaene.map(({ m, plan }, i) => erzeugeBlatt(plan, projekt, m, v, i + 1, plaene.length, d.farbig, d.logo))
 }
 
-export function PlanAnsicht({ projekt, analyse, logo: logoVorgabe, aufgeklappt, onAufklappen }: Props) {
+export function PlanAnsicht({ projekt, analyse, aufgeklappt, onAufklappen }: Props) {
   const [modus, setModus] = useState<Modus>(() => lese('molecad.modus', 'einpolig'))
   const [vorlage, setVorlage] = useState<string>(() => lese('molecad.vorlage', 'a3'))
   const [farbig, setFarbig] = useState<boolean>(() => lese('molecad.farbig', true))
@@ -82,7 +81,9 @@ export function PlanAnsicht({ projekt, analyse, logo: logoVorgabe, aufgeklappt, 
   const [tabelle, setTabelle] = useState<boolean>(() => lese('molecad.tabelle', true))
   const [abgaenge, setAbgaenge] = useState<number | 'auto'>(() => { const v = lese<unknown>('molecad.abgaenge', 'auto'); return typeof v === 'number' && v >= 0 ? v : 'auto' })
   const eigenesLogo = useLogo()
-  const logo = logoVorgabe ?? eigenesLogo
+  // Logo im Plan hat Vorrang; solange es lädt, bleibt das Feld leer statt kurz das eigene zu zeigen
+  const planLogo = usePlanLogo(projekt.logo)
+  const logo = projekt.logo && !planLogo.fehler ? planLogo.logo : eigenesLogo
   const d: DarstellungsOptionen = { vorlage, farbig, anordnung, tabelle, abgaenge, logo }
   const [zoom, setZoom] = useState<number | 'fit'>('fit')
   const [exportiert, setExportiert] = useState(false)
@@ -221,6 +222,7 @@ export function PlanAnsicht({ projekt, analyse, logo: logoVorgabe, aufgeklappt, 
         <button onClick={() => pdf(false)} disabled={exportiert}>PDF</button>
         <button className="primaer" onClick={() => pdf(true)} disabled={exportiert}>{exportiert ? 'Exportiere…' : 'PDF (beide Pläne)'}</button>
       </div>
+      {planLogo.fehler && <div className="plan-hinweis" role="status">{planLogo.fehler} Im Schriftfeld steht solange das Logo aus den Einstellungen.</div>}
       <div className="plan-flaeche" ref={flaeche}>
         <div className="blatt" ref={blattEl} style={{ width: stilBreite }} />
       </div>

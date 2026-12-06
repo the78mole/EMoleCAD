@@ -3,7 +3,7 @@ import { analysiere } from './model/analyse'
 import { BEISPIEL_YAML } from './model/beispiel'
 import { BEISPIEL_WANDLER_YAML } from './model/beispielWandler'
 import type { Projekt } from './model/types'
-import { leeresProjekt, parseYaml, toYaml, YamlFehler } from './model/yaml'
+import { leeresProjekt, parseYaml, toYaml, YamlFehler, yamlLogoSetzen } from './model/yaml'
 import { NodeEditor } from './editor/NodeEditor'
 import { PlanAnsicht } from './ui/PlanAnsicht'
 import { YamlEditor } from './ui/YamlEditor'
@@ -12,22 +12,22 @@ import { aktuelleDatei, merkeZuletzt, setzeAktuelleDatei, speicherort, zuletzt, 
 import { DateiMenue } from './ui/DateiMenue'
 import { Einstellungen } from './ui/Einstellungen'
 import { TeilenDialog } from './ui/TeilenDialog'
-import { dekodiere, istTeilLink, type GeteilterPlan } from './teilen/link'
+import { GistListe } from './ui/GistListe'
+import { type GeteilterPlan } from './teilen/link'
+import { geteiltLaden, gistLaden, istGeteilt, istGistLink, type GistEintrag } from './teilen/gist'
+import { gistMerken, gistZugangHolen, planSchluessel } from './einstellungen/gist'
 import { useLogo } from './einstellungen/logo'
-import type { BlattLogo } from './schematic/blatt'
 
 const SPEICHER = 'molecad.yaml'
 const GESPEICHERT = 'molecad.gespeichert'
-/** Logo, das mit einem geteilten Plan zum Bearbeiten kam; gilt nur für diesen Entwurf */
-const PLAN_LOGO = 'molecad.planlogo'
+/** Früher: Logo eines geteilten Plans getrennt vom Entwurf. Heute steht es als `logo:` im YAML. */
+const ALTES_PLAN_LOGO = 'molecad.planlogo'
 
-function startPlanLogo(): BlattLogo | undefined {
-  try {
-    const v = JSON.parse(localStorage.getItem(PLAN_LOGO) ?? 'null') as BlattLogo | null
-    return v && typeof v.daten === 'string' && v.breite > 0 && v.hoehe > 0 ? v : undefined
-  } catch {
-    return undefined
-  }
+/** Geteilter Plan mit separat mitgeschicktem Logo (alte Links und Gists): Logo ins YAML übernehmen */
+function logoEinbetten(g: GeteilterPlan): GeteilterPlan {
+  if (!g.logo) return g
+  const p = parseYaml(g.yaml)
+  return { modus: g.modus, yaml: p.logo ? g.yaml : yamlLogoSetzen(g.yaml, g.logo.daten) }
 }
 
 /** Fragment entfernen, ohne neuen Verlaufseintrag und ohne hashchange */
@@ -36,11 +36,22 @@ function linkEntfernen() {
 }
 
 function startText(): string {
+  let text: string
   try {
-    return localStorage.getItem(SPEICHER) ?? BEISPIEL_YAML
+    text = localStorage.getItem(SPEICHER) ?? BEISPIEL_YAML
   } catch {
     return BEISPIEL_YAML
   }
+  // Umzug: ein früher getrennt gemerktes Logo des Entwurfs wandert ins YAML
+  try {
+    const alt = JSON.parse(localStorage.getItem(ALTES_PLAN_LOGO) ?? 'null') as { daten?: unknown } | null
+    if (alt && typeof alt.daten === 'string' && !parseYaml(text).logo) {
+      text = yamlLogoSetzen(text, alt.daten)
+      localStorage.setItem(SPEICHER, text)
+    }
+    localStorage.removeItem(ALTES_PLAN_LOGO)
+  } catch { /* kaputtes YAML oder Speicher gesperrt: beim nächsten Start erneut */ }
+  return text
 }
 
 function sicherParsen(t: string): Projekt {
@@ -72,24 +83,13 @@ export default function App() {
   const [status, setStatus] = useState<{ text: string; fehler?: boolean }>()
   const geaendert = gespeichert === null ? yamlText !== BEISPIEL_YAML : yamlText !== gespeichert
   const eigenesLogo = useLogo()
-  const [planLogo, setPlanLogoState] = useState<BlattLogo | undefined>(startPlanLogo)
-  const setPlanLogo = (l: BlattLogo | undefined) => {
-    setPlanLogoState(l)
-    try {
-      if (l) localStorage.setItem(PLAN_LOGO, JSON.stringify(l))
-      else localStorage.removeItem(PLAN_LOGO)
-    } catch {
-      if (l) melde('Das mitgeschickte Logo konnte nicht im Browser gespeichert werden und fehlt nach dem Neuladen.', true)
-    }
-  }
-  /** Logo im Schriftfeld: ein mitgeschicktes Logo hat Vorrang vor dem aus den Einstellungen */
-  const logo: BlattLogo | undefined = planLogo ?? eigenesLogo
   const [teilenOffen, setTeilenOffen] = useState(false)
+  const [gistListeOffen, setGistListeOffen] = useState(false)
   /** Geteilter Plan, der nur angesehen wird; der eigene Entwurf bleibt unberührt */
-  const [ansicht, setAnsicht] = useState<{ projekt: Projekt; logo?: BlattLogo }>()
+  const [ansicht, setAnsicht] = useState<{ projekt: Projekt }>()
   /** Geteilter Plan zum Bearbeiten, der auf die Entscheidung wartet, was mit dem Entwurf passiert */
   const [angebot, setAngebot] = useState<GeteilterPlan>()
-  const [linkLaedt, setLinkLaedt] = useState(() => istTeilLink(location.hash))
+  const [linkLaedt, setLinkLaedt] = useState(() => istGeteilt(location.hash))
   const ansichtAnalyse = useMemo(() => (ansicht ? analysiere(ansicht.projekt) : undefined), [ansicht])
 
   const analyse = useMemo(() => analysiere(projekt), [projekt])
@@ -143,14 +143,12 @@ export default function App() {
     const t = toYaml(leeresProjekt())
     vonYaml(t)
     sauber(undefined, t)
-    setPlanLogo(undefined)
   }
   const beispiel = (welches?: 'wandler') => {
     if (!verwerfenOk('Beispielprojekt laden')) return
     const t = welches === 'wandler' ? BEISPIEL_WANDLER_YAML : BEISPIEL_YAML
     vonYaml(t)
     sauber(undefined, t)
-    setPlanLogo(undefined)
   }
 
   const oeffnen = async (ref?: DateiRef) => {
@@ -161,10 +159,25 @@ export default function App() {
       if (!d) return
       vonYaml(d.text)
       sauber(d.ref, d.text)
-      setPlanLogo(undefined)
-      melde(`${d.ref.name} geöffnet`)
+        melde(`${d.ref.name} geöffnet`)
     } catch (e) {
       melde((e as Error).message, true)
+    }
+  }
+
+  /** eigenen Gist-Plan als neuen Entwurf öffnen; erneutes Teilen aktualisiert dann dieses Gist */
+  const ausGistOeffnen = async (e: GistEintrag) => {
+    const z = gistZugangHolen()
+    if (!verwerfenOk(`„${e.titel}“ aus GitHub Gist öffnen`)) return
+    try {
+      const g = logoEinbetten(await gistLaden({ id: e.id, modus: 'bearbeiten' }, z?.token))
+      const p = parseYaml(g.yaml)
+      uebernehmen(g)
+      setGistListeOffen(false)
+      if (z) await gistMerken(planSchluessel(z.login, p.projekt.titel || 'Unbenannter Plan'), { id: e.id, url: e.url, version: 0 })
+      melde(`„${e.titel}“ aus GitHub Gist geöffnet`)
+    } catch (err) {
+      melde(`Gist öffnen: ${(err as Error).message}`, true)
     }
   }
 
@@ -200,7 +213,6 @@ export default function App() {
     setAnsicht(undefined)
     vonYaml(g.yaml)
     sauber(undefined, g.yaml)
-    setPlanLogo(g.logo)
     melde('Geteilter Plan geöffnet')
   }
 
@@ -211,20 +223,20 @@ export default function App() {
     const aktuell = () => nr === linkNr.current
     const hash = location.hash
     setAngebot(undefined)
-    if (!istTeilLink(hash)) {
+    if (!istGeteilt(hash)) {
       setAnsicht(undefined)
       setLinkLaedt(false)
       return
     }
     setLinkLaedt(true)
     try {
-      const g = await dekodiere(hash)
+      const g = logoEinbetten(await geteiltLaden(hash, gistZugangHolen()?.token))
       // vorab prüfen: ein kaputtes YAML darf weder angezeigt noch über den Entwurf geschrieben werden
       const projekt = parseYaml(g.yaml)
       if (!aktuell()) return
       if (g.modus === 'lesen') {
         // Link bleibt in der Adresse: Neu laden und Weitergeben funktionieren weiter
-        setAnsicht({ projekt, logo: g.logo })
+        setAnsicht({ projekt })
       } else {
         linkEntfernen()
         setAnsicht(undefined)
@@ -234,9 +246,11 @@ export default function App() {
       }
     } catch (e) {
       if (!aktuell()) return
-      linkEntfernen()
+      // Ein Gist-Link kann später wieder gehen (GitHub kurz weg, Abruflimit): in der Adresse lassen
+      const gist = istGistLink(hash)
+      if (!gist) linkEntfernen()
       setAnsicht(undefined)
-      melde(`Geteilter Plan: ${(e as Error).message}`, true)
+      melde(`Geteilter Plan: ${(e as Error).message}${gist ? ' Neu laden versucht es erneut.' : ''}`, true)
     } finally {
       if (aktuell()) setLinkLaedt(false)
     }
@@ -299,7 +313,7 @@ export default function App() {
           <div className="dialog-knoepfe spalte">
             <button className="primaer" onClick={() => void speichernUnter().then((ok) => { if (ok && offenesAngebot.current === angebot) uebernehmen(angebot) })}>Entwurf erst speichern, dann öffnen…</button>
             <button onClick={() => uebernehmen(angebot)}>Entwurf verwerfen und öffnen</button>
-            <button onClick={() => { setAngebot(undefined); setAnsicht({ projekt: parseYaml(angebot.yaml), logo: angebot.logo }) }}>Nur ansehen</button>
+            <button onClick={() => { setAngebot(undefined); setAnsicht({ projekt: parseYaml(angebot.yaml) }) }}>Nur ansehen</button>
             <button onClick={() => setAngebot(undefined)}>Abbrechen</button>
           </div>
         </section>
@@ -324,7 +338,7 @@ export default function App() {
           <button onClick={zurueck} title="Geteilten Plan schließen und zum eigenen Entwurf wechseln">Zu meinem Entwurf</button>
         </header>
         <main className="haupt">
-          <PlanAnsicht projekt={ansicht.projekt} analyse={ansichtAnalyse} logo={ansicht.logo ?? eigenesLogo} />
+          <PlanAnsicht projekt={ansicht.projekt} analyse={ansichtAnalyse} />
         </main>
         {angebotDialog}
       </div>
@@ -353,14 +367,16 @@ export default function App() {
           onNeu={neu}
           onBeispiel={beispiel}
           onOeffnen={oeffnen}
+          onAusGist={() => setGistListeOffen(true)}
           onSpeichern={speichernDatei}
           onSpeichernUnter={() => void speichernUnter()}
         />
-        <button className="teilen-knopf" onClick={() => setTeilenOffen(true)} title="Plan per Link teilen (nur lesen oder bearbeiten)">Teilen</button>
-        <button className="einstellungen-knopf" onClick={() => setEinstellungenOffen(true)} title="Einstellungen (Logo im Schriftfeld)" aria-label="Einstellungen">⚙</button>
+        <button className="teilen-knopf" onClick={() => setTeilenOffen(true)} title="Plan teilen: per Link oder über GitHub Gist (nur lesen oder bearbeiten)">Teilen</button>
+        <button className="einstellungen-knopf" onClick={() => setEinstellungenOffen(true)} title="Einstellungen (Logo, GitHub-Token, Kabelwerte)" aria-label="Einstellungen">⚙</button>
       </header>
+      {teilenOffen && <TeilenDialog yaml={yamlText} titel={projekt.projekt.titel || datei?.name || 'Unbenannter Plan'} datei={datei?.name} planLogo={projekt.logo} eigenesLogo={eigenesLogo} onSchliessen={() => setTeilenOffen(false)} onDatei={() => void speichernUnter()} onEinstellungen={() => setEinstellungenOffen(true)} />}
+      {gistListeOffen && <GistListe onSchliessen={() => setGistListeOffen(false)} onOeffnen={(e) => void ausGistOeffnen(e)} onEinstellungen={() => setEinstellungenOffen(true)} />}
       {einstellungenOffen && <Einstellungen onSchliessen={einstellungenZu} />}
-      {teilenOffen && <TeilenDialog yaml={yamlText} logo={logo} onSchliessen={() => setTeilenOffen(false)} onDatei={() => void speichernUnter()} />}
       {angebotDialog}
       <main className="haupt">
         {eingeklappt === 'editor' ? (
@@ -394,7 +410,7 @@ export default function App() {
         {eingeklappt === 'plan' ? (
           <button className="leiste-zu" onClick={() => klappe('keins')} title="Plan einblenden"><span>◂ Plan</span></button>
         ) : (
-          <PlanAnsicht projekt={projekt} analyse={analyse} logo={logo} aufgeklappt={eingeklappt === 'editor'} onAufklappen={() => klappe(eingeklappt === 'editor' ? 'keins' : 'editor')} />
+          <PlanAnsicht projekt={projekt} analyse={analyse} aufgeklappt={eingeklappt === 'editor'} onAufklappen={() => klappe(eingeklappt === 'editor' ? 'keins' : 'editor')} />
         )}
       </main>
     </div>

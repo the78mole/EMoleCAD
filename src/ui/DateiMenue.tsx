@@ -9,6 +9,8 @@ interface Props {
   onNeu(): void
   onBeispiel(welches?: 'wandler'): void
   onOeffnen(ref?: DateiRef): void
+  /** eigene, als Gist geteilte Pläne auflisten */
+  onAusGist(): void
   onSpeichern(): void
   onSpeichernUnter(): void
 }
@@ -40,6 +42,7 @@ export function DateiMenue(p: Props) {
           <div className="menue">
             <button onClick={tu(p.onNeu)}>Neu</button>
             <button onClick={tu(() => p.onOeffnen())}>Öffnen…<kbd>{kuerzel('O')}</kbd></button>
+            <button onClick={tu(p.onAusGist)}>Aus GitHub Gist…</button>
             {p.zuletzt.length > 0 && (
               <>
                 <div className="menue-titel">Zuletzt verwendet</div>
