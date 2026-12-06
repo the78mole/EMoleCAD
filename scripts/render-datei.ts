@@ -9,7 +9,7 @@ const p = parseYaml(readFileSync(datei, 'utf8'))
 const a = analysiere(p)
 console.log(a.meldungen)
 for (const modus of ['einpolig', 'allpolig'] as const) {
-  const plan = zeichnePlan(a, { modus, farbig: true, netz: p.netz, daten: p.datenverbindungen, pa: p.potentialausgleich, tabelle: true })
+  const plan = zeichnePlan(a, { modus, farbig: true, netz: p.netz, daten: p.datenverbindungen, pa: p.potentialausgleich, schraenke: p.schraenke, tabelle: true })
   const b = erzeugeBlatt(plan, p, modus, VORLAGEN[0])
   writeFileSync(`${out}/${modus}.svg`, b.svg)
 }
