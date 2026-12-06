@@ -89,12 +89,12 @@ projekt:            # Angaben fürs Schriftfeld
   zeichnungsnummer: EFH-001
   revision: A
 netz:
-  form: TN-C-S      # TN-C-S | TN-S | TT
+  form: TN-C-S      # TN-C-S | TN-S | TN-C | TT
   spannung: 230/400 V
 komponenten:
   - id: XD1         # wird zum BMK "-XD1"
     typ: hausanschluss
-    params: { sicherung: 63, sicherungstyp: NH00 gG }
+    params: { sicherung: 63, sicherungstyp: NH00 gG }   # optional netzform: TN-C (geht dem Projekt vor)
   - id: FC5
     typ: ls
     quelle: FB1     # vorgeschaltete Komponente (Baumstruktur)
@@ -184,6 +184,15 @@ auf ein eigenes Blatt. Auf Blatt 1 endet der Abgang in einem Verweispfeil mit de
 des Zuführungspfeils auf Blatt 2 (z. B. `S.2-D1`, daneben `-FC10`). Blatt 2 beginnt mit `von -WD1 S.1-C3`, dem Verweis
 zurück auf den Abgangspfeil. Datenverbindungen und Potentialausgleich zwischen den Blättern
 werden als Stich mit Verweis gezeichnet (`LMN: -KE1  S.1-B2`, das Planquadrat des Stichs auf Blatt 1). Der ungezählte Bereich mit SPD, SMGW und Steuerbox bleibt dabei auf Blatt 1 beisammen.
+
+### Netzform an HAK und Sammelschiene
+
+`netz.form` gilt für das ganze Projekt. Am HAK lässt sich die Netzform des Anschlusses eigens angeben (Parameter
+`netzform`: TN-C, TN-S, TN-C-S, TT); sie steht dann in der Beschriftung des HAK und am Netzanschluss (z. B.
+`TN-C 3/PEN ~50 Hz`). Wird der PEN erst an der Sammelschiene in N und PE aufgeteilt, bekommt die Sammelschiene
+`netzform: TN-C-S`: Der HAK gilt dann als TN-C, zwischen HAK und Sammelschiene läuft nur der PEN (im einpoligen
+Plan PE-Strich mit N-Punkt, im allpoligen ohne eigenen PE-Leiter), und an der Sammelschiene ist die Brücke N → PE
+gezeichnet.
 
 ### Folgeblätter
 

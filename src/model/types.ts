@@ -1,7 +1,8 @@
 /** Leiterbezeichnungen */
 export type Leiter = 'L1' | 'L2' | 'L3' | 'N' | 'PE'
 export type Phase = 'L1' | 'L2' | 'L3'
-export type Netzform = 'TN-C-S' | 'TN-S' | 'TT'
+export type Netzform = 'TN-C-S' | 'TN-S' | 'TN-C' | 'TT'
+export const NETZFORMEN: Netzform[] = ['TN-C-S', 'TN-S', 'TN-C', 'TT']
 
 export type ParamWert = string | number | boolean
 

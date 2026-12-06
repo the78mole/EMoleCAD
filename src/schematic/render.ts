@@ -1,6 +1,6 @@
 import type { Analyse, Knoten, LeiterName } from '../model/analyse'
 import { anschluesse, klemmenText, standardParams, type SymbolArt } from '../model/library'
-import type { Datenverbindung, Leitungstyp, PaVerbindung, Projekt, Schrank } from '../model/types'
+import { NETZFORMEN, type Datenverbindung, type Leitungstyp, type Netzform, type PaVerbindung, type Projekt, type Schrank } from '../model/types'
 import { EINBAU_TYPEN, ortGueltig, ortLesen } from '../model/schrank'
 import { Svg, textBreite } from './svg'
 
@@ -159,6 +159,21 @@ function ausgaenge(n: Knoten): LeiterName[] {
   return n.leiter
 }
 
+function netzformVon(v: unknown): Netzform | undefined {
+  return (NETZFORMEN as unknown[]).includes(v) ? (v as Netzform) : undefined
+}
+
+/** Oberste Sammelschiene unter dem HAK mit netzform TN-C-S: dort wird der PEN aufgeteilt */
+function penAufteilungAn(hak: Knoten): Knoten | undefined {
+  const reihe = [...hak.kinder]
+  for (let i = 0; i < reihe.length; i++) {
+    const k = reihe[i]
+    if (k.k.typ === 'sammelschiene' && k.k.params?.netzform === 'TN-C-S') return k
+    reihe.push(...k.kinder)
+  }
+  return undefined
+}
+
 export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   // Verbindungen über Klemmleisten zu einem Zug zusammenfassen (Gerät – Klemmleiste – … – Gerät)
   o = { ...o, daten: zuege(o.daten ?? [], a) }
@@ -194,6 +209,17 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   // Einspeisekette: Hausanschluss und alle Durchgangsgeräte bis zur ersten Verzweigung
   const hauptWurzel = hager ? (a.wurzeln.find((w) => w.def.wurzel) ?? (bezug?.zufuehrung ? a.wurzeln[0] : undefined)) : undefined
   const kette: Knoten[] = hauptWurzel ? einspeiseKette(hauptWurzel) : []
+  // Netzform am HAK (Parameter netzform, sonst Projekt) und PEN-Aufteilung an einer Sammelschiene
+  // der Einspeisekette (netzform TN-C-S): davor nur PEN, ohne eigenen PE-Leiter
+  const hak = hauptWurzel ?? a.wurzeln.find((w) => w.def.wurzel)
+  const aufteilung = hak ? penAufteilungAn(hak) : undefined
+  // mit Aufteilung an der Sammelschiene ist der HAK immer TN-C (sonst zwei Aufteilungen)
+  const hakForm: Netzform = aufteilung ? 'TN-C' : netzformVon(hak?.k.params?.netzform) ?? o.netz.form
+  /** Geräte vor der PEN-Aufteilung: ihre Abgänge führen nur PEN (bei TN-C ohne Aufteilung die ganze Einspeisekette) */
+  const ohnePE = new Set<Knoten>()
+  for (let k = aufteilung?.eltern; k; k = k.eltern) ohnePE.add(k)
+  if (!aufteilung && hakForm === 'TN-C') kette.forEach((k) => ohnePE.add(k))
+  o = { ...o, netz: { ...o.netz, form: hakForm } }
   const inKette = new Set(kette)
   // Abzweige aus der Kette vor dem Kopf (z.B. SPD, Steuerbox im ungezählten Bereich)
   // Abzweige hinter dem (ersten) Zähler sind Verteilerstränge: Sie werden wie die Hauptverteilung
@@ -470,6 +496,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
       const xx = cx(l, le)
       const fa = farbe(le)
       if (!eltern && n.def.wurzel && allp && le === 'PE' && o.netz.form !== 'TN-S') continue // PE entsteht im HAK bzw. am Erder
+      if (allp && le === 'PE' && eltern && ohnePE.has(eltern.n)) continue // vor der PEN-Aufteilung nur PEN
       if (l.kette) {
         // Energiefluss von unten nach oben
         if (!eltern) amNetz.push(() => svg.linie(xx, l.symBot, xx, yNetz, { farbe: fa }))
@@ -478,7 +505,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
           const ym = (eltern.symTop + l.symBot) / 2
           svg.pfad(`M ${ex} ${eltern.symTop} V ${ym} H ${xx} V ${l.symBot}`, { farbe: fa })
           // Leiterkennzeichnung unter dem Gerät (Energiefluss von unten nach oben)
-          if (!allp && !fremd(n.k.id)) leiterZahl(svg, { ...l, aufwaerts: true }, eltern.symTop, !!o.farbig)
+          if (!allp && !fremd(n.k.id)) leiterZahl(svg, { ...l, aufwaerts: true }, eltern.symTop, !!o.farbig, ohnePE.has(eltern.n))
         }
         continue
       }
@@ -506,7 +533,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
       continue
     }
     if (fremd(n.k.id)) {
-      if (!allp && eltern) leiterZahl(svg, l, eltern.busY.L1, !!o.farbig)
+      if (!allp && eltern) leiterZahl(svg, l, eltern.busY.L1, !!o.farbig, ohnePE.has(eltern.n))
       const nach = bezug!.ort.get(n.k.id)!.blatt
       const spitze = verweisPfeil(svg, l, allp, cx, bezug!.verweis?.get(n.k.id) ?? n.bmk, vw.ziel(nach, ANKER.zu, n.k.id))
       vw.anker(ANKER.ab(nach), l.x, spitze)
@@ -522,9 +549,10 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
         if (!allp) leiterZahl(svg, { ...l, aufwaerts: true }, yNetz, !!o.farbig)
       })
     }
-    else if (!allp && eltern && !l.kette) leiterZahl(svg, l, l.steig?.y.L1 ?? eltern.busY.L1, !!o.farbig)
+    else if (!allp && eltern && !l.kette) leiterZahl(svg, l, l.steig?.y.L1 ?? eltern.busY.L1, !!o.farbig, ohnePE.has(eltern.n))
     if (allp) symbolAllpolig(svg, l, cx, farbe, o)
     else symbolEinpolig(svg, l)
+    if (allp && n === aufteilung && n.leiter.includes('N') && n.leiter.includes('PE')) penAufteilung(svg, l, cx, farbe)
     // Klemmen der Hilfsspannung (Anschluss „UH“) an der Zuleitung
     const uh = anschluesse(parameter(n)).find((x) => x.name === 'UH')
     if (uh && !n.def.durchgang) svg.text((allp ? Math.max(...n.leiter.map((le) => cx(l, le))) : l.x) + 0.7, l.aufwaerts ? l.symBot - 0.4 : l.symTop + 1.3, uh.klemmen, { groesse: 1.3 })
@@ -1257,11 +1285,16 @@ function kuerzen(s: string, max: number) {
 // Leiterkennzeichnung im einpoligen Plan nach IEC 60617 (S00003/S00004/S00005):
 // Außenleiter als Schrägstrich (bei mehreren mit Anzahl), N mit Punkt, PE mit Querstrich.
 // Jede Zuleitung trägt die Kennzeichnung, auch die von Geräten mit eigenen Abgängen.
-function leiterZahl(svg: Svg, l: Lage, yQuelle: number | undefined, farbig: boolean) {
+function leiterZahl(svg: Svg, l: Lage, yQuelle: number | undefined, farbig: boolean, pen = false) {
   const n = l.n
   // Reihenfolge vom Symbol weg: PE, N, Außenleiter (Außenleiter liegt also zur Quelle hin)
-  const marken: ('L' | 'N' | 'PE')[] = []
+  const marken: ('L' | 'N' | 'PE' | 'PEN')[] = []
   if (n.dc) marken.push('L')
+  else if (pen) {
+    // vor der PEN-Aufteilung: Außenleiter und PEN (PE-Strich mit N-Punkt)
+    marken.push('PEN')
+    if (n.leiter.some(istPhase)) marken.push('L')
+  }
   else {
     if (n.leiter.includes('PE')) marken.push('PE')
     if (n.leiter.includes('N')) marken.push('N')
@@ -1280,12 +1313,13 @@ function leiterZahl(svg: Svg, l: Lage, yQuelle: number | undefined, farbig: bool
     if (abstand + k * schritt + r > platz && k > 0) schritt = Math.max(1.1, (platz - abstand - r) / k)
   }
   marken.forEach((m, i) => {
-    const fa = farbig && m !== 'L' ? LEITERFARBE[m] : '#000'
+    const fa = farbig && m !== 'L' ? LEITERFARBE[m === 'PEN' ? 'PE' : m] : '#000'
     const y = yEnde + richtung * (abstand + i * schritt)
     svg.linie(l.x - r, y + r, l.x + r, y - r, { farbe: fa })
     if (m === 'L' && phasen > 1) svg.text(l.x + r + 0.4, y - r + 0.2, String(phasen), { groesse: 1.8 })
     if (m === 'N') svg.punkt(l.x + r, y - r, fa, 0.5)
-    if (m === 'PE') svg.linie(l.x + r - 0.4, y - r, l.x + r + 1.1, y - r, { farbe: fa })
+    if (m === 'PE' || m === 'PEN') svg.linie(l.x + r - 0.4, y - r, l.x + r + 1.1, y - r, { farbe: fa })
+    if (m === 'PEN') svg.punkt(l.x + r, y - r, farbig ? LEITERFARBE.N : '#000', 0.5)
   })
 }
 
@@ -1295,14 +1329,14 @@ function einspeisung(svg: Svg, l: Lage, cx: Cx, o: PlanOptionen, allp: boolean, 
   const xpe = cx(l, 'PE'), xn = cx(l, 'N')
   if (!allp) {
     const y = unten ? yUnten + 3.5 : OBEN - 8
-    svg.text(l.x - 3, y, `${netz.form}  3/N/PE ~50 Hz`, { groesse: 2.2, fett: true, anker: unten ? 'start' : 'middle' })
+    svg.text(l.x - 3, y, `${netz.form}  ${netz.form === 'TN-C' ? '3/PEN' : '3/N/PE'} ~50 Hz`, { groesse: 2.2, fett: true, anker: unten ? 'start' : 'middle' })
     if (netz.spannung) svg.text(l.x - 3, y + 3, netz.spannung, { groesse: 2, anker: unten ? 'start' : 'middle' })
     if (unten) svg.text(l.x - 3, y + 6, 'Netzanschluss', { groesse: 1.8, farbe: '#444' })
   } else {
     const y = unten ? yUnten + 1 : OBEN - 4
     for (const le of l.n.leiter) {
       if (le === 'PE' && netz.form !== 'TN-S') continue
-      const label = le === 'N' && netz.form === 'TN-C-S' ? 'PEN' : le
+      const label = le === 'N' && (netz.form === 'TN-C-S' || netz.form === 'TN-C') ? 'PEN' : le
       svg.text(cx(l, le) + 0.7, y, label, { groesse: 1.8, drehung: -90, farbe: farbe(le), anker: unten ? 'end' : 'start' })
     }
     if (unten) svg.text(xpe + 3, y + 3, `${netz.form}${netz.spannung ? '  ' + netz.spannung : ''}`, { groesse: 2.2, fett: true })
@@ -1321,6 +1355,15 @@ function einspeisung(svg: Svg, l: Lage, cx: Cx, o: PlanOptionen, allp: boolean, 
     erde(svg, xpe, ye, farbe('PE'), !unten)
     svg.text(xpe + 2.5, unten ? ye + 1.5 : ye - 1.5, 'Anlagenerder', { groesse: 1.6 })
   }
+}
+
+/** PEN-Aufteilung an einem Gerät der Einspeisekette (Energiefluss von unten): Brücke N → PE auf der Zuleitungsseite */
+function penAufteilung(svg: Svg, l: Lage, cx: Cx, farbe: (l: LeiterName) => string) {
+  const xn = cx(l, 'N'), xpe = cx(l, 'PE')
+  const ys = l.symBot + 2
+  svg.linie(xn, ys, xpe, ys, { farbe: farbe('PE') })
+  svg.linie(xpe, ys, xpe, l.symBot, { farbe: farbe('PE') })
+  svg.punkt(xn, ys, farbe('PE'))
 }
 
 function erde(svg: Svg, x: number, y: number, fa = '#000', oben = false) {
