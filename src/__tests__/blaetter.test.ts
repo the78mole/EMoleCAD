@@ -294,4 +294,33 @@ describe('Unterverteilung auf eigenem Blatt', () => {
     expect(t[0].bezug!.ort.get('UC1')?.blatt).toBe(2)
     expect(t[2].bezug!.zufuehrung).toMatchObject({ bmk: '-UC1', blatt: 2 })
   })
+  it('UV als Kopf der Einspeisekette: Abgänge bleiben beim Umbruch auf dem UV-Blatt', () => {
+    const p = parseYaml(BEISPIEL_YAML)
+    // alles hinter dem HLAK hängt an einer UV
+    p.komponenten.push({ id: 'UC9', typ: 'unterverteilung', name: 'UV Haus', quelle: 'XD2' })
+    for (const k of p.komponenten) if (k.quelle === 'XD2' && k.id !== 'UC9') k.quelle = 'UC9'
+    const t = blattTeilung(analysiere(p), { maxAbgaenge: 4 })
+    // jedes Gerät steht auf genau einem Blatt (Verweise und Fortsetzungen nicht mitgezählt)
+    const gezeichnet = new Map<string, number>()
+    for (const b of t) {
+      const gehe = (n: { k: { id: string }; kinder: unknown[] }) => {
+        const id = n.k.id
+        if (!b.bezug!.verweis?.has(id) && b.bezug!.fortsetzung !== id) gezeichnet.set(id, (gezeichnet.get(id) ?? 0) + 1)
+        ;(n.kinder as typeof n[]).forEach(gehe)
+      }
+      b.sicht.wurzeln.forEach(gehe)
+    }
+    for (const [id, anz] of gezeichnet) expect(anz, id).toBe(1)
+    const ort = t[0].bezug!.ort
+    expect(ort.get('UC9')?.blatt).toBe(1)
+    expect(ort.get('FB1')?.blatt).toBe(2)
+    expect(t[1].bezug!.zufuehrung).toMatchObject({ bmk: '-UC9', blatt: 1, name: 'UV Haus' })
+    expect(t[1].bezug!.fortsetzung).toBe('UC9')
+  })
+  it('langer UV-Name verbreitert das Blatt', () => {
+    const kurz = mitUv(), lang = mitUv()
+    lang.komponenten.find((k) => k.id === 'UC1')!.name = 'Unterverteilung Garage mit Werkstatt, Gartenhaus, Carport, Poolpumpe und Außenbeleuchtung im hinteren Gartenbereich links'
+    const breite = (p: typeof kurz) => zeichnePlaene(analysiere(p), { modus: 'einpolig', farbig: true, netz: p.netz })[1].breite
+    expect(breite(lang)).toBeGreaterThan(breite(kurz))
+  })
 })

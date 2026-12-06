@@ -131,8 +131,17 @@ function umbrechen(t: Teil, kopf: Knoten, fest: number, max: number, teilVon: Ma
     }
     blattVon.set(u, akt)
   }
+  /** UV-Blätter, deren Verweis schon gezählt ist */
+  const uvGezaehlt = new Set<Teil>()
   const verteile = (liste: Knoten[], p: Knoten) => {
     for (const u of liste) {
+      // Abgang steht schon auf einem UV-Blatt (z.B. wenn die UV selbst Kopf der Kette ist):
+      // bleibt dort und zählt je UV-Blatt nur als ein Verweis
+      const z = teilVon.get(u)
+      if (z?.uv && z !== t) {
+        if (!uvGezaehlt.has(z)) { uvGezaehlt.add(z); anzahl += 1; rest -= 1 }
+        continue
+      }
       const c = ek(u)
       // Platz für den Verweis auf das Folgeblatt freihalten, falls danach noch etwas kommt
       const passt = anzahl + c + (rest - c > 0 ? 1 : 0) <= max
