@@ -163,6 +163,17 @@ function netzformVon(v: unknown): Netzform | undefined {
   return (NETZFORMEN as unknown[]).includes(v) ? (v as Netzform) : undefined
 }
 
+/** Oberste Sammelschiene unter dem HAK mit netzform TN-C-S: dort wird der PEN aufgeteilt */
+function penAufteilungAn(hak: Knoten): Knoten | undefined {
+  const reihe = [...hak.kinder]
+  for (let i = 0; i < reihe.length; i++) {
+    const k = reihe[i]
+    if (k.k.typ === 'sammelschiene' && k.k.params?.netzform === 'TN-C-S') return k
+    reihe.push(...k.kinder)
+  }
+  return undefined
+}
+
 export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   // Verbindungen über Klemmleisten zu einem Zug zusammenfassen (Gerät – Klemmleiste – … – Gerät)
   o = { ...o, daten: zuege(o.daten ?? [], a) }
@@ -200,9 +211,14 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   const kette: Knoten[] = hauptWurzel ? einspeiseKette(hauptWurzel) : []
   // Netzform am HAK (Parameter netzform, sonst Projekt) und PEN-Aufteilung an einer Sammelschiene
   // der Einspeisekette (netzform TN-C-S): davor nur PEN, ohne eigenen PE-Leiter
-  const aufteilung = kette.slice(1).find((k) => k.k.params?.netzform === 'TN-C-S')
-  const ohnePE = new Set(aufteilung ? kette.slice(0, kette.indexOf(aufteilung)) : [])
-  const hakForm = netzformVon(hauptWurzel?.k.params?.netzform) ?? (aufteilung ? 'TN-C' : o.netz.form)
+  const hak = hauptWurzel ?? a.wurzeln.find((w) => w.def.wurzel)
+  const aufteilung = hak ? penAufteilungAn(hak) : undefined
+  // mit Aufteilung an der Sammelschiene ist der HAK immer TN-C (sonst zwei Aufteilungen)
+  const hakForm: Netzform = aufteilung ? 'TN-C' : netzformVon(hak?.k.params?.netzform) ?? o.netz.form
+  /** Geräte vor der PEN-Aufteilung: ihre Abgänge führen nur PEN (bei TN-C ohne Aufteilung die ganze Einspeisekette) */
+  const ohnePE = new Set<Knoten>()
+  for (let k = aufteilung?.eltern; k; k = k.eltern) ohnePE.add(k)
+  if (!aufteilung && hakForm === 'TN-C') kette.forEach((k) => ohnePE.add(k))
   o = { ...o, netz: { ...o.netz, form: hakForm } }
   const inKette = new Set(kette)
   // Abzweige aus der Kette vor dem Kopf (z.B. SPD, Steuerbox im ungezählten Bereich)
@@ -480,11 +496,11 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
       const xx = cx(l, le)
       const fa = farbe(le)
       if (!eltern && n.def.wurzel && allp && le === 'PE' && o.netz.form !== 'TN-S') continue // PE entsteht im HAK bzw. am Erder
+      if (allp && le === 'PE' && eltern && ohnePE.has(eltern.n)) continue // vor der PEN-Aufteilung nur PEN
       if (l.kette) {
         // Energiefluss von unten nach oben
         if (!eltern) amNetz.push(() => svg.linie(xx, l.symBot, xx, yNetz, { farbe: fa }))
         else {
-          if (allp && le === 'PE' && ohnePE.has(eltern.n)) continue // vor der PEN-Aufteilung nur PEN
           const ex = allp && eltern.n.leiter.includes(le) ? cx(eltern, le) : xx
           const ym = (eltern.symTop + l.symBot) / 2
           svg.pfad(`M ${ex} ${eltern.symTop} V ${ym} H ${xx} V ${l.symBot}`, { farbe: fa })
@@ -517,7 +533,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
       continue
     }
     if (fremd(n.k.id)) {
-      if (!allp && eltern) leiterZahl(svg, l, eltern.busY.L1, !!o.farbig)
+      if (!allp && eltern) leiterZahl(svg, l, eltern.busY.L1, !!o.farbig, ohnePE.has(eltern.n))
       const nach = bezug!.ort.get(n.k.id)!.blatt
       const spitze = verweisPfeil(svg, l, allp, cx, bezug!.verweis?.get(n.k.id) ?? n.bmk, vw.ziel(nach, ANKER.zu, n.k.id))
       vw.anker(ANKER.ab(nach), l.x, spitze)
@@ -533,7 +549,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
         if (!allp) leiterZahl(svg, { ...l, aufwaerts: true }, yNetz, !!o.farbig)
       })
     }
-    else if (!allp && eltern && !l.kette) leiterZahl(svg, l, l.steig?.y.L1 ?? eltern.busY.L1, !!o.farbig)
+    else if (!allp && eltern && !l.kette) leiterZahl(svg, l, l.steig?.y.L1 ?? eltern.busY.L1, !!o.farbig, ohnePE.has(eltern.n))
     if (allp) symbolAllpolig(svg, l, cx, farbe, o)
     else symbolEinpolig(svg, l)
     if (allp && n === aufteilung && n.leiter.includes('N') && n.leiter.includes('PE')) penAufteilung(svg, l, cx, farbe)

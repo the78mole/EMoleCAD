@@ -39,8 +39,29 @@ describe('Netzform an HAK und Sammelschiene', () => {
     const a = plan(p, 'allpolig')
     // im HAK keine Aufteilung mehr, PEN-Beschriftung am Netzanschluss
     expect(a).toContain('>PEN<')
-    const pe = (t: string) => (t.match(/stroke="#2e9e3e"/g) ?? []).length
-    // eine PE-Leitung (HAK → Sammelschiene) weniger, dafür die Brücke N → PE an der Sammelschiene
-    expect(pe(a)).not.toBe(pe(plan(parseYaml(BEISPIEL_YAML), 'allpolig')))
+    const standard = plan(parseYaml(BEISPIEL_YAML), 'allpolig')
+    // genau eine PE-Leitung weniger (HAK → Sammelschiene)
+    const pfade = (t: string) => (t.match(/<path [^>]*stroke="#2e9e3e"/g) ?? []).length
+    expect(pfade(a)).toBe(pfade(standard) - 1)
+    // die Brücke N → PE (grüner Punkt) sitzt woanders: nicht mehr im HAK, sondern an der Sammelschiene
+    const punkte = (t: string) => new Set([...t.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"[^>]*fill="#2e9e3e"/g)].map((m) => `${m[1]},${m[2]}`))
+    const neu = [...punkte(a)].filter((x) => !punkte(standard).has(x))
+    const weg = [...punkte(standard)].filter((x) => !punkte(a).has(x))
+    expect(neu).toHaveLength(1)
+    expect(weg).toHaveLength(1)
+    // Brücke liegt höher (näher an der Sammelschiene) als die bisherige im HAK
+    expect(Number(neu[0].split(',')[1])).toBeLessThan(Number(weg[0].split(',')[1]))
+  })
+  it('nur eine Sammelschiene teilt den PEN auf, andere Geräte nicht', () => {
+    const p = parseYaml(BEISPIEL_YAML)
+    p.komponenten.find((k) => k.id === 'PG1')!.params!.netzform = 'TN-C-S'
+    expect(plan(p, 'einpolig')).toContain('TN-C-S  3/N/PE ~50 Hz')
+  })
+  it('HAK mit eigener Netzform und Aufteilung an der Sammelschiene gilt als TN-C', () => {
+    expect(plan(mitParams('TN-C-S', 'TN-C-S'), 'einpolig')).toContain('TN-C  3/PEN ~50 Hz')
+  })
+  it('Baum-Anordnung übernimmt die Netzform am HAK', () => {
+    const p = mitParams('TT')
+    expect(zeichnePlan(analysiere(p), { modus: 'einpolig', farbig: true, netz: p.netz, anordnung: 'baum' }).inhalt).toContain('TT')
   })
 })
