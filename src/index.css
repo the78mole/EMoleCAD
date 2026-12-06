@@ -295,6 +295,7 @@ button.sg-loeschen { color: var(--fehler); border-color: #efc3c3; font-size: 12p
 .sg-npe span { flex: 1; display: flex; align-items: center; justify-content: center; }
 .sg-npe span:first-child { background: #2f6fd0; }
 .sg-npe span:last-child { background: #3a9a3a; }
+.sg-platz.bauch { border-style: dotted; }
 .sg-platz { position: absolute; border: 2px dashed #aab0b6; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 10px; color: var(--leise); text-align: center; }
 .sg-geraet { position: absolute; background: #fff; border: 1px solid #7d868d; border-radius: 3px; display: flex; flex-direction: column; align-items: center; overflow: hidden; cursor: grab; box-shadow: 0 1px 0 rgba(0,0,0,.25); }
 .sg-geraet.frei { background: #f7f7f2; border-style: dashed; cursor: pointer; }

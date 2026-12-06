@@ -1,6 +1,6 @@
 import { typDef } from '../model/library'
 import {
-  FELD_RAND, TE, eintragBreiteMm, komponentenMap, lageMm, ortGueltig, ortLesen, platzMass, teJeReihe, zeilen, type Komponenten, type Ort,
+  FELD_RAND, PLATZ_RAND, TE, aufZaehlerplatz, platzNutzbreite, eintragBreiteMm, komponentenMap, lageMm, ortGueltig, ortLesen, platzMass, teJeReihe, zeilen, type Komponenten, type Ort,
 } from '../model/schrank'
 import type { Belegung, Komponente, Projekt, Schrank } from '../model/types'
 import { huelle, rahmen, zeichenflaeche, type Blatt, type BlattLogo, type Vorlage } from './blatt'
@@ -131,13 +131,23 @@ export function zeichneFront(sch: Schrank, ks: Komponenten, n: number): Front {
           const px = x0 + pm.l * m, py = y + pm.t * m, pw = pm.w * m, ph = pm.h * m
           const e = hier.find(({ o }) => o.teil === p)?.e
           const k = e?.id ? ks.get(e.id) : undefined
-          if (k) {
+          if (k && aufZaehlerplatz(k) && pm.art === 'zaehler') {
             s.rechteck(px, py, pw, ph, { breite: 0.35, fuellung: '#f7f8f9' })
             feldText(s, px, py, pw, ph, k.id, kurzText(k), gText * 1.3)
-          } else {
-            s.rechteck(px, py, pw, ph, { breite: 0.2, farbe: '#999', fuellung: '#fff', strich: '1.5 1' })
-            s.text(px + pw / 2, py + ph / 2 + 0.6, `Platz ${p} ${z.platz === 'ehz' ? 'eHZ' : 'Dreipunkt'}`, { groesse: 1.6, anker: 'middle', farbe: '#999' })
+            continue
           }
+          const bauch = pm.art === 'bauch'
+          s.rechteck(px, py, pw, ph, { breite: 0.2, farbe: '#999', fuellung: '#fff', strich: bauch ? '0.6 0.8' : '1.5 1' })
+          if (!e) {
+            s.text(px + pw / 2, py + ph / 2 + 0.6, `Platz ${p} ${bauch ? 'Zählerbauch' : z.platz === 'ehz' ? 'eHZ' : 'Dreipunkt'}`, { groesse: 1.6, anker: 'middle', farbe: '#999' })
+            continue
+          }
+          // kurze Hutschiene mit dem Gerät in seiner Breite
+          const yc = py + ph / 2
+          s.rechteck(px + PLATZ_RAND * m, yc - 17.5 * m, platzNutzbreite(pm) * m, 35 * m, { breite: 0.15, fuellung: '#e6e8ea' })
+          const gw = Math.min(platzNutzbreite(pm) * m, eintragBreiteMm(e, ks) * m), gh = Math.min(GERAET_HOEHE * m, ph - 2 * m)
+          s.rechteck(px + PLATZ_RAND * m, yc - gh / 2, gw, gh, { breite: k ? 0.25 : 0.2, fuellung: k ? '#f7f8f9' : '#fff', strich: k ? undefined : '1 0.6' })
+          feldText(s, px + PLATZ_RAND * m, yc - gh / 2, gw, gh, k ? k.id : e.text ?? e.id ?? '', k ? kurzText(k) : '', gText)
         }
       }
       y += h
