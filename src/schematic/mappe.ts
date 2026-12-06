@@ -4,7 +4,7 @@ import { fundort, komponentenMap, ortLesen, ortGueltig, ortVoll, sortierteBelegu
 import type { Projekt, Schrank } from '../model/types'
 import { blattTeilung, zeichnePlaene, type VerweisText } from './blaetter'
 import { erzeugeBlatt, zeichenflaeche, type Blatt, type BlattLogo, type Vorlage } from './blatt'
-import type { Anordnung, Modus } from './render'
+import type { Modus } from './render'
 import { blatt, schrankTitel, type Seite } from './schrankBlatt'
 import { textBreite, type Svg } from './svg'
 
@@ -40,7 +40,6 @@ export interface MappenOptionen {
   farbig: boolean
   tabelle: boolean
   maxAbgaenge: number
-  anordnung?: Anordnung
   logo?: BlattLogo
 }
 
@@ -181,7 +180,8 @@ function aufbau(p: Projekt, o: MappenOptionen): Aufbau {
   for (const s of p.schraenke ?? []) listen.set(s.nr, listenSeiten(projekt, s, mappenListen(projekt, analyse, s), o.vorlage, o.logo))
   const blaetter = new Map<Modus, Map<number, number[]>>()
   for (const m of o.modi) {
-    const teile = blattTeilung(analyse, { anordnung: o.anordnung, maxAbgaenge: o.maxAbgaenge })
+    // immer „Einspeisung links“: nur dort stehen Unterverteilungen auf eigenen Blättern
+    const teile = blattTeilung(analyse, { anordnung: 'hager', maxAbgaenge: o.maxAbgaenge })
     const je = new Map<number, number[]>()
     for (const s of p.schraenke ?? []) {
       if (s.art === 'zaehlerschrank') { je.set(s.nr, teile.map((_, i) => i)); continue }
@@ -234,10 +234,11 @@ function mappeAus(x: Aufbau, o: MappenOptionen, s: Schrank): Blatt[] {
         const dort = mappenNr(x, o, t.nr, m, i)
         if (dort !== undefined) return `+${t.nr} S.${dort}${pq ? '-' + pq : ''}`
       }
+      // kein Blatt einer Mappe gefunden: nur einen anderen Schrank nennen, nie den eigenen
       const t = schrankVon(x, z.id)
-      return t ? `+${t.nr}` : `S.${z.blatt}`
+      return t && t.nr !== s.nr ? `+${t.nr}` : ''
     }
-    const opt = { modus: m, farbig: o.farbig, netz: x.projekt.netz, anordnung: o.anordnung, tabelle: o.tabelle, maxAbgaenge: o.maxAbgaenge, daten: x.projekt.datenverbindungen, pa: x.projekt.potentialausgleich, schraenke: x.projekt.schraenke }
+    const opt = { modus: m, farbig: o.farbig, netz: x.projekt.netz, anordnung: 'hager' as const, tabelle: o.tabelle, maxAbgaenge: o.maxAbgaenge, daten: x.projekt.datenverbindungen, pa: x.projekt.potentialausgleich, schraenke: x.projekt.schraenke }
     const plaene = zeichnePlaene(x.analyse, opt, 1, o.vorlage, text)
     for (const i of idx) seiten.push((nr, gesamt) => erzeugeBlatt(plaene[i], x.projekt, m, o.vorlage, nr, gesamt, o.farbig, o.logo, schrankTitel(s)))
   }

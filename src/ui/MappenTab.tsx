@@ -20,9 +20,10 @@ export function MappenTab({ projekt, analyse, gewaehlt, onWahl }: Props) {
     const uv = mappenUv(analyse, s)
     let plan: string
     if (s.art === 'zaehlerschrank') plan = 'ganzer Plan'
+    else if (uv && !uv.kinder.length) plan = `Unterverteilung ${uv.bmk} hat noch keine Abgänge, daher ohne Plan`
     else if (uv) plan = `Plan ab ${uv.bmk}${uv.k.name ? ' ' + uv.k.name : ''} mit untergeordneten Verteilungen`
     else plan = s.uv ? `Unterverteilung „${s.uv}“ fehlt im Plan` : 'keine Unterverteilung zugeordnet (im Reiter Schränke wählen)'
-    return { s, l, plan, ok: s.art === 'zaehlerschrank' || !!uv }
+    return { s, l, plan, ok: s.art === 'zaehlerschrank' || !!uv?.kinder.length }
   }), [schraenke, projekt, analyse])
 
   if (!schraenke.length) {

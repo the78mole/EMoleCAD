@@ -490,7 +490,11 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
               <select value={schrank.uv ?? ''} onChange={(ev) => schrankSetzen({ uv: ev.target.value || undefined })}>
                 <option value="">– keine –</option>
                 {schrank.uv && !projekt.komponenten.some((k) => k.id === schrank.uv && k.typ === 'unterverteilung') && <option value={schrank.uv}>{schrank.uv} (fehlt im Plan)</option>}
-                {projekt.komponenten.filter((k) => k.typ === 'unterverteilung').map((k) => <option key={k.id} value={k.id}>{k.id}{k.name ? ` ${k.name}` : ''}</option>)}
+                {projekt.komponenten.filter((k) => k.typ === 'unterverteilung').map((k) => {
+                  // eine UV gehört zu genau einem Verteiler
+                  const anderer = schraenke.find((x, i) => i !== idx && x.uv === k.id)
+                  return <option key={k.id} value={k.id} disabled={!!anderer}>{k.id}{k.name ? ` ${k.name}` : ''}{anderer ? ` (Schrank ${anderer.nr})` : ''}</option>
+                })}
               </select>
             </label>
           )}

@@ -300,6 +300,8 @@ export function schrankMeldungen(p: Projekt): { stufe: 'fehler' | 'warnung'; tex
     const k = ks.get(s.uv)
     if (!k) out.push({ stufe: 'warnung', text: `Schrank ${s.nr}: Unterverteilung "${s.uv}" gibt es nicht im Plan` })
     else if (k.typ !== 'unterverteilung') out.push({ stufe: 'warnung', text: `Schrank ${s.nr}: "${s.uv}" ist keine Unterverteilung`, id: s.uv })
+    const auch = (p.schraenke ?? []).filter((t) => t !== s && t.uv === s.uv && t.nr < s.nr)
+    if (auch.length) out.push({ stufe: 'warnung', text: `Schrank ${s.nr}: Unterverteilung "${s.uv}" gehört schon zu Schrank ${auch.map((t) => t.nr).join(', ')}`, id: s.uv })
   }
   for (const s of p.schraenke ?? []) for (const e of s.belegung ?? []) {
     const wo = `Schrank ${s.nr}, ${ortVoll(s, e.ort)}`

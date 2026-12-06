@@ -51,7 +51,7 @@ schraenke:
       - { ort: "1:1:5", id: FC21 }
 `
 
-const OPT: MappenOptionen = { vorlage: VORLAGEN[0], modi: ['einpolig'], farbig: false, tabelle: true, maxAbgaenge: 16, anordnung: 'hager' }
+const OPT: MappenOptionen = { vorlage: VORLAGEN[0], modi: ['einpolig'], farbig: false, tabelle: true, maxAbgaenge: 16 }
 
 describe('Dokumentationsmappe', () => {
   it('liest und schreibt die Unterverteilung eines Verteilers', () => {
@@ -88,7 +88,9 @@ describe('Dokumentationsmappe', () => {
     expect(z.blaetter).toHaveLength(4)
     expect(z.blaetter[0].svg).toContain('Bedienbare Geräte im Verteilerfeld')
     expect(z.blaetter[1].svg).toContain('Geräte im Zählerfeld')
-    expect(z.blaetter[2].svg).toContain('-FB1')
+    // ganzer Plan: alle Stromkreise des Hauptblatts, die UV als Verweis
+    for (const bmk of ['-FB1', '-FC5', '-XD5', '-FC20', '-UC1']) expect(z.blaetter[2].svg, bmk).toContain(`>${bmk}<`)
+    expect(z.blaetter[3].svg).toContain('>-FC21<')
     // Verteiler: 1 Liste + UV-Blatt
     expect(v.blaetter).toHaveLength(2)
     expect(v.blaetter[0].svg).not.toContain('Geräte im Zählerfeld')
@@ -106,6 +108,25 @@ describe('Dokumentationsmappe', () => {
   it('legt die UV des Verteilers auch ohne eigenesBlatt auf ein eigenes Blatt', () => {
     const p = parseYaml(YAML.replace('name: UV OG, quelle: FC20 }', 'name: UV OG, quelle: FC20, params: { eigenesBlatt: false } }'))
     expect(mappe(p, 2, OPT)).toHaveLength(2)
+  })
+
+  it('warnt, wenn eine Unterverteilung zu zwei Verteilern gehört', () => {
+    const p = parseYaml(YAML + `  - nr: 3
+    art: verteiler
+    uv: UC1
+    felder: [{ vorlage: verteiler }]
+`)
+    expect(schrankMeldungen(p).map((m) => m.text)).toContain('Schrank 3: Unterverteilung "UC1" gehört schon zu Schrank 2')
+  })
+
+  it('nennt ohne Zählerschrank nie den eigenen Schrank als Ziel', () => {
+    // Speisender LS im selben Verteiler, aber nicht in seiner Mappe; kein Zählerschrank als Rückfall
+    const y = YAML.replace(/  - nr: 1\n[\s\S]*?(?=  - nr: 2)/, '').replace('      - { ort: "1:1:5", id: FC21 }', '      - { ort: "1:1:5", id: FC21 }\n      - { ort: "1:2:1", id: FC20 }')
+    const p = parseYaml(y)
+    const plan = mappe(p, 2, OPT)[1].svg
+    const zu = plan.match(/>von -UC1[^<]*</)?.[0]
+    expect(zu).toBeDefined()
+    expect(zu).not.toContain('+')
   })
 
   it('zeigt einen Verteiler ohne Unterverteilung nur mit Liste', () => {

@@ -9,7 +9,8 @@ import { belegt, schrankSeiten, schrankTitel } from '../schematic/schrankBlatt'
 import { alleMappen, mappe, type MappenOptionen } from '../schematic/mappe'
 import type { Anordnung, Modus } from '../schematic/render'
 import { svgElement } from '../schematic/svg'
-import { dateiname, exportierePdf, herunterladen } from './export'
+import { dateiname, exportierePdf, herunterladen, pdfDaten } from './export'
+import { zip } from './zip'
 
 interface Props {
   projekt: Projekt
@@ -104,7 +105,7 @@ export function PlanAnsicht({ projekt, analyse, aufgeklappt, onAufklappen, mappe
 
   const mappenSchrank = mappeNr === undefined ? undefined : projekt.schraenke?.find((s) => s.nr === mappeNr)
   /** Mappen sind immer in der Anordnung „Einspeisung links“ (nur dort gibt es eigene UV-Blätter) */
-  const mappenOpt = (modi: Modus[]): MappenOptionen => ({ vorlage: VORLAGEN.find((x) => x.id === vorlage) ?? VORLAGEN[0], modi, farbig, tabelle, maxAbgaenge: maxAbgaenge({ vorlage, abgaenge }), anordnung: 'hager', logo })
+  const mappenOpt = (modi: Modus[]): MappenOptionen => ({ vorlage: VORLAGEN.find((x) => x.id === vorlage) ?? VORLAGEN[0], modi, farbig, tabelle, maxAbgaenge: maxAbgaenge({ vorlage, abgaenge }), logo })
   const blaetter = useMemo(() => (mappenSchrank
     ? mappe(projekt, mappenSchrank.nr, mappenOpt([modus]))
     : erzeugeBlaetter(projekt, analyse, { vorlage, farbig, anordnung, tabelle, abgaenge, logo, schraenke: schraenke && hatSchraenke }, [modus])),
@@ -132,11 +133,14 @@ export function PlanAnsicht({ projekt, analyse, aufgeklappt, onAufklappen, mappe
   }
 
   const mappenDatei = (nr: number, name?: string) => dateiname(`${projekt.projekt.titel ?? 'Plan'}_Mappe_${nr}${name ? '_' + name : ''}`, 'pdf')
-  /** Alle Mappen, je Schrank ein PDF */
+  /** Alle Mappen, je Schrank ein PDF, zusammen in einem ZIP (ein Download, den der Browser nicht blockiert) */
   const allePdf = async (beide: boolean) => {
     setExportiert(true)
     try {
-      for (const m of alleMappen(projekt, mappenOpt(beide ? ['einpolig', 'allpolig'] : [modus]))) await exportierePdf(m.blaetter, mappenDatei(m.schrank.nr, m.schrank.name))
+      const dateien = []
+      for (const m of alleMappen(projekt, mappenOpt(beide ? ['einpolig', 'allpolig'] : [modus]))) dateien.push({ name: mappenDatei(m.schrank.nr, m.schrank.name), daten: await pdfDaten(m.blaetter) })
+      const archiv = zip(dateien)
+      herunterladen(new Uint8Array(archiv), dateiname(`${projekt.projekt.titel ?? 'Plan'}_Mappen`, 'zip'), 'application/zip')
     } catch (e) {
       alert('PDF-Export fehlgeschlagen: ' + (e as Error).message)
     } finally {
@@ -266,7 +270,7 @@ export function PlanAnsicht({ projekt, analyse, aufgeklappt, onAufklappen, mappe
         <button onClick={() => herunterladen(blatt.svg, dateiname(projekt.projekt.titel + '_' + modus + (blaetter.length > 1 ? `_blatt${blattNr + 1}` : ''), 'svg'), 'image/svg+xml')}>SVG</button>
         <button onClick={() => pdf(false)} disabled={exportiert}>PDF</button>
         <button className={mappenSchrank ? '' : 'primaer'} onClick={() => pdf(true)} disabled={exportiert}>{exportiert ? 'Exportiere…' : 'PDF (beide Pläne)'}</button>
-        {mappenSchrank && <button className="primaer" onClick={() => void allePdf(false)} disabled={exportiert} title={`Je Schrank ein PDF mit dem ${modus === 'einpolig' ? 'einpoligen' : 'allpoligen'} Plan`}>Alle Mappen als PDF</button>}
+        {mappenSchrank && <button className="primaer" onClick={() => void allePdf(false)} disabled={exportiert} title={`Je Schrank ein PDF mit dem ${modus === 'einpolig' ? 'einpoligen' : 'allpoligen'} Plan, zusammen als ZIP`}>Alle Mappen (ZIP)</button>}
       </div>
       {planLogo.fehler && <div className="plan-hinweis" role="status">{planLogo.fehler} Im Schriftfeld steht solange das Logo aus den Einstellungen.</div>}
       <div className="plan-flaeche" ref={flaeche}>
