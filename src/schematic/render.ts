@@ -2,7 +2,7 @@ import type { Analyse, Knoten, LeiterName } from '../model/analyse'
 import { anschluesse, klemmenText, standardParams, type SymbolArt } from '../model/library'
 import type { Datenverbindung, Leitungstyp, PaVerbindung, Projekt, Schrank } from '../model/types'
 import { EINBAU_TYPEN, ortGueltig, ortLesen } from '../model/schrank'
-import { Svg } from './svg'
+import { Svg, textBreite } from './svg'
 
 export type Modus = 'einpolig' | 'allpolig'
 /** hager: Einspeisung links von unten nach oben, Abgänge als Spalten rechts, Tabelle unten.
@@ -543,14 +543,16 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   // Je Ort ein Rahmen pro zusammenhängender Gruppe nebeneinander liegender Geräte, damit sich die Rahmen
   // verschiedener Schränke nicht überdecken.
   const imSchrank = schrankOrte(o.schraenke)
-  const ortVon = (l: { n: Knoten }) => (l.n.k.params?.ort ? String(l.n.k.params.ort) : imSchrank.get(l.n.k.id))
+  // Schrank nur für einbaubare Geräte; `ort` am Gerät hat Vorrang
+  const ortVon = (l: { n: Knoten }) => (l.n.k.params?.ort ? String(l.n.k.params.ort) : EINBAU_TYPEN.has(l.n.k.typ) ? imSchrank.get(l.n.k.id) : undefined)
   type Box = { x0: number; y0: number; x1: number; y1: number }
   const gruppen: { ort: string; kette: boolean; r: Box }[] = []
+  let rahmenRechts = 0
   // Geräte, die nicht in Schränke gehören (Verbraucher, Erzeuger …), unterbrechen eine Gruppe nicht
   const folge: { ort?: string; kette: boolean; einbau: boolean; b: Box }[] = []
   for (const l of eigene.values()) {
     if (l.n.def.symbol === 'verteiler') continue
-    const ort = l.kette ? imSchrank.get(l.n.k.id) : ortVon(l)
+    const ort = ortVon(l)
     const g = geometrie(l, allp, cx)
     folge.push({ ort, kette: l.kette, einbau: EINBAU_TYPEN.has(l.n.k.typ), b: { x0: l.x - g.hb - 1.5, y0: g.oben - 1.5, x1: Math.max(l.x + g.hb + 1.5, beschriftungsEnde(l)), y1: g.unten + 1.5 } })
   }
@@ -558,7 +560,9 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
     let akt: { ort: string; kette: boolean; r: Box } | undefined
     for (const f of folge.filter((x) => x.kette === kette).sort((p, q) => (kette ? p.b.y0 - q.b.y0 : p.b.x0 - q.b.x0 || p.b.y0 - q.b.y0))) {
       if (!f.ort) { if (f.einbau) akt = undefined; continue }
-      if (akt && akt.ort === f.ort) akt.r = vereinige(akt.r, f.b)
+      // nur zusammenfassen, wenn der vergrößerte Rahmen kein Gerät eines anderen Orts einschließt
+      const neu = akt && akt.ort === f.ort ? vereinige(akt.r, f.b) : undefined
+      if (akt && neu && !folge.some((x) => x.einbau && x.ort !== f.ort && x.kette === kette && schneidet(neu, x.b))) akt.r = neu
       else gruppen.push(akt = { ort: f.ort, kette, r: { ...f.b } })
     }
   }
@@ -572,6 +576,9 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   }
   for (const { ort, r } of gruppen) {
     const y0 = r.y0 - 3
+    // Rahmen mindestens so breit wie seine Beschriftung
+    r.x1 = Math.max(r.x1, r.x0 + 1.6 + textBreite(ort, 1.6, true))
+    rahmenRechts = Math.max(rahmenRechts, r.x1)
     svg.rechteck(r.x0, y0, r.x1 - r.x0, r.y1 - y0, { farbe: '#444', fuellung: 'none', breite: 0.25, strich: '2 0.8 0.4 0.8' })
     svg.text(r.x0 + 0.8, y0 + 2, ort, { groesse: 1.6, farbe: '#444', fett: true })
   }
@@ -591,7 +598,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   if (pa.tief !== undefined) yNetz = Math.max(yNetz, pa.tief + 6)
   for (const f of amNetz) f()
   for (const l of eigene.values()) vw.orte.set(l.n.k.id, { x: l.x, y: (l.symTop + l.symBot) / 2 })
-  breite = Math.max(breite, pa.rechts + 4, daten.rechts + 4)
+  breite = Math.max(breite, pa.rechts + 4, daten.rechts + 4, rahmenRechts + 2)
 
   let hoehe = Math.max(hager ? yNetz + 12 : OBEN + zeilen * H + BESCHRIFTUNG_UNTEN, pa.unten + 4, daten.unten + 4)
   if (mitTabelle) {
@@ -679,6 +686,8 @@ export function schrankOrte(schraenke?: Schrank[]): Map<string, string> {
 
 const vereinige = (a: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }) =>
   ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) })
+const schneidet = (a: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }) =>
+  a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
 const abstand = (a: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }) =>
   Math.max(0, a.x0 - b.x1, b.x0 - a.x1) + Math.max(0, a.y0 - b.y1, b.y0 - a.y1)
 

@@ -184,4 +184,16 @@ describe('Schrankrahmen im Plan', () => {
       expect(zeichnePlan(analysiere(p), { modus, farbig: true, netz: p.netz }).inhalt).not.toContain('+1 Zählerschrank')
     }
   })
+
+  it('nimmt `ort` am Gerät vor dem Schrank und rahmt nur einbaubare Geräte', () => {
+    const p = parseYaml(YAML.replace('{ id: PG1, typ: zaehler, quelle: FC1 }', '{ id: PG1, typ: zaehler, quelle: FC1, params: { ort: "+9 Wandlerschrank" } }'))
+    const svg = zeichnePlan(analysiere(p), { modus: 'einpolig', farbig: true, netz: p.netz, schraenke: p.schraenke }).inhalt
+    expect(svg).toContain('+9 Wandlerschrank')
+    // Verbraucher im Schrank (nur per YAML möglich) bekommt keinen Rahmen
+    const q = parseYaml(YAML.replace('  - { id: XD3, typ: klemmleiste', '  - { id: EA1, typ: verbraucher, quelle: FC3 }\n  - { id: XD3, typ: klemmleiste').replace('{ ort: "3:4:1", id: XD3 }', '{ ort: "3:4:1", id: EA1 }'))
+    const r = zeichnePlan(analysiere(q), { modus: 'einpolig', farbig: true, netz: q.netz, schraenke: q.schraenke }).inhalt
+    const ohne = { ...q, schraenke: q.schraenke!.map((x) => ({ ...x, belegung: x.belegung!.filter((e) => e.id !== 'EA1') })) }
+    const r0 = zeichnePlan(analysiere(ohne), { modus: 'einpolig', farbig: true, netz: q.netz, schraenke: ohne.schraenke }).inhalt
+    expect(r).toBe(r0)
+  })
 })

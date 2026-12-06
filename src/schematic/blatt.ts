@@ -1,6 +1,6 @@
 import type { Projekt } from '../model/types'
 import type { Plan, Modus } from './render'
-import { Svg, esc } from './svg'
+import { Svg, esc, textBreite } from './svg'
 import type { Logo } from '../einstellungen/logo'
 
 /** Logo im Schriftfeld (App-Einstellung) */
@@ -122,11 +122,6 @@ export function erzeugeBlatt(plan: Plan, p: Projekt, modus: Modus, v: Vorlage, b
   // Zeichenfläche
   s.roh(`<g transform="translate(${dx.toFixed(2)} ${dy.toFixed(2)}) scale(${massstab.toFixed(4)})">${plan.inhalt}</g>`)
   return { breite: W, hoehe: H, svg: huelle(W, H, s.toString()) }
-}
-
-/** grob geschätzte Textbreite in mm (Helvetica, mittlere Zeichenbreite) */
-function textBreite(t: string, groesse: number, fett = false) {
-  return t.length * groesse * (fett ? 0.6 : 0.55)
 }
 
 /** Text mit „…“ kürzen, bis er in die Breite passt */

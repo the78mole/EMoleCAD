@@ -102,3 +102,8 @@ export function svgElement(svg: string, dok: Document = document): SVGSVGElement
   if (wurzel.localName !== 'svg' || wurzel.namespaceURI !== SVG_NS || xml.getElementsByTagName('parsererror').length) throw new Error('Ungültiges SVG')
   return dok.importNode(wurzel, true) as unknown as SVGSVGElement
 }
+
+/** grob geschätzte Textbreite in mm (Helvetica, mittlere Zeichenbreite) */
+export function textBreite(t: string, groesse: number, fett = false) {
+  return t.length * groesse * (fett ? 0.6 : 0.55)
+}
