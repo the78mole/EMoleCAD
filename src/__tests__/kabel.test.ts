@@ -6,11 +6,11 @@ import { BEISPIEL_YAML } from '../model/beispiel'
 describe('Auswahl für Kabeltyp und Querschnitt', () => {
   it('ohne eigene Werte nur die Standardwerte', () => {
     expect(kabelOptionen('typ', [])).toEqual(KABEL_STANDARD.typ)
-    expect(kabelOptionen('querschnitt', [])).toEqual(['3G1,5', '5G1,5', '5G2,5', '5G4', '5G6', '5G16'])
+    expect(kabelOptionen('querschnitt', [])).toEqual(['3G1,5', '5G1,5', '5G2,5', '5G4', '5G6', '5G16', '1x4', '1x6', '1x10'])
   })
   it('gespeicherte und im Projekt verwendete Werte hinten, sortiert, ohne Doppelte', () => {
-    const komponenten = [{ kabel: { typ: 'NYY-J' } }, { kabel: { typ: 'NYM-J' } }, { kabel: { typ: 'H1Z2Z2-K' } }, {}]
-    expect(kabelOptionen('typ', komponenten, ['NYY-J', 'Cat7', ' '])).toEqual([...KABEL_STANDARD.typ, 'Cat7', 'H1Z2Z2-K', 'NYY-J'])
+    const komponenten = [{ kabel: { typ: 'NYY-J' } }, { kabel: { typ: 'NYM-J' } }, { kabel: { typ: 'H1Z2Z2-K' } }, { kabel: { typ: 'Solarflex' } }, {}]
+    expect(kabelOptionen('typ', komponenten, ['NYY-J', 'Cat7', ' '])).toEqual([...KABEL_STANDARD.typ, 'Cat7', 'NYY-J', 'Solarflex'])
   })
   it('Projektwerte mit Leerzeichen bleiben unverändert wählbar', () => {
     expect(kabelOptionen('typ', [{ kabel: { typ: 'NYY-J ' } }])).toContain('NYY-J ')

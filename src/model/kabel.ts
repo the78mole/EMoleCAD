@@ -4,8 +4,8 @@ export type KabelFeld = 'typ' | 'querschnitt'
 
 /** Standardauswahl für die Zuleitung im Eigenschaften-Panel */
 export const KABEL_STANDARD: Record<KabelFeld, string[]> = {
-  typ: ['NYM-J', 'H07V-K', 'H07V-U', 'H07RN-F', 'YSLY-JB', 'ÖLFLEX'],
-  querschnitt: ['3G1,5', '5G1,5', '5G2,5', '5G4', '5G6', '5G16'],
+  typ: ['NYM-J', 'H07V-K', 'H07V-U', 'H07RN-F', 'H1Z2Z2-K', 'YSLY-JB', 'ÖLFLEX'],
+  querschnitt: ['3G1,5', '5G1,5', '5G2,5', '5G4', '5G6', '5G16', '1x4', '1x6', '1x10'],
 }
 
 /**
