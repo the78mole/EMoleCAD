@@ -138,6 +138,16 @@ function belegungUmbenennen(schraenke: Schrank[] | undefined, m: (id: string) =>
   return schraenke?.map((s) => (s.belegung ? { ...s, belegung: s.belegung.map((e) => (e.id ? { ...e, id: m(e.id) } : e)) } : s))
 }
 
+/** Zählgruppe und Nummer eines festgeschriebenen Kennzeichens: mit Präfix (FC0 + 5 bei Präfix "0"),
+ *  sonst ohne Präfix (altes Kennzeichen FC5 setzt die Zählung ohne Präfix fort) */
+function festNummer(id: string, vor: string): { sch: string; nr: number } | undefined {
+  const m = /^([A-Za-z]+)(\d+)$/.exec(id)
+  if (!m) return undefined
+  const [, pre, ziffern] = m
+  if (vor && ziffern.startsWith(vor) && ziffern.length > vor.length) return { sch: pre + '|' + vor, nr: Number(ziffern.slice(vor.length)) }
+  return { sch: pre + '|', nr: Number(ziffern) }
+}
+
 /** Betriebsmittelkennzeichen je Kennbuchstabe neu vergeben: von links nach rechts in Baumreihenfolge
  *  (wie im grafischen Editor angeordnet), Einspeisung zuerst. Mit `vorne` kommen diese Geräte in der
  *  angegebenen Reihenfolge zuerst dran (z. B. Einbaureihenfolge im Schrank); ein festgeschriebenes Kennzeichen
@@ -172,9 +182,8 @@ export function neuNummerieren(p: Projekt, vorne: string[] = [], praefix: Map<st
         neu.set(k.id, k.id)
         // In Einbaureihenfolge: ein festgeschriebenes Kennzeichen (z. B. FC101 als erster LS der zweiten Reihe)
         // setzt die Zählung fort, damit davor Nummern für Reserveplätze frei bleiben.
-        const vor = praefix.get(k.id) ?? ''
-        const m = zuerst.has(k.id) ? new RegExp(`^([A-Za-z]+)${vor}${vor ? '' : '0*'}(\\d+)$`).exec(k.id) : null
-        if (m) zaehler[m[1] + '|' + vor] = Math.max(zaehler[m[1] + '|' + vor] ?? 0, Number(m[2]))
+        const m = zuerst.has(k.id) ? festNummer(k.id, praefix.get(k.id) ?? '') : undefined
+        if (m) zaehler[m.sch] = Math.max(zaehler[m.sch] ?? 0, m.nr)
         continue
       }
       const pre = kennbuchstaben(k.typ, k.params)

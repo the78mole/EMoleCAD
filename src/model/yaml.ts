@@ -124,7 +124,9 @@ function schrankAus(s: unknown, i: number): Schrank {
     for (const key of ['nar', 'zaehlerplatz'] as const) {
       const v = s.praefix[key]
       if (v === undefined || v === null) continue
-      const t = String(v)
+      // als Zahl gelesen gingen führende Nullen verloren (007 → 7)
+      if (typeof v !== 'string') throw new YamlFehler(`${wo}: praefix.${key} bitte in Anführungszeichen schreiben, z. B. ${key}: "0"`)
+      const t = v
       if (!/^[0-9]{0,3}$/.test(t)) throw new YamlFehler(`${wo}: praefix.${key} darf nur aus bis zu 3 Ziffern bestehen`)
       pr[key] = t
     }

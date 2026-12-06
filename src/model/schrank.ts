@@ -511,7 +511,9 @@ export const PRAEFIX_STANDARD = '0'
 
 /** Präfix eines Bereichs im Schrank */
 export function praefixVon(s: Schrank, bereich: 'nar' | 'zaehlerplatz'): string {
-  return s.praefix?.[bereich] ?? PRAEFIX_STANDARD
+  const v = s.praefix?.[bereich]
+  // nur Ziffern: das Präfix steht zwischen Kennbuchstaben und Nummer
+  return v === undefined ? PRAEFIX_STANDARD : v.replace(/\D/g, '').slice(0, 3)
 }
 
 /**
