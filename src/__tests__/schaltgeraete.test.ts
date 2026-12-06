@@ -46,3 +46,39 @@ describe('Schaltgeräte und Endverbraucher', () => {
     expect(zeichnePlan(a, { modus: 'allpolig', farbig: true, netz: p.netz }).inhalt.match(/stroke-dasharray="0.8 0.6"/g)!.length).toBeGreaterThanOrEqual(3)
   })
 })
+
+describe('Übergabepunkte § 14a', () => {
+  const Y = `
+netz: { form: TN-C-S }
+komponenten:
+  - { id: XD1, typ: hausanschluss }
+  - { id: KE1, typ: steuerbox, quelle: XD1 }
+  - { id: FC1, typ: ls, quelle: XD1, pole: 3 }
+  - { id: EG1, typ: waermepumpe, quelle: FC1 }
+  - { id: XD2, typ: rj45_14a }
+  - { id: XD3, typ: uebergabe14a }
+datenverbindungen:
+  - { von: KE1, nach: XD2 }
+  - { von: XD2, nach: EG1 }
+  - { von: KE1, nach: XD3 }
+`
+  it('liegen als Übergabepunkt im Verlauf der Steuerleitung', async () => {
+    const { standardDatenart } = await import('../model/ops')
+    const p = parseYaml(Y)
+    const a = analysiere(p)
+    expect(a.hilfs.map((h) => h.k.id)).toEqual(['XD2', 'XD3'])
+    expect(a.meldungen.map((m) => m.text).join('\n')).toMatch(/XD3: Klemmleiste hat 1 Verbindung/)
+    expect(standardDatenart(p, 'KE1', 'XD2')).toBe('EEBus')
+    // ohne Steuerbox im Paar, damit nicht deren Vorgabe greift
+    expect(standardDatenart(p, 'XD3', 'EG1')).toBe('Steuersignal')
+    expect(standardDatenart(p, 'FC1', 'EG1')).toBeUndefined()
+    expect(typDef('rj45_14a').kurz!({})).toBe('14a-EEBus')
+    expect(teBreite({ id: 'x', typ: 'rj45_14a' })).toBe(2)
+    expect(EINBAU_TYPEN.has('uebergabe14a')).toBe(true)
+    const plan = zeichnePlan(a, { modus: 'einpolig', farbig: true, netz: p.netz, daten: p.datenverbindungen })
+    expect(plan.inhalt).toContain('14a-EEBus')
+    // Modell aus den Standardwerten, auch ohne params im YAML
+    const p2 = parseYaml(Y.replace('  - { von: KE1, nach: XD3 }', '  - { von: KE1, nach: XD3 }\n  - { von: XD3, nach: EG1 }'))
+    expect(zeichnePlan(analysiere(p2), { modus: 'einpolig', farbig: true, netz: p2.netz, daten: p2.datenverbindungen }).inhalt).toContain('Phoenix TS -14A ENWG')
+  })
+})

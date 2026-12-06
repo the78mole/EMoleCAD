@@ -6,7 +6,7 @@ export type SymbolArt =
   | 'steuerbox' | 'smgw' | 'verteiler' | 'klemme' | 'schiene' | 'pas'
   | 'wandler' | 'schuetz' | 'messumformer' | 'fernwirk' | 'klemmleiste'
   | 'umschalter' | 'generator'
-  | 'stromstoss' | 'treppenlicht'
+  | 'stromstoss' | 'treppenlicht' | 'rj45'
   /** nur Piktogramme (Bibliothek, Knoten) */
   | 'steckdose' | 'leuchte'
 
@@ -404,6 +404,24 @@ export const BIBLIOTHEK: TypDef[] = [
       { key: 'ort', label: 'Einbauort', art: 'text', standard: '' },
     ],
     kurz: (p) => `${p.art === 'Prüfklemmleiste' ? 'Prüfklemmen' : p.art === 'Trennklemmen' ? 'Trennklemmen' : 'Klemmen'} 1...${n(p.klemmen) || '?'}`,
+  },
+  {
+    // Übergabeklemmleiste für das Steuersignal nach § 14a EnWG im AAR, z. B. Phoenix Contact TS -14A ENWG (1869395):
+    // 6-polig, Push-in, Spannungsanschlüsse mit Messer-Trennung. Liegt wie eine Klemmleiste im Verlauf der Steuerleitung.
+    typ: 'uebergabe14a', daten: true, hilfs: true, label: '§14a-Übergabeklemmleiste', kategorie: 'Sonstiges', bmk: 'XD', farbe: '#9a3412',
+    pole: 1, poleWaehlbar: false, kinder: false, durchgang: false, symbol: 'klemmleiste',
+    params: [
+      { key: 'modell', label: 'Typ/Modell', art: 'text', standard: 'Phoenix TS -14A ENWG' },
+      { key: 'belegung', label: 'Klemmenbelegung', art: 'text', standard: '' },
+    ],
+    kurz: (p) => `§14a ${n(p.modell)}`.trim(),
+  },
+  {
+    // RJ45-Doppelkupplung auf der Hutschiene als Übergabepunkt der digitalen Steuerung (EEBus) im AAR
+    typ: 'rj45_14a', daten: true, hilfs: true, label: 'RJ45-Kupplung (14a-EEBus)', kategorie: 'Sonstiges', bmk: 'XD', farbe: '#1d4ed8',
+    pole: 1, poleWaehlbar: false, kinder: false, durchgang: false, symbol: 'rj45',
+    params: [{ key: 'kategorie', label: 'Kategorie', art: 'auswahl', frei: true, optionen: ['Cat. 5e', 'Cat. 6', 'Cat. 6A'], standard: 'Cat. 6A' }],
+    kurz: () => '14a-EEBus',
   },
   {
     typ: 'sammelschiene', pa: true, label: 'Sammelschiene', kategorie: 'Sonstiges', bmk: 'WD', farbe: '#1e293b',

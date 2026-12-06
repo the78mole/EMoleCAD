@@ -176,7 +176,7 @@ export function analysiere(p: Projekt): Analyse {
   // Klemmleisten verbinden genau zwei Leitungsabschnitte (Gerät – Klemmleiste – … – Gerät)
   for (const h of hilfs) {
     const anz = (p.datenverbindungen ?? []).filter((d) => d.von === h.k.id || d.nach === h.k.id).length
-    if (anz !== 2) meldungen.push({ stufe: anz ? 'warnung' : 'info', text: `${h.bmk}: Klemmleiste hat ${anz} Verbindung${anz === 1 ? '' : 'en'}, erwartet sind 2 (hin und weiter)`, id: h.k.id })
+    if (anz !== 2) meldungen.push({ stufe: anz ? 'warnung' : 'info', text: `${h.bmk}: ${h.k.typ === 'rj45_14a' ? 'RJ45-Kupplung' : 'Klemmleiste'} hat ${anz} Verbindung${anz === 1 ? '' : 'en'}, erwartet sind 2 (hin und weiter)`, id: h.k.id })
   }
   // Wandlerzähler ohne Wandler-Messleitung
   for (const n of knoten.values()) {
