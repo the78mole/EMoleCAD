@@ -4,7 +4,7 @@ import { aktualisieren, neuNummerieren } from '../model/ops'
 import {
   TE, aufZaehlerplatz, ausbauen, bauform, beschriftungEntfernen, beschriftungSetzen, bloecke, brauchtAdapter, breiteMm, einbauParams,
   einbauStandard, einbaubar, einbauen, einrasten, einbaureihenfolge, fundort, klemmenMass, komponentenMap, lageMm, mitAdapter,
-  neuerSchrank, ortLesen, platzMass, ortText, ortVoll, pruefen, segmentVerschieben, teBreite, teJeReihe, teilVonMm, umbauen, zeilen, type Ort, type Zeile,
+  neuerSchrank, ortLesen, platzMass, platzNutzbreite, PLATZ_RAND, ortText, ortVoll, pruefen, segmentVerschieben, teBreite, teJeReihe, teilVonMm, umbauen, zeilen, type Ort, type Zeile,
 } from '../model/schrank'
 import type { Belegung, Feld, FeldVorlage, Komponente, NpeLage, ParamWert, Projekt, Schrank } from '../model/types'
 
@@ -319,22 +319,22 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
                     const p = platzMass(z, i + 1)
                     const e = hier.find((x) => x.o.teil === i + 1)?.e
                     const k = e?.id ? ks.get(e.id) : undefined
-                    const zaehler = !!k && aufZaehlerplatz(k)
+                    const zaehler = !!k && aufZaehlerplatz(k) && p.art === 'zaehler'
                     // belegt ohne Zähler: kurze Hutschiene, Gerät in seiner Breite links darauf
                     const schiene = !!e && !zaehler
-                    const gw = Math.min(p.w - 8, e ? (k ? breiteMm(k) : Math.max(1, e.breite ?? 1) * TE) : p.w), gh = Math.min(90, p.h - 8)
+                    const gw = Math.min(platzNutzbreite(p), e ? (k ? breiteMm(k) : Math.max(1, e.breite ?? 1) * TE) : p.w), gh = Math.min(90, p.h - 8)
                     const titel = k ? `${k.id} ${kurzVon(k)}` : e?.text ?? ''
                     return [
                       <div key={'p' + i} className={`sg-platz${p.art === 'bauch' ? ' bauch' : ''}`} data-platz={i + 1} style={{ left: p.l * s, top: p.t * s, width: p.w * s, height: p.h * s }}>
                         {!e && <>Platz {i + 1}<br />{p.art === 'bauch' ? 'Zählerbauch' : z.platz === 'ehz' ? 'eHZ' : 'Dreipunkt'}</>}
                       </div>,
-                      schiene ? <div key={'s' + i} className="sg-schiene" style={{ left: (p.l + 4) * s, width: (p.w - 8) * s, top: (p.t + p.h / 2) * s - 3 }} /> : null,
+                      schiene ? <div key={'s' + i} className="sg-schiene" style={{ left: (p.l + PLATZ_RAND) * s, width: platzNutzbreite(p) * s, top: (p.t + p.h / 2) * s - 3 }} /> : null,
                       e ? (
                         <div key={'z' + i} className={`sg-geraet${zaehler ? ' sg-zaehler' : ''}${k ? '' : ' frei'}${sel && sel === e.id ? ' sel' : ''}`} data-platz={i + 1} draggable={!!e.id} title={titel}
                           onDragStart={e.id ? (ev) => ziehStart(ev, e.id!) : undefined} onDragEnd={ziehEnde} onClick={(ev) => geraetKlick(ev, e)}
                           style={zaehler
                             ? { left: p.l * s + 4, top: p.t * s + 4, width: p.w * s - 8, height: p.h * s - 8 }
-                            : { left: (p.l + 4) * s, top: (p.t + (p.h - gh) / 2) * s, width: gw * s, height: gh * s }}>
+                            : { left: (p.l + PLATZ_RAND) * s, top: (p.t + (p.h - gh) / 2) * s, width: gw * s, height: gh * s }}>
                           <i style={{ background: farbeVon(k) }} /><span>{zaehler ? <>{k!.id}<br />{kurzVon(k!)}</> : e.id ?? e.text}</span>
                         </div>
                       ) : null,

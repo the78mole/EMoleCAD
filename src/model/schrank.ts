@@ -140,6 +140,11 @@ export function plaetze(z: Zeile): Platz[] {
   ]
 }
 
+/** Randabstand der kurzen Hutschiene auf einem Zählerplatz bzw. im Zählerbauch (mm, je Seite) */
+export const PLATZ_RAND = 4
+/** Nutzbare Breite für Geräte auf der kurzen Hutschiene eines Platzes */
+export const platzNutzbreite = (pl: Platz) => pl.w - 2 * PLATZ_RAND
+
 /** Lage und Größe eines Platzes p in einer Platz-Zeile (Platz 1, wenn es p nicht gibt) */
 export function platzMass(z: Zeile, p: number): Platz {
   const alle = plaetze(z)
@@ -350,9 +355,9 @@ export function pruefen(s: Schrank, ks: Komponenten, o: Ort, was: { id?: string;
     if (k && aufZaehlerplatz(k)) {
       if (pl.art === 'bauch') return 'Zähler gehört auf den Zählerplatz, nicht in den Zählerbauch'
       if (bauform(k) !== z.platz) return bauform(k) === 'ehz' ? 'eHZ-Zähler braucht einen eHZ-Platz' : 'Dreipunktzähler braucht einen Dreipunkt-Platz'
-    } else if (w > pl.w + 0.01) {
+    } else if (w > platzNutzbreite(pl) + 0.01) {
       // freier Zählerplatz bzw. Zählerbauch: kurze Hutschiene, jedes Gerät, das in die Breite passt
-      return `zu breit für den ${pl.art === 'bauch' ? 'Zählerbauch' : 'Zählerplatz'} (${Math.round(pl.w)} mm)`
+      return `zu breit für den ${pl.art === 'bauch' ? 'Zählerbauch' : 'Zählerplatz'} (${Math.round(platzNutzbreite(pl))} mm)`
     }
   } else {
     if (k && aufZaehlerplatz(k)) return 'Zähler gehört auf einen Zählerplatz'

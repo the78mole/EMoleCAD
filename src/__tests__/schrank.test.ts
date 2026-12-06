@@ -268,6 +268,9 @@ schraenke:
     expect(pruefen(s, ks, o(2), { id: 'PG1' })).toMatch(/nicht in den Zählerbauch/)
     expect(pruefen(s, ks, o(3), { id: 'QB1' })).toMatch(/zu breit für den Zählerbauch/)
     expect(pruefen(s, ks, o(4), { id: 'KE1' })).toBe('Platz fehlt')
+    // Grenze der Breite = nutzbare Breite der kurzen Hutschiene (87 mm Bauch - 2 x 4 mm Rand)
+    expect(pruefen(s, ks, o(2), { breite: 4 })).toBe('')
+    expect(pruefen(s, ks, o(2), { breite: 5 })).toMatch(/zu breit für den Zählerbauch \(79 mm\)/)
     // freier eHZ-Platz nimmt andere Geräte auf, Zähler weiter nur passend
     expect(pruefen(s, ks, { seg: 2, zeile: 4, teil: 2 }, { id: 'KE2' })).toBe('')
     expect(pruefen(s, ks, { seg: 2, zeile: 4, teil: 1 }, { id: 'PG1' })).toMatch(/Dreipunkt-Platz/)
@@ -281,6 +284,9 @@ schraenke:
     const svg = schrankSeiten(q, VORLAGEN[0])[0](1, 1).svg
     expect(svg).toContain('>KE1<')
     expect(svg).toContain('>KE2<')
+    // Zähler im Bauch (z. B. aus dem YAML) wird nicht als eingebauter Zähler gezeichnet
+    const falsch = { ...q, schraenke: [{ ...q.schraenke![0], belegung: [{ ort: '1:3:2', id: 'PG1' }] }] }
+    expect(schrankMeldungen(falsch).map((m) => m.text).join()).toMatch(/nicht in den Zählerbauch/)
     expect(schrankSeiten(einbauen(p, 1, 'KE1', o(2)), VORLAGEN[0])[0](1, 1).svg).toContain('Platz 3 Zählerbauch')
   })
 })
