@@ -41,8 +41,10 @@ describe('PA-Schiene', () => {
       // unter den Geräten der untersten Zeile
       for (const id of ['CC1', 'GC1', 'EB1']) expect(pas.y, id).toBeGreaterThan(plan.orte!.get(id)!.y + 8)
       // unter allen Steuerleitungen (strichpunktierte Pfade)
-      const ys = [...plan.inhalt.matchAll(/<path d="([^"]+)"[^>]*stroke-dasharray/g)].flatMap((m) => [...m[1].matchAll(/V\s*([\d.]+)/g)].map((v) => Number(v[1])))
-      expect(ys.length).toBeGreaterThan(0)
+      // (Mess-/Signalleitungen als Linienzug „M x y L x y …“, alle Stützpunkte)
+      const zuege = [...plan.inhalt.matchAll(/<path d="(M [\d.]+ [\d.]+(?: L [\d.]+ [\d.]+)+)"[^>]*stroke-dasharray/g)]
+      expect(zuege.length).toBe(2)
+      const ys = zuege.flatMap((m) => [...m[1].matchAll(/[ML] [\d.]+ ([\d.]+)/g)].map((v) => Number(v[1])))
       expect(pas.y).toBeGreaterThan(Math.max(...ys))
       // Netzangabe unter der Schiene
       const netz = Number(/<text x="[\d.]+" y="([\d.]+)"[^>]*>TN-C-S/.exec(plan.inhalt)![1])

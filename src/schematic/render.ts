@@ -151,6 +151,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   // Verbindungen über Klemmleisten zu einem Zug zusammenfassen (Gerät – Klemmleiste – … – Gerät)
   o = { ...o, daten: zuege(o.daten ?? [], a) }
   klemmOrte = []
+  zugStrecken = []
   const svg = new Svg()
   const vw = new Verweise()
   const allp = o.modus === 'allpolig'
@@ -552,13 +553,16 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
     svg.rechteck(r.x0, y0, r.x1 - r.x0, r.y1 - y0, { farbe: '#444', fuellung: 'none', breite: 0.25, strich: '2 0.8 0.4 0.8' })
     svg.text(r.x0 + 0.8, y0 + 2, ort, { groesse: 1.6, farbe: '#444', fett: true })
   }
-  // Belegte Flächen, durch die die PA-Schiene nicht laufen darf: Schaltzeichen samt Beschriftung,
-  // Klemmleisten und der Steuerleitungskanal
+  // Belegte Flächen, durch die die PA-Schiene nicht laufen darf: Schaltzeichen samt Beschriftung
+  // (ohne Tabelle auch die senkrechte unter den Endverbrauchern), Klemmleisten, waagerechte
+  // Abschnitte der Steuerleitungen und der Steuerleitungskanal
   const belegt: Rechteck[] = [...eigene.values()].filter((l) => !l.kette).map((l) => {
     const g = geometrie(l, allp, cx)
-    return { x0: l.x - g.hb, y0: g.oben, x1: Math.max(l.x + g.hb, beschriftungsEnde(l)), y1: g.unten }
+    const unten = !mitTabelle && !l.n.kinder.length && Math.abs(l.symTop - unterste) < 0.01
+      ? l.symTop + SYM_H + 1 + Math.max((l.n.k.name ?? l.n.def.label).length, kabelText(l.n).length) * 1.25 + 4 : g.unten
+    return { x0: l.x - g.hb, y0: g.oben, x1: Math.max(l.x + g.hb, beschriftungsEnde(l)), y1: Math.max(g.unten, unten) }
   })
-  belegt.push(...klemmOrte)
+  belegt.push(...klemmOrte, ...zugStrecken)
   if (daten.kanal) belegt.push(daten.kanal)
   const pa = potentialausgleich(svg, a, eigene, o, allp, cx, { x: 6 + kopfBreite, y: yNetz - 8 }, vw, paUnterKanal ? daten.kanal : undefined, { belegt, datenUnten: daten.unten })
   // Schiene ausgewichen: Netzangabe darunter, damit die Anschlussleitungen sie nicht kreuzen
@@ -1030,22 +1034,29 @@ function potentialausgleich(svg: Svg, a: Analyse, lagen: Map<Knoten, Lage>, o: P
       return { direkt, senk, xs, x0, x1, fernX }
     }
     let { direkt, senk, xs, x0, x1, fernX } = lage(y)
-    if (hindernis) {
-      // Schiene (samt Verweisen darunter), BMK rechts darüber, Bezeichnung und Erder rechts darunter
-      const tx = x1 + 2, xe = tx + Math.max(...texte.map((t) => t.length)) * 0.95
-      const flaechen: Rechteck[] = [
+    // Schiene (samt Verweisen darunter), BMK rechts darüber, Bezeichnung und Erder rechts darunter
+    const flaechen = (): Rechteck[] => {
+      const tx = x1 + 2
+      return [
         { x0: x0 - 1, x1, y0: y - 1, y1: y + (fern.length ? 8 : 1) },
         { x0: tx, x1: tx + pas.bmk.length * 1.5, y0: y - 2.8, y1: y },
-        { x0: tx, x1: xe, y0: y + 0.8, y1: y + (erder ? 5.5 : 3) },
+        { x0: tx, x1: tx + Math.max(...texte.map((t) => t.length)) * 0.95, y0: y + 0.8, y1: y + (erder ? 5.5 : 3) },
       ]
-      const im = (r: Rechteck) => r.x1 > x0 - 1 && r.x0 < xe
-      if (hindernis.belegt.some((r) => flaechen.some((f) => r.x1 > f.x0 && r.x0 < f.x1 && r.y1 > f.y0 && r.y0 < f.y1))) {
-        // unter alle Geräte und Leitungen in diesem Bereich, die Anschlussleitungen kreuzen dann rechtwinklig
-        y = Math.max(y, hindernis.datenUnten, ...hindernis.belegt.filter(im).map((r) => r.y1)) + 6
-        tief = Math.max(tief ?? -Infinity, y + (fern.length ? 8 : 0))
-        ;({ direkt, senk, xs, x0, x1, fernX } = lage(y))
-      }
     }
+    const schneidet = (r: Rechteck, f: Rechteck) => r.x1 > f.x0 && r.x0 < f.x1 && r.y1 > f.y0 && r.y0 < f.y1
+    // Ausweichen ändert ggf. die Breite (direkt angefahrene Kettengeräte werden senkrecht angeschlossen): erneut prüfen
+    for (let runde = 0; hindernis && runde < 5; runde++) {
+      const f = flaechen()
+      const treffer = hindernis.belegt.filter((r) => f.some((q) => schneidet(r, q)))
+      if (!treffer.length) break
+      // unter alle Geräte und Leitungen in diesem Bereich, die Anschlussleitungen kreuzen dann rechtwinklig
+      const xa = Math.min(...f.map((q) => q.x0)), xb = Math.max(...f.map((q) => q.x1))
+      y = Math.max(y, hindernis.datenUnten, ...hindernis.belegt.filter((r) => r.x1 > xa && r.x0 < xb).map((r) => r.y1)) + 6
+      tief = Math.max(tief ?? -Infinity, y + (fern.length ? 8 : 0))
+      ;({ direkt, senk, xs, x0, x1, fernX } = lage(y))
+    }
+    // folgende Schienen weichen dieser samt Beschriftung aus
+    hindernis?.belegt.push(...flaechen())
     yFrei = y + 12
     fern.forEach((z, i) => {
       const fx = fernX[i]
@@ -1866,6 +1877,8 @@ function klemmPos(pkt: number[][], vomEnde: boolean, L: number): number | undefi
 
 /** Lage der in diesem Plan gezeichneten Klemmleisten (für Einbauort-Rahmen) */
 let klemmOrte: { n: Knoten; x0: number; y0: number; x1: number; y1: number }[] = []
+/** Waagerechte Abschnitte der in diesem Plan gezeichneten Mess-/Signalleitungen (Hindernisse für die PA-Schiene) */
+let zugStrecken: Rechteck[] = []
 
 /** Punkt im Abstand s entlang eines Linienzugs; `senk`: Abschnitt verläuft senkrecht */
 function aufPfad(pkt: number[][], s: number): { x: number; y: number; senk: boolean } {
@@ -1892,6 +1905,10 @@ function pfadLaenge(pkt: number[][]): number {
  *  Klemmleisten und Kabelangabe */
 function zeichneZug(svg: Svg, pkt: number[][], d: Zug, st: Stil, lv?: Lage, ln?: Lage) {
   const farbe = st.farbe
+  for (let i = 1; i < pkt.length; i++) {
+    const [x0, y0] = pkt[i - 1], [x1, y1] = pkt[i]
+    if (Math.abs(y1 - y0) < 0.01 && Math.abs(x1 - x0) > 0.01) zugStrecken.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0: y0 - 0.5, y1: y0 + 0.5 })
+  }
   svg.pfad('M ' + pkt.map((pp) => `${pp[0].toFixed(2)} ${pp[1].toFixed(2)}`).join(' L '), { farbe, breite: st.breite, strich: st.strich })
   for (const e of [pkt[0], pkt[pkt.length - 1]]) svg.kreis(e[0], e[1], 0.45, { farbe, fuellung: farbe, breite: 0.1 })
   // Anschlussklemmen am Gerät
