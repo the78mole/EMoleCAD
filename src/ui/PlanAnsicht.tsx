@@ -11,7 +11,10 @@ import { dateiname, exportierePdf, herunterladen } from './export'
 interface Props {
   projekt: Projekt
   analyse: Analyse
-  onEinklappen: () => void
+  /** Logo im Schriftfeld; ohne Angabe das aus den Einstellungen */
+  logo?: BlattLogo
+  /** fehlt in der reinen Leseansicht (kein Editor zum Aufklappen) */
+  onEinklappen?: () => void
 }
 
 export interface DarstellungsOptionen {
@@ -69,14 +72,15 @@ export function erzeugeBlaetter(projekt: Projekt, analyse: Analyse, d: Darstellu
   return plaene.map(({ m, plan }, i) => erzeugeBlatt(plan, projekt, m, v, i + 1, plaene.length, d.farbig, d.logo))
 }
 
-export function PlanAnsicht({ projekt, analyse, onEinklappen }: Props) {
+export function PlanAnsicht({ projekt, analyse, logo: logoVorgabe, onEinklappen }: Props) {
   const [modus, setModus] = useState<Modus>(() => lese('molecad.modus', 'einpolig'))
   const [vorlage, setVorlage] = useState<string>(() => lese('molecad.vorlage', 'a3'))
   const [farbig, setFarbig] = useState<boolean>(() => lese('molecad.farbig', true))
   const [anordnung, setAnordnung] = useState<Anordnung>(() => lese('molecad.anordnung', 'hager'))
   const [tabelle, setTabelle] = useState<boolean>(() => lese('molecad.tabelle', true))
   const [abgaenge, setAbgaenge] = useState<number | 'auto'>(() => { const v = lese<unknown>('molecad.abgaenge', 'auto'); return typeof v === 'number' && v >= 0 ? v : 'auto' })
-  const logo = useLogo()
+  const eigenesLogo = useLogo()
+  const logo = logoVorgabe ?? eigenesLogo
   const d: DarstellungsOptionen = { vorlage, farbig, anordnung, tabelle, abgaenge, logo }
   const [zoom, setZoom] = useState<number | 'fit'>('fit')
   const [exportiert, setExportiert] = useState(false)
@@ -164,7 +168,7 @@ export function PlanAnsicht({ projekt, analyse, onEinklappen }: Props) {
   return (
     <section className="plan">
       <div className="plan-leiste">
-        <button className="einklappen" onClick={onEinklappen} title="Plan einklappen (Editor bekommt die volle Breite)">Einklappen ▸</button>
+        {onEinklappen && <button className="einklappen" onClick={onEinklappen} title="Plan einklappen (Editor bekommt die volle Breite)">Einklappen ▸</button>}
         <div className="segment">
           {(['einpolig', 'allpolig'] as Modus[]).map((m) => (
             <button key={m} className={m === modus ? 'aktiv' : ''} onClick={() => { setModus(m); schreibe('molecad.modus', m) }}>

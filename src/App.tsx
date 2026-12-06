@@ -11,9 +11,29 @@ import { dateiname } from './ui/export'
 import { aktuelleDatei, merkeZuletzt, setzeAktuelleDatei, speicherort, zuletzt, type DateiRef } from './speicher'
 import { DateiMenue } from './ui/DateiMenue'
 import { Einstellungen } from './ui/Einstellungen'
+import { TeilenDialog } from './ui/TeilenDialog'
+import { dekodiere, istTeilLink, type GeteilterPlan } from './teilen/link'
+import { useLogo } from './einstellungen/logo'
+import type { BlattLogo } from './schematic/blatt'
 
 const SPEICHER = 'molecad.yaml'
 const GESPEICHERT = 'molecad.gespeichert'
+/** Logo, das mit einem geteilten Plan zum Bearbeiten kam; gilt nur für diesen Entwurf */
+const PLAN_LOGO = 'molecad.planlogo'
+
+function startPlanLogo(): BlattLogo | undefined {
+  try {
+    const v = JSON.parse(localStorage.getItem(PLAN_LOGO) ?? 'null') as BlattLogo | null
+    return v && typeof v.daten === 'string' && v.breite > 0 && v.hoehe > 0 ? v : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Fragment entfernen, ohne neuen Verlaufseintrag und ohne hashchange */
+function linkEntfernen() {
+  try { history.replaceState(null, '', location.pathname + location.search) } catch { /* egal */ }
+}
 
 function startText(): string {
   try {
@@ -51,6 +71,21 @@ export default function App() {
   const [gespeichert, setGespeichert] = useState<string | null>(() => { try { return localStorage.getItem(GESPEICHERT) } catch { return null } })
   const [status, setStatus] = useState<{ text: string; fehler?: boolean }>()
   const geaendert = gespeichert === null ? yamlText !== BEISPIEL_YAML : yamlText !== gespeichert
+  const eigenesLogo = useLogo()
+  const [planLogo, setPlanLogoState] = useState<BlattLogo | undefined>(startPlanLogo)
+  const setPlanLogo = (l: BlattLogo | undefined) => {
+    setPlanLogoState(l)
+    try { if (l) localStorage.setItem(PLAN_LOGO, JSON.stringify(l)); else localStorage.removeItem(PLAN_LOGO) } catch { /* voll/privat */ }
+  }
+  /** Logo im Schriftfeld: ein mitgeschicktes Logo hat Vorrang vor dem aus den Einstellungen */
+  const logo: BlattLogo | undefined = planLogo ?? eigenesLogo
+  const [teilenOffen, setTeilenOffen] = useState(false)
+  /** Geteilter Plan, der nur angesehen wird; der eigene Entwurf bleibt unberührt */
+  const [ansicht, setAnsicht] = useState<{ projekt: Projekt; logo?: BlattLogo }>()
+  /** Geteilter Plan zum Bearbeiten, der auf die Entscheidung wartet, was mit dem Entwurf passiert */
+  const [angebot, setAngebot] = useState<GeteilterPlan>()
+  const [linkLaedt, setLinkLaedt] = useState(() => istTeilLink(location.hash))
+  const ansichtAnalyse = useMemo(() => (ansicht ? analysiere(ansicht.projekt) : undefined), [ansicht])
 
   const analyse = useMemo(() => analysiere(projekt), [projekt])
 
@@ -103,12 +138,14 @@ export default function App() {
     const t = toYaml(leeresProjekt())
     vonYaml(t)
     sauber(undefined, t)
+    setPlanLogo(undefined)
   }
   const beispiel = (welches?: 'wandler') => {
     if (!verwerfenOk('Beispielprojekt laden')) return
     const t = welches === 'wandler' ? BEISPIEL_WANDLER_YAML : BEISPIEL_YAML
     vonYaml(t)
     sauber(undefined, t)
+    setPlanLogo(undefined)
   }
 
   const oeffnen = async (ref?: DateiRef) => {
@@ -119,6 +156,7 @@ export default function App() {
       if (!d) return
       vonYaml(d.text)
       sauber(d.ref, d.text)
+      setPlanLogo(undefined)
       melde(`${d.ref.name} geöffnet`)
     } catch (e) {
       melde((e as Error).message, true)
@@ -129,11 +167,13 @@ export default function App() {
     try {
       const ort = speicherort(datei?.ort ?? 'lokal')
       const ref = await ort.speichernUnter(datei?.name ?? dateiname(projekt.projekt.titel, 'yaml'), yamlText)
-      if (!ref) return
+      if (!ref) return false
       sauber(ref, yamlText)
       melde(ort.zurueckschreiben ? `Gespeichert: ${ref.name}` : `${ref.name} heruntergeladen`)
+      return true
     } catch (e) {
       melde((e as Error).message, true)
+      return false
     }
   }
 
@@ -149,12 +189,60 @@ export default function App() {
     }
   }
 
+  /** geteilten Plan als neuen Entwurf in den Editor übernehmen */
+  const uebernehmen = (g: GeteilterPlan) => {
+    setAngebot(undefined)
+    setAnsicht(undefined)
+    vonYaml(g.yaml)
+    sauber(undefined, g.yaml)
+    setPlanLogo(g.logo)
+    melde('Geteilter Plan geöffnet')
+  }
+
+  /** Teilen-Link in der Adresse auswerten (beim Start und wenn ein Link in diesen Tab eingefügt wird) */
+  const linkPruefen = async () => {
+    const hash = location.hash
+    if (!istTeilLink(hash)) {
+      setAnsicht(undefined)
+      setLinkLaedt(false)
+      return
+    }
+    setLinkLaedt(true)
+    try {
+      const g = await dekodiere(hash)
+      if (location.hash !== hash) return // inzwischen anderer Link
+      if (g.modus === 'lesen') {
+        // Link bleibt in der Adresse: Neu laden und Weitergeben funktionieren weiter
+        setAnsicht({ projekt: parseYaml(g.yaml), logo: g.logo })
+      } else {
+        linkEntfernen()
+        setAnsicht(undefined)
+        // Entwurf nur ungefragt ersetzen, wenn dabei nichts verloren geht
+        if (!aktionen.current.geaendert || aktionen.current.yamlText === g.yaml) aktionen.current.uebernehmen(g)
+        else setAngebot(g)
+      }
+    } catch (e) {
+      linkEntfernen()
+      setAnsicht(undefined)
+      melde(`Geteilter Plan: ${(e as Error).message}`, true)
+    } finally {
+      setLinkLaedt(false)
+    }
+  }
+
   // Tastenkürzel und Warnung beim Verlassen
-  const aktionen = useRef({ speichernDatei, speichernUnter, oeffnen })
-  useEffect(() => { aktionen.current = { speichernDatei, speichernUnter, oeffnen } })
+  const aktionen = useRef({ speichernDatei, speichernUnter, oeffnen, uebernehmen, geaendert, yamlText, nurLesen: !!ansicht })
+  useEffect(() => { aktionen.current = { speichernDatei, speichernUnter, oeffnen, uebernehmen, geaendert, yamlText, nurLesen: !!ansicht } })
+  useEffect(() => {
+    const pruefen = () => void linkPruefen()
+    pruefen()
+    window.addEventListener('hashchange', pruefen)
+    return () => window.removeEventListener('hashchange', pruefen)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nur beim Start; aktuelle Werte kommen über aktionen
+  }, [])
   useEffect(() => {
     const taste = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey)) return
+      if (!(e.ctrlKey || e.metaKey) || aktionen.current.nurLesen) return
       const k = e.key.toLowerCase()
       if (k === 's') { e.preventDefault(); void (e.shiftKey ? aktionen.current.speichernUnter() : aktionen.current.speichernDatei()) }
       else if (k === 'o') { e.preventDefault(); void aktionen.current.oeffnen() }
@@ -186,6 +274,47 @@ export default function App() {
     window.addEventListener('pointerup', up)
   }
 
+  const angebotDialog = angebot && (
+    <div className="dialog-hintergrund">
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="angebot-titel">
+        <div className="dialog-kopf"><h2 id="angebot-titel">Geteilten Plan öffnen</h2></div>
+        <section className="dialog-abschnitt">
+          <p className="dialog-hinweis">Du hast einen Plan zum Bearbeiten bekommen. Dein aktueller Entwurf{datei ? ` (${datei.name})` : ''} hat ungespeicherte Änderungen. Was soll damit passieren?</p>
+          <div className="dialog-knoepfe spalte">
+            <button className="primaer" onClick={() => void speichernUnter().then((ok) => { if (ok) uebernehmen(angebot) })}>Entwurf erst speichern, dann öffnen…</button>
+            <button onClick={() => uebernehmen(angebot)}>Entwurf verwerfen und öffnen</button>
+            <button onClick={() => { setAngebot(undefined); setAnsicht({ projekt: parseYaml(angebot.yaml), logo: angebot.logo }) }}>Nur ansehen</button>
+            <button onClick={() => setAngebot(undefined)}>Abbrechen</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+
+  if (linkLaedt && !ansicht) {
+    return <div className="app"><div className="link-laedt">Geteilter Plan wird geöffnet…</div></div>
+  }
+
+  if (ansicht && ansichtAnalyse) {
+    const zurueck = () => { linkEntfernen(); setAnsicht(undefined) }
+    return (
+      <div className="app">
+        <header className="kopf">
+          <div className="logo">EMole<span>CAD</span></div>
+          <span className="titel nur-lesen">{ansicht.projekt.projekt.titel || 'Unbenannter Plan'}</span>
+          <span className="lesen-hinweis" title="Dieser Plan wurde per Link geteilt. Dein eigener Entwurf ist unverändert.">Geteilter Plan · nur lesen</span>
+          <span className="spacer" />
+          {status && <span className={`datei-status ${status.fehler ? 'fehler' : ''}`}>{status.text}</span>}
+          <button onClick={zurueck} title="Geteilten Plan schließen und zum eigenen Entwurf wechseln">Zu meinem Entwurf</button>
+        </header>
+        <main className="haupt">
+          <PlanAnsicht projekt={ansicht.projekt} analyse={ansichtAnalyse} logo={ansicht.logo ?? eigenesLogo} />
+        </main>
+        {angebotDialog}
+      </div>
+    )
+  }
+
   const zaehl = { fehler: 0, warnung: 0, info: 0 }
   analyse.meldungen.forEach((m) => zaehl[m.stufe]++)
 
@@ -209,11 +338,14 @@ export default function App() {
           onBeispiel={beispiel}
           onOeffnen={oeffnen}
           onSpeichern={speichernDatei}
-          onSpeichernUnter={speichernUnter}
+          onSpeichernUnter={() => void speichernUnter()}
         />
+        <button className="teilen-knopf" onClick={() => setTeilenOffen(true)} title="Plan per Link teilen (nur lesen oder bearbeiten)">Teilen</button>
         <button className="einstellungen-knopf" onClick={() => setEinstellungenOffen(true)} title="Einstellungen (Logo im Schriftfeld)" aria-label="Einstellungen">⚙</button>
       </header>
       {einstellungenOffen && <Einstellungen onSchliessen={einstellungenZu} />}
+      {teilenOffen && <TeilenDialog yaml={yamlText} logo={logo} onSchliessen={() => setTeilenOffen(false)} onDatei={() => void speichernUnter()} />}
+      {angebotDialog}
       <main className="haupt">
         {eingeklappt === 'editor' ? (
           <button className="leiste-zu" onClick={() => klappe('keins')} title="Editor einblenden"><span>Editor ▸</span></button>
@@ -242,7 +374,7 @@ export default function App() {
         {eingeklappt === 'plan' ? (
           <button className="leiste-zu" onClick={() => klappe('keins')} title="Plan einblenden"><span>◂ Plan</span></button>
         ) : (
-          <PlanAnsicht projekt={projekt} analyse={analyse} onEinklappen={() => klappe('plan')} />
+          <PlanAnsicht projekt={projekt} analyse={analyse} logo={logo} onEinklappen={() => klappe('plan')} />
         )}
       </main>
     </div>

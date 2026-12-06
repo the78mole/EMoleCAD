@@ -190,3 +190,17 @@ input:focus, select:focus { outline: 2px solid var(--akzent-h); border-color: va
 .kabelwerte-titel { width: 100%; font-weight: 600; font-size: 12px; }
 .kabelwert { display: inline-flex; align-items: center; gap: 2px; border: 1px solid var(--rand); border-radius: 12px; padding: 1px 2px 1px 9px; background: #fafbfc; }
 .kabelwert .icon-btn { font-size: 15px; }
+
+/* Teilen per Link */
+.dialog.teilen { width: min(540px, 100%); }
+.dialog .wahl { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 1.35; cursor: pointer; }
+.dialog .wahl input { margin-top: 3px; }
+.dialog .wahl small { color: var(--leise); font-size: 12px; }
+.teilen-logo { height: 22px; max-width: 90px; object-fit: contain; margin-left: 6px; border: 1px solid var(--rand); border-radius: 3px; background: #fff; }
+.teilen-link { width: 100%; box-sizing: border-box; font: 11.5px/1.35 ui-monospace, Consolas, monospace; resize: vertical; word-break: break-all; color: #3b4558; background: #fafbfc; }
+.dialog-hinweis.warnung { color: #9a6700; }
+.dialog-hinweis.fehler { color: var(--fehler); }
+.dialog-knoepfe.spalte { flex-direction: column; align-items: stretch; }
+.kopf .titel.nur-lesen { width: auto; background: none; border: none; font-size: 15px; font-weight: 600; }
+.lesen-hinweis { font-size: 12px; color: #1d2330; background: #f5b942; border-radius: 10px; padding: 2px 9px; white-space: nowrap; }
+.link-laedt { margin: auto; color: var(--leise); }

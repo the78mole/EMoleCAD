@@ -50,6 +50,16 @@ Menü **Datei** (oben rechts) und Knopf **Speichern**:
 - Ungespeicherte Änderungen werden mit ● neben dem Dateinamen markiert, beim Schließen des Tabs gibt es eine Warnung. Zusätzlich liegt immer ein Entwurf im Browser (localStorage), sodass nach einem Absturz nichts verloren geht.
 - Speicherorte sind austauschbar (`src/speicher/`): jeder Ort implementiert `oeffnen`, `laden`, `speichern`, `speichernUnter`. Lokal ist umgesetzt; GitHub, Nextcloud (WebDAV) und Google Drive werden dort als weitere Speicherorte angehängt.
 
+### Per Link teilen
+
+Knopf **Teilen** (oben rechts): Der Plan wird komprimiert in den Link geschrieben (hinter das `#`, das der Browser nie an einen Server schickt). Wählbar ist:
+
+- **Nur lesen**: Der Empfänger sieht nur die Planansicht mit SVG- und PDF-Export. Sein eigener Entwurf bleibt unberührt; **Zu meinem Entwurf** führt zurück. Das ist eine Ansichtsart, kein Schutz: Wer den Link hat, hat auch das YAML.
+- **Bearbeiten**: Der Plan öffnet sich im Editor als neuer Entwurf. Hat der Empfänger ungespeicherte Änderungen, fragt EMoleCAD vorher (erst speichern, verwerfen, nur ansehen oder abbrechen).
+- **Logo mitschicken** (optional): Das Logo aus den Einstellungen wird auf max. 160 px verkleinert (typisch 3 bis 10 KB) und hat beim Empfänger für diesen Plan Vorrang vor seinem eigenen Logo, ohne dessen Einstellung zu ändern.
+
+Der Dialog zeigt die Linklänge; ab etwa 12 KB warnt er, weil manche Messenger und Mailprogramme lange Links kürzen, ab 64 KB empfiehlt er die Datei. Aus der Offline-Datei `molecad.html` erzeugte Links zeigen auf die öffentliche Seite.
+
 ## YAML-Format
 
 ```yaml
