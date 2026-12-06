@@ -13,8 +13,10 @@ interface Props {
   analyse: Analyse
   /** Logo im Schriftfeld; ohne Angabe das aus den Einstellungen */
   logo?: BlattLogo
-  /** fehlt in der reinen Leseansicht (kein Editor zum Aufklappen) */
-  onEinklappen?: () => void
+  /** Plan hat die volle Breite (Editor eingeklappt) */
+  aufgeklappt?: boolean
+  /** Plan aufklappen bzw. wieder auf geteilte Ansicht zuklappen; fehlt in der reinen Leseansicht */
+  onAufklappen?: () => void
 }
 
 export interface DarstellungsOptionen {
@@ -72,7 +74,7 @@ export function erzeugeBlaetter(projekt: Projekt, analyse: Analyse, d: Darstellu
   return plaene.map(({ m, plan }, i) => erzeugeBlatt(plan, projekt, m, v, i + 1, plaene.length, d.farbig, d.logo))
 }
 
-export function PlanAnsicht({ projekt, analyse, logo: logoVorgabe, onEinklappen }: Props) {
+export function PlanAnsicht({ projekt, analyse, logo: logoVorgabe, aufgeklappt, onAufklappen }: Props) {
   const [modus, setModus] = useState<Modus>(() => lese('molecad.modus', 'einpolig'))
   const [vorlage, setVorlage] = useState<string>(() => lese('molecad.vorlage', 'a3'))
   const [farbig, setFarbig] = useState<boolean>(() => lese('molecad.farbig', true))
@@ -168,7 +170,11 @@ export function PlanAnsicht({ projekt, analyse, logo: logoVorgabe, onEinklappen 
   return (
     <section className="plan">
       <div className="plan-leiste">
-        {onEinklappen && <button className="einklappen" onClick={onEinklappen} title="Plan einklappen (Editor bekommt die volle Breite)">Einklappen ▸</button>}
+        {onAufklappen && (aufgeklappt ? (
+          <button className="einklappen" onClick={onAufklappen} title="Plan wieder auf geteilte Ansicht verkleinern">Zuklappen ▸</button>
+        ) : (
+          <button className="einklappen" onClick={onAufklappen} title="Plan aufklappen (Plan bekommt die volle Breite)">◂ Aufklappen</button>
+        ))}
         <div className="segment">
           {(['einpolig', 'allpolig'] as Modus[]).map((m) => (
             <button key={m} className={m === modus ? 'aktiv' : ''} onClick={() => { setModus(m); schreibe('molecad.modus', m) }}>

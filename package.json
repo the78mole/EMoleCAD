@@ -18,7 +18,8 @@
     "lint": "oxlint --deny-warnings",
     "preview": "vite preview",
     "render-beispiel": "tsx scripts/render-beispiel.ts",
-    "render-datei": "tsx scripts/render-datei.ts"
+    "render-datei": "tsx scripts/render-datei.ts",
+    "render-blaetter": "tsx scripts/render-blaetter.ts"
   },
   "dependencies": {
     "@codemirror/lang-yaml": "^6.1.3",
