@@ -200,7 +200,7 @@ describe('Schrankrahmen im Plan', () => {
 
 describe('Schrankblätter', () => {
   it('erzeugt Frontansicht und Beschriftungsstreifen je belegtem Schrank', async () => {
-    const { schrankSeiten, streifen, frontMassstab } = await import('../schematic/schrankBlatt')
+    const { schrankSeiten, streifen, frontMassstab, zeichneFront } = await import('../schematic/schrankBlatt')
     const { VORLAGEN, zeichenflaeche } = await import('../schematic/blatt')
     const p = parseYaml(YAML)
     const s = p.schraenke![0]
@@ -220,7 +220,10 @@ describe('Schrankblätter', () => {
     expect(frontMassstab(s, fl.w, fl.h)).toBe(5)
     expect(frontMassstab(s, fl.w, 200)).toBe(10)
     // passt kein üblicher Maßstab, wird weiter verkleinert statt abgeschnitten
-    expect(frontMassstab(s, 6, 20)).toBeGreaterThan(100)
+    const n = frontMassstab(s, 6, 20)
+    const klein = zeichneFront(s, ks, n)
+    expect(klein.breite).toBeLessThanOrEqual(6)
+    expect(klein.hoehe).toBeLessThanOrEqual(20)
     const seiten = schrankSeiten(p, a3)
     expect(seiten).toHaveLength(2)
     const b = seiten[0](3, 4)
