@@ -124,4 +124,15 @@ describe('Schränke', () => {
     expect(o('FC3')).toEqual({ seg: 3, zeile: 1, teil: 6 })
     expect(n.komponenten.find((k) => k.id === 'FC2')!.quelle).toBe('FB1')
   })
+  it('fährt nach einem festgeschriebenen Kennzeichen mit dessen Nummer fort', () => {
+    const p = parseYaml(YAML)
+    let q = einbauen(p, 1, 'FC3', { seg: 3, zeile: 2, teil: 1 })
+    q = einbauen(q, 1, 'FC2', { seg: 3, zeile: 2, teil: 2 })
+    // erster LS der zweiten Reihe fest auf FC101
+    q = aktualisieren(q, 'FC3', { ...q.komponenten.find((k) => k.id === 'FC3')!, id: 'FC101', fest: true })
+    const n = neuNummerieren(q, einbaureihenfolge(q))
+    expect(ortLesen(fundort(n, 'FC101')!.eintrag.ort)).toEqual({ seg: 3, zeile: 2, teil: 1 })
+    expect(ortLesen(fundort(n, 'FC102')!.eintrag.ort)).toEqual({ seg: 3, zeile: 2, teil: 2 })
+    expect(n.komponenten.some((k) => k.id === 'FC1' && k.typ === 'sls')).toBe(true)
+  })
 })

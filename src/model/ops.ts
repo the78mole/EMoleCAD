@@ -137,7 +137,8 @@ function belegungUmbenennen(schraenke: Schrank[] | undefined, m: (id: string) =>
 
 /** Betriebsmittelkennzeichen je Kennbuchstabe neu vergeben: von links nach rechts in Baumreihenfolge
  *  (wie im grafischen Editor angeordnet), Einspeisung zuerst. Mit `vorne` kommen diese Geräte in der
- *  angegebenen Reihenfolge zuerst dran (z. B. Einbaureihenfolge im Schrank). */
+ *  angegebenen Reihenfolge zuerst dran (z. B. Einbaureihenfolge im Schrank); ein festgeschriebenes Kennzeichen
+ *  darunter setzt die Zählung seiner Kennbuchstaben fort (FC101 fest → das nächste wird FC102). */
 export function neuNummerieren(p: Projekt, vorne: string[] = []): Projekt {
   const editor = { ...autoLayout(p), ...(p.editor ?? {}) }
   // Lesereihenfolge: Zeile für Zeile von oben nach unten, innerhalb der Zeile von links nach rechts.
@@ -160,7 +161,14 @@ export function neuNummerieren(p: Projekt, vorne: string[] = []): Projekt {
   for (const z of [...reihe, ...zeilen.map((z) => z.filter((k) => !zuerst.has(k.id)))]) {
     if (!reihe.includes(z)) z.sort((x, y) => pos(x.id).x - pos(y.id).x)
     for (const k of z) {
-      if (k.fest) { neu.set(k.id, k.id); continue }
+      if (k.fest) {
+        neu.set(k.id, k.id)
+        // In Einbaureihenfolge: ein festgeschriebenes Kennzeichen (z. B. FC101 als erster LS der zweiten Reihe)
+        // setzt die Zählung fort, damit davor Nummern für Reserveplätze frei bleiben.
+        const m = zuerst.has(k.id) ? /^([A-Za-z]+)0*(\d+)$/.exec(k.id) : null
+        if (m) zaehler[m[1]] = Math.max(zaehler[m[1]] ?? 0, Number(m[2]))
+        continue
+      }
       const pre = kennbuchstaben(k.typ, k.params)
       let id: string
       do { zaehler[pre] = (zaehler[pre] ?? 0) + 1; id = `${pre}${zaehler[pre]}` } while (festeIds.has(id))
