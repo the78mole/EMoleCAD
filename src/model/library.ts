@@ -6,7 +6,7 @@ export type SymbolArt =
   | 'steuerbox' | 'smgw' | 'verteiler' | 'klemme' | 'schiene' | 'pas'
   | 'wandler' | 'schuetz' | 'messumformer' | 'fernwirk' | 'klemmleiste'
   | 'umschalter' | 'generator'
-  | 'stromstoss' | 'treppenlicht' | 'rj45'
+  | 'stromstoss' | 'treppenlicht' | 'rj45' | 'trafo'
   /** nur Piktogramme (Bibliothek, Knoten) */
   | 'steckdose' | 'leuchte'
 
@@ -361,6 +361,29 @@ export const BIBLIOTHEK: TypDef[] = [
       { key: 'leistung', label: 'Leistung', art: 'zahl', einheit: 'kW', standard: '' },
     ],
     kurz: (p) => [p.anzahl ? `${p.anzahl}x` : '', p.leistung ? `${p.leistung} kW` : ''].filter(Boolean).join(', '),
+  },
+  {
+    // Steckdose zur Hutschienenmontage im Schrank (Service-/Schaltschranksteckdose, z. B. Hager SN016, ABB M1175), etwa 2,5 TE
+    typ: 'schranksteckdose', label: 'Schaltschranksteckdose', kategorie: 'Verbraucher', bmk: 'XD', farbe: '#6d28d9',
+    pole: 1, poleWaehlbar: false, kinder: false, durchgang: false, symbol: 'verbraucher', icon: 'steckdose',
+    params: [
+      { key: 'bauform', label: 'Bauform', art: 'auswahl', frei: true, optionen: ['Schuko (Typ F)', 'Typ E', 'Typ J (CH)', 'Schuko mit Kontrollleuchte'], standard: 'Schuko (Typ F)' },
+      { key: 'nennstrom', label: 'Bemessungsstrom', art: 'zahl', einheit: 'A', standard: 16 },
+    ],
+    kurz: (p) => [String(p.bauform ?? '').replace(/ \(Typ F\)$/, ''), p.nennstrom ? `${p.nennstrom}A` : ''].filter(Boolean).join(' '),
+  },
+  {
+    // Klingeltransformator für die Hutschiene (EN 61558-2-8, kurzschlussfest), z. B. 230 V auf 8/12 V, meist 2 TE.
+    // Primär an einem LS (Quelle), sekundär die Klingelanlage. Kennbuchstaben IEC 81346-2: TA (Transformator)
+    typ: 'klingeltrafo', label: 'Klingeltrafo', kategorie: 'Sonstiges', bmk: 'TA', farbe: '#b45309',
+    pole: 1, poleWaehlbar: false, kinder: false, durchgang: false, symbol: 'trafo',
+    params: [
+      { key: 'sekundaer', label: 'Sekundärspannung', art: 'auswahl', frei: true, optionen: ['8 V', '12 V', '8/12 V', '4/8/12 V', '12/24 V', '24 V'], standard: '8/12 V' },
+      { key: 'leistung', label: 'Bemessungsleistung', art: 'zahl', einheit: 'VA', standard: 8 },
+      { key: 'kurzschlussfest', label: 'kurzschlussfest', art: 'bool', standard: true },
+      { key: 'modell', label: 'Typ/Modell', art: 'text', standard: '' },
+    ],
+    kurz: (p) => [p.sekundaer ? `${p.sekundaer}~` : '', p.leistung ? `${p.leistung} VA` : ''].filter(Boolean).join(', '),
   },
   {
     typ: 'steuerbox', daten: true, label: 'Steuerbox / Steuergerät', kategorie: 'Sonstiges', bmk: 'KE', farbe: '#64748b',

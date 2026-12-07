@@ -1492,6 +1492,9 @@ function boxInhalt(svg: Svg, art: SymbolArt, x0: number, y0: number, w: number, 
     case 'fernwirk':
       t('FW', 2.2)
       break
+    case 'trafo':
+      trafoZeichen(svg, mx, my, Math.min(2.6, h / 4 + 0.1))
+      break
     case 'messumformer':
       // Messumformer (Umformer allgemein): Diagonale, Eingang U/I, Ausgang Analogsignal
       svg.linie(x0, y0 + h, x0 + w, y0)
@@ -1518,9 +1521,16 @@ function boxInhalt(svg: Svg, art: SymbolArt, x0: number, y0: number, w: number, 
   }
 }
 
+/** Transformator mit zwei Wicklungen (IEC 60617 S00841): zwei sich überschneidende Kreise übereinander */
+function trafoZeichen(svg: Svg, x: number, my: number, r: number) {
+  const d = r * 0.62
+  svg.kreis(x, my - d, r, { fuellung: 'none' })
+  svg.kreis(x, my + d, r, { fuellung: 'none' })
+}
+
 /** Schaltzeichen der Verbraucher nach DIN EN 60617 je Verwendung */
 export function verbraucherArt(n: Knoten): 'steckdose' | 'leuchte' | 'herd' | 'backofen' | 'kuehl' | 'gefrier' | 'wasch' | 'trockner' | 'spuel' | 'motor' | 'reserve' | 'geraet' {
-  if (n.k.typ === 'steckdose') return 'steckdose'
+  if (n.k.typ === 'steckdose' || n.k.typ === 'schranksteckdose') return 'steckdose'
   if (n.k.typ === 'leuchte') return 'leuchte'
   const v = String(n.k.params?.verwendung ?? '').toLowerCase()
   if (v.startsWith('steckdose')) return 'steckdose'
@@ -1713,6 +1723,16 @@ function symbolEinpolig(svg: Svg, l: Lage) {
         break
       }
       const w = 10, h = 10, bt = y0 + 2
+      if (art === 'trafo') {
+        // Klingeltrafo einpolig ohne Kasten: Primärwicklung zur Zuleitung, Sekundärseite als kurzer Abgang
+        const r = 2.6, my = bt + h / 2, d = r * 0.62
+        const prim = l.aufwaerts ? my + d + r : my - d - r
+        const sek = l.aufwaerts ? my - d - r : my + d + r
+        verbindung(l.aufwaerts ? prim : y0, l.aufwaerts ? y1 : prim)
+        trafoZeichen(svg, x, my, r)
+        svg.linie(x, sek, x, sek + (l.aufwaerts ? -1.5 : 1.5))
+        break
+      }
       if (art === 'verbraucher' && verbraucherArt(n) === 'reserve') {
         // Reserve, aufwärts gezeichnet: offenes Leitungsende statt Gerätekasten
         verbindung(bt + h - 5, y1)
@@ -1725,7 +1745,9 @@ function symbolEinpolig(svg: Svg, l: Lage) {
         else verbindung(bt + h, y1)
       }
       svg.rechteck(x - w / 2, bt, w, h)
-      boxInhalt(svg, art, x - w / 2, bt, w, h, !!l.aufwaerts)
+      // Verbraucher aufwärts: Schaltzeichen (Steckdose, Leuchte …) im Gerätekasten wie allpolig
+      if (art === 'verbraucher') verbraucherZeichen(n, svg, x, bt - 3, true)
+      else boxInhalt(svg, art, x - w / 2, bt, w, h, !!l.aufwaerts)
       if (art === 'spd' && !l.pa) {
         if (l.aufwaerts) { verbindung(bt - 2, bt); erde(svg, x, bt - 2, '#000', true) }
         else { verbindung(bt + h, bt + h + 2); erde(svg, x, bt + h + 2) }
