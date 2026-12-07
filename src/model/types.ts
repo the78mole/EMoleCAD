@@ -112,12 +112,14 @@ export const NAR_ARTEN: NarArt[] = ['sammelschiene', 'hutschiene', 'frei']
 export interface Block {
   reihen: number
   npe: NpeLage
+  /** Leerer Block (Blindabdeckung): Reihenzahl bestimmt nur die Höhe, keine Hutschienen, nichts einbaubar */
+  leer?: boolean
 }
 
 export interface Feld {
   vorlage: FeldVorlage
-  /** Reihen im anlagenseitigen Anschlussraum (Zählerfelder), Standard 2; ältere Schränke 1 */
-  aar?: 1 | 2
+  /** Reihen im anlagenseitigen Anschlussraum (Zählerfelder), Standard 2; ältere Schränke 1 oder 0 (kein AAR) */
+  aar?: 0 | 1 | 2
   /** Aufsatzfeld mit 2 Reihen über dem Feld (VDE-AR-N 4100:2026-04) */
   aufsatz?: boolean
   /** NAR der Zählerfelder: Sammelschienen (Standard), eine Hutschiene mittig oder frei (z. B. NH-Sicherungsunterteile) */

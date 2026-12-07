@@ -61,8 +61,15 @@ export function neuerSchrank(nr: number, art: Schrank['art']): Schrank {
     : { nr, name: 'Zählerschrank', art, felder: [{ vorlage: 'ehz' }, { vorlage: 'verteiler', apz: true, bloecke: [{ reihen: 3, npe: 'oben' }, { reihen: 2, npe: 'oben' }] }] }
 }
 
+/** Höhe des anlagenseitigen Anschlussraums (mm); ohne AAR (ältere Schränke) entfällt er */
+const aarHoehe = (f: Feld) => (f.aar === 0 ? 0 : 300)
 /** Grundhöhe eines Zählerfelds ohne Aufsatz (mm) */
-const feldHoehe = (f: Feld) => (f.vorlage === 'dreipunkt-2' ? 1350 : 1050)
+const feldHoehe = (f: Feld) => (f.vorlage === 'dreipunkt-2' ? 1050 : 750) + aarHoehe(f)
+/** Höhe von Verteiler- und Leerfeldern im Zählerschrank: so hoch wie das höchste Zählerfeld (Standard 1050 mm) */
+function schrankHoehe(s: Schrank): number {
+  const hs = s.felder.filter((x) => x.vorlage !== 'verteiler' && x.vorlage !== 'leer').map(feldHoehe)
+  return hs.length ? Math.max(...hs) : 1050
+}
 
 /**
  * Zeilen eines Felds von oben nach unten. `blockIds` gibt stabile Schlüssel der Blöcke vor (Standard: Index),
@@ -76,11 +83,13 @@ export function zeilen(f: Feld, s: Schrank, blockIds?: string[]): Zeile[] {
     const bl = f.bloecke?.length ? f.bloecke : [{ reihen: 4, npe: 'oben' as NpeLage }]
     const apz = s.art === 'zaehlerschrank' && f.apz ? 300 : 0
     const n = bl.reduce((a, b) => a + b.reihen, 0)
-    const np = bl.filter((b) => b.npe !== 'keine').length
-    const hoch = s.art === 'verteiler' ? n * 150 + np * NPE_HOEHE : Math.max(...s.felder.filter((x) => x.vorlage !== 'verteiler').map(feldHoehe), 1050) - apz
+    const np = bl.filter((b) => !b.leer && b.npe !== 'keine').length
+    const hoch = s.art === 'verteiler' ? n * 150 + np * NPE_HOEHE : schrankHoehe(s) - apz
     const rh = (hoch - np * NPE_HOEHE) / n
     bl.forEach((b, bi) => {
       const bid = blockIds?.[bi] ?? String(bi)
+      // leerer Block: eine Zeile ohne Hutschienen, so hoch wie seine Reihen
+      if (b.leer) { z.push({ art: 'leer', bereich: 'block', name: `Block ${bi + 1} · leer`, h: rh * b.reihen, schluessel: `B${bid}:leer`, beginn: true }); return }
       for (let j = 0; j < b.reihen; j++) {
         const oben = b.npe === 'oben' && j === 0
         const unten = b.npe === 'unten' && j === b.reihen - 1
@@ -94,11 +103,11 @@ export function zeilen(f: Feld, s: Schrank, blockIds?: string[]): Zeile[] {
     return z
   }
   if (f.vorlage === 'leer') {
-    z.push({ art: 'leer', bereich: 'leer', name: 'Leerfeld', h: 1050, schluessel: 'L', beginn: true })
+    z.push({ art: 'leer', bereich: 'leer', name: 'Leerfeld', h: s.art === 'zaehlerschrank' ? schrankHoehe(s) : 1050, schluessel: 'L', beginn: true })
     return z
   }
   const aar = f.aar ?? 2
-  for (let i = 0; i < aar; i++) z.push(reihe('aar', 'AAR', 300 / aar, `R${i}`, i === 0))
+  for (let i = 0; i < aar; i++) z.push(reihe('aar', 'AAR', aarHoehe(f) / aar, `R${i}`, i === 0))
   if (f.vorlage === 'ehz') {
     z.push(reihe('rfz', 'RfZ', 150, 'RfZ', true))
     z.push({ art: 'platz', bereich: 'zaehlerfeld', name: 'Zählerfeld', platz: 'ehz', plaetze: 2, h: 300, schluessel: 'Z0', beginn: true })
@@ -372,7 +381,7 @@ export function pruefen(s: Schrank, ks: Komponenten, o: Ort, was: { id?: string;
   if (was.id && !k) return `${was.id} gibt es nicht`
   const x = was.mm ?? (o.teil - 1) * TE
   const w = k ? breiteMm(k) : Math.max(1, was.breite ?? 1) * TE
-  if (z.art === 'leer') return 'Leerfeld'
+  if (z.art === 'leer') return z.bereich === 'block' ? 'Leerer Block' : 'Leerfeld'
   if (z.art === 'platz') {
     const pl = plaetze(z).find((x) => x.p === o.teil)
     if (!pl) return 'Platz fehlt'

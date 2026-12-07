@@ -13,7 +13,7 @@ const VORLAGEN: Record<Schrank['art'], [FeldVorlage, string][]> = {
   zaehlerschrank: [['ehz', 'eHZ (2 Plätze)'], ['dreipunkt', 'Dreipunkt (1 Platz)'], ['dreipunkt-2', 'Dreipunkt (2 übereinander)'], ['verteiler', 'Verteiler'], ['leer', 'Leerfeld']],
   verteiler: [['verteiler', 'Verteiler']],
 }
-const NPE: [NpeLage, string][] = [['oben', 'N/PE oben'], ['unten', 'N/PE unten'], ['keine', 'ohne N/PE']]
+const NPE: [NpeLage | 'leer', string][] = [['oben', 'N/PE oben'], ['unten', 'N/PE unten'], ['keine', 'ohne N/PE'], ['leer', 'Leerer Block']]
 /** Abstand der Hutschiene vom linken Feldrand (mm) */
 const RAND = FELD_RAND
 const NAR_TEXT: Record<NarArt, string> = { sammelschiene: 'NAR Sammelschienen', hutschiene: 'NAR Hutschiene', frei: 'NAR frei (NH)' }
@@ -390,8 +390,8 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
           {VORLAGEN[schrank.art].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
         {f.vorlage !== 'verteiler' && f.vorlage !== 'leer' && (
-          <select value={f.aar ?? 2} onChange={(ev) => feldAendern(i, (x) => { if (ev.target.value === '1') x.aar = 1; else delete x.aar })} aria-label="Reihen im AAR">
-            <option value={2}>AAR 2 Reihen</option><option value={1}>AAR 1 Reihe</option>
+          <select value={f.aar ?? 2} onChange={(ev) => feldAendern(i, (x) => { const a = Number(ev.target.value); if (a === 0 || a === 1) x.aar = a; else delete x.aar })} aria-label="Reihen im AAR">
+            <option value={2}>AAR 2 Reihen</option><option value={1}>AAR 1 Reihe</option><option value={0}>kein AAR</option>
           </select>
         )}
         {f.vorlage !== 'verteiler' && f.vorlage !== 'leer' && (
@@ -410,7 +410,12 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
             Block {bi + 1}:
             <input type="number" min={1} max={12} value={b.reihen} aria-label={`Reihen in Block ${bi + 1}`}
               onChange={(ev) => { const v = Number(ev.target.value); if (v >= 1 && v <= 12) feldAendern(i, (x) => { x.bloecke = bloecke(x); x.bloecke[bi].reihen = v }) }} /> R.
-            <select value={b.npe} aria-label="N/PE-Leiste" onChange={(ev) => feldAendern(i, (x) => { x.bloecke = bloecke(x); x.bloecke[bi].npe = ev.target.value as NpeLage })}>
+            <select value={b.leer ? 'leer' : b.npe} aria-label="N/PE-Leiste" onChange={(ev) => feldAendern(i, (x) => {
+              x.bloecke = bloecke(x)
+              const v = ev.target.value as NpeLage | 'leer'
+              if (v === 'leer') x.bloecke[bi] = { reihen: x.bloecke[bi].reihen, npe: 'keine', leer: true }
+              else x.bloecke[bi] = { reihen: x.bloecke[bi].reihen, npe: v }
+            })}>
               {NPE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
             {bloecke(f).length > 1 && <button aria-label={`Block ${bi + 1} entfernen`} onClick={() => feldAendern(i, (x, ids) => { x.bloecke = bloecke(x); x.bloecke.splice(bi, 1); ids.splice(bi, 1) })}>✕</button>}
