@@ -198,6 +198,26 @@ export function analysiere(p: Projekt): Analyse {
 
   // Leiter ableiten
   const phasenlast: Record<Phase, number> = { L1: 0, L2: 0, L3: 0 }
+  // "phase: auto" an dreiphasiger Zuleitung: einphasige Abgänge reihum auf L1/L2/L3 verteilen
+  const autoPhase = new Map<Knoten, Phase>()
+  const autoPhasenVerteilen = (n: Knoten) => {
+    const phasen = n.leiter.filter((l) => l === 'L1' || l === 'L2' || l === 'L3') as Phase[]
+    if (n.dc || phasen.length < 3) return
+    const einphasig = n.kinder.filter((c) => {
+      if (c.def.dc || c.def.potential || c.def.hilfs) return false
+      const kp = c.k.pole === 2 ? 1 : c.k.pole === 4 ? 3 : c.k.pole
+      return (c.def.poleWaehlbar ? (kp ?? c.def.pole) : c.def.pole) === 1
+    })
+    const belegt: Record<Phase, number> = { L1: 0, L2: 0, L3: 0 }
+    for (const c of einphasig) if (c.k.phase && phasen.includes(c.k.phase)) belegt[c.k.phase]++
+    for (const c of einphasig) {
+      if (c.k.phase) continue
+      // am wenigsten belegte Phase, bei Gleichstand L1 vor L2 vor L3
+      const ph = phasen.reduce((a, b) => (belegt[b] < belegt[a] ? b : a))
+      belegt[ph]++
+      autoPhase.set(c, ph)
+    }
+  }
   const leiterAbleiten = (n: Knoten) => {
     const e = n.eltern
     n.dc = !!n.def.dc || (n.k.typ === 'speicher' && e?.k.typ === 'wechselrichter')
@@ -238,7 +258,7 @@ export function analysiere(p: Projekt): Analyse {
         n.leiter = ['L1', 'L2', 'L3', 'N', 'PE']
         if (n.k.phase) meldungen.push({ stufe: 'info', text: `${n.bmk}: "phase" wird bei 3-polig ignoriert`, id: n.k.id })
       } else {
-        let ph: Phase = n.k.phase ?? elternPhasen[0] ?? 'L1'
+        let ph: Phase = n.k.phase ?? autoPhase.get(n) ?? elternPhasen[0] ?? 'L1'
         if (!elternPhasen.includes(ph)) {
           meldungen.push({ stufe: 'warnung', text: `${n.bmk}: Phase ${ph} ist in der Zuleitung nicht vorhanden`, id: n.k.id })
           ph = elternPhasen[0] ?? 'L1'
@@ -253,6 +273,7 @@ export function analysiere(p: Projekt): Analyse {
       if (n.pole === 3) (['L1', 'L2', 'L3'] as Phase[]).forEach((ph) => (phasenlast[ph] += leistung / 3))
       else if (n.phase) phasenlast[n.phase] += leistung
     }
+    autoPhasenVerteilen(n)
     n.kinder.forEach(leiterAbleiten)
   }
   wurzeln.forEach(leiterAbleiten)
