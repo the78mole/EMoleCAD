@@ -44,26 +44,26 @@ describe('Beschriftungsstreifen', () => {
   })
   it('beschriftet nur mit Geräte-IDs an der Einbaulage', () => {
     const [r] = beschriftungsReihen(s, ks, false)
-    expect(r.breite).toBe(210)
+    expect(r.breite).toBe(216)
     expect(r.schilder).toEqual([
-      { x: 0, w: 35, text: '-FB1' },
-      { x: 70, w: 17.5, text: '-FC5' },
-      { x: 87.5, w: 17.5, text: '-FC6' },
-      { x: 140, w: 17.5, text: '-FC9' },
+      { x: 0, w: 36, text: '-FB1' },
+      { x: 72, w: 18, text: '-FC5' },
+      { x: 90, w: 18, text: '-FC6' },
+      { x: 144, w: 18, text: '-FC9' },
     ])
   })
   it('teilt leere TE je nach Einstellung', () => {
     const [r] = beschriftungsReihen(s, ks, false)
-    expect(abschnitte(r, 'mitdrucken').map((a) => [a.x, a.w])).toEqual([[0, 210]])
-    expect(abschnitte(r, 'enden').map((a) => [a.x, a.w])).toEqual([[0, 157.5]])
-    expect(abschnitte(r, 'stuecke').map((a) => [a.x, a.w])).toEqual([[0, 35], [70, 35], [140, 17.5]])
+    expect(abschnitte(r, 'mitdrucken').map((a) => [a.x, a.w])).toEqual([[0, 216]])
+    expect(abschnitte(r, 'enden').map((a) => [a.x, a.w])).toEqual([[0, 162]])
+    expect(abschnitte(r, 'stuecke').map((a) => [a.x, a.w])).toEqual([[0, 36], [72, 36], [144, 18]])
   })
   it('legt mit Halbschnitt alle Abschnitte eines Schranks auf ein Band', () => {
     const einzeln = druckbaender(s, ks, opt({ leer: 'stuecke', zaehlerfeld: true }))
     expect(einzeln.map((b) => b.name)).toEqual(['1-1:1', '1-1:5', '1-2:1 (1)', '1-2:1 (2)', '1-2:1 (3)'])
     const kette = druckbaender(s, ks, opt({ leer: 'stuecke', halbschnitt: true, rand: 4 }))
     expect(kette).toHaveLength(1)
-    expect(kette[0].laenge).toBe(35 + 35 + 17.5 + 8)
+    expect(kette[0].laenge).toBe(36 + 36 + 18 + 8)
     const svg = druckbandSvg(kette[0], opt({ leer: 'stuecke', halbschnitt: true })).svg
     expect(svg.match(/#e02020/g)).toHaveLength(2)
     expect(svg).toContain('-FC9')
@@ -72,8 +72,8 @@ describe('Beschriftungsstreifen', () => {
     const [b] = druckbaender(s, ks, opt({ rand: 12 }))
     const voll = druckbandSvg(b, opt({ rand: 12 }))
     const druck = druckbandSvg(b, opt({ rand: 12 }), true)
-    expect(voll.breite).toBe(234)
-    expect(druck.breite).toBe(210)
+    expect(voll.breite).toBe(240)
+    expect(druck.breite).toBe(216)
     expect(druck.hoehe).toBe(9)
   })
   it('zeigt die Streifen in der Schrankansicht unter den Geräten', () => {
@@ -93,8 +93,8 @@ describe('Beschriftungsoptionen', () => {
 
 describe('Schilder', () => {
   it('kürzt zu lange IDs mit …', () => {
-    expect(passend('-FC5', 17.5, 6)).toEqual({ t: '-FC5', g: 6 })
-    const lang = passend('-SEHRLANGEKENNZEICHNUNG123', 17.5, 6)
+    expect(passend('-FC5', 18, 6)).toEqual({ t: '-FC5', g: 6 })
+    const lang = passend('-SEHRLANGEKENNZEICHNUNG123', 18, 6)
     expect(lang.g).toBe(1.6)
     expect(lang.t.endsWith('…')).toBe(true)
   })
