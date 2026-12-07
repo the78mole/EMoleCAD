@@ -639,14 +639,6 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
     if (naechste) naechste.r = vereinige(naechste.r, b)
     else gruppen.push({ ort, kette: false, r: b })
   }
-  for (const { ort, r } of gruppen) {
-    const y0 = r.y0 - 3
-    // Rahmen mindestens so breit wie seine Beschriftung
-    r.x1 = Math.max(r.x1, r.x0 + 1.6 + textBreite(ort, 1.6, true))
-    rahmenRechts = Math.max(rahmenRechts, r.x1)
-    svg.rechteck(r.x0, y0, r.x1 - r.x0, r.y1 - y0, { farbe: '#444', fuellung: 'none', breite: 0.25, strich: '2 0.8 0.4 0.8' })
-    svg.text(r.x0 + 0.8, y0 + 2, ort, { groesse: 1.6, farbe: '#444', fett: true })
-  }
   // Belegte Flächen, durch die die PA-Schiene nicht laufen darf: Schaltzeichen samt Beschriftung
   // (ohne Tabelle auch die senkrechte unter den Endverbrauchern), Klemmleisten, waagerechte
   // Abschnitte der Steuerleitungen und der Steuerleitungskanal
@@ -662,6 +654,18 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   // Schiene ausgewichen: Netzangabe darunter, damit die Anschlussleitungen sie nicht kreuzen
   if (pa.tief !== undefined) yNetz = Math.max(yNetz, pa.tief + 6)
   for (const f of amNetz) f()
+  // Schrankrahmen erst jetzt: die Beschriftung weicht allem aus, was schon gezeichnet ist (auch Netz und PA)
+  for (const { ort, r } of gruppen) {
+    const y0 = r.y0 - 3
+    // Rahmen mindestens so breit wie seine Beschriftung
+    const tb = textBreite(ort, 1.6, true)
+    r.x1 = Math.max(r.x1, r.x0 + 1.6 + tb)
+    const t = rahmenText(svg, { x0: r.x0, x1: r.x1, y0, y1: r.y1 }, tb, 1.6)
+    if (!t.senkrecht) r.x1 = Math.max(r.x1, t.x + tb + 0.8)
+    rahmenRechts = Math.max(rahmenRechts, r.x1)
+    svg.rechteck(r.x0, y0, r.x1 - r.x0, r.y1 - y0, { farbe: '#444', fuellung: 'none', breite: 0.25, strich: RAHMEN_STRICH })
+    svg.text(t.x, t.y, ort, { groesse: 1.6, farbe: '#444', fett: true, ...(t.senkrecht ? { drehung: -90, anker: 'end' as const } : {}) })
+  }
   for (const l of eigene.values()) vw.orte.set(l.n.k.id, { x: l.x, y: (l.symTop + l.symBot) / 2 })
   breite = Math.max(breite, pa.rechts + 4, daten.rechts + 4, rahmenRechts + 2, zuRechts + 2)
 
@@ -671,6 +675,81 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
     if (blaetter.length) hoehe = tabelle(svg, blaetter, 2, blaetter[0].slotX0!, Math.max(yNetz + 12, daten.unten + 3, pa.unten + 3), trennX) + 4
   }
   return { inhalt: vw.fertig(svg.toString(), o), breite, hoehe, orte: vw.orte, anker: vw.anker_, verweise: vw.ziele }
+}
+
+const RAHMEN_STRICH = '2 0.8 0.4 0.8'
+
+/** Hüllrechtecke [x0, x1, y0, y1] des bereits Gezeichneten, die das Rechteck b berühren
+ *  (Linien, Pfade, Kreise, Kästen, Texte; Schrankrahmen selbst zählen nicht) */
+function belegtIn(svg: Svg, b: { x0: number; x1: number; y0: number; y1: number }): [number, number, number, number][] {
+  const zahl = (e: string, a: string) => Number(new RegExp(`\\b${a}="(-?[\\d.]+)"`).exec(e)?.[1] ?? NaN)
+  const aus: [number, number, number, number][] = []
+  const dazu = (xa: number, xb: number, ya: number, yb: number) => {
+    if ([xa, xb, ya, yb].some(Number.isNaN)) return
+    const r: [number, number, number, number] = [Math.min(xa, xb), Math.max(xa, xb), Math.min(ya, yb), Math.max(ya, yb)]
+    if (r[1] >= b.x0 && r[0] <= b.x1 && r[3] >= b.y0 && r[2] <= b.y1) aus.push(r)
+  }
+  for (const e of svg.teile) {
+    if (e.startsWith('<line')) dazu(zahl(e, 'x1'), zahl(e, 'x2'), zahl(e, 'y1'), zahl(e, 'y2'))
+    else if (e.startsWith('<ellipse')) { const rx = zahl(e, 'rx'), ry = zahl(e, 'ry'); dazu(zahl(e, 'cx') - rx, zahl(e, 'cx') + rx, zahl(e, 'cy') - ry, zahl(e, 'cy') + ry) }
+    else if (e.startsWith('<circle')) { const r = zahl(e, 'r'); dazu(zahl(e, 'cx') - r, zahl(e, 'cx') + r, zahl(e, 'cy') - r, zahl(e, 'cy') + r) }
+    else if (e.startsWith('<rect') && !e.includes(RAHMEN_STRICH)) {
+      const x = zahl(e, 'x'), y = zahl(e, 'y'), w = zahl(e, 'width'), h = zahl(e, 'height')
+      // nur die Kanten belegen: ein Kasten, der den Streifen ganz umschließt, stört nicht
+      dazu(x, x, y, y + h); dazu(x + w, x + w, y, y + h); dazu(x, x + w, y, y); dazu(x, x + w, y + h, y + h)
+    } else if (e.startsWith('<path')) {
+      const d = /\bd="([^"]*)"/.exec(e)?.[1] ?? ''
+      // absolute Befehle M/L/H/V/A/Z: Hüllrechteck je Strecke (Bögen nur über ihre Endpunkte)
+      if (/[a-df-z]/.test(d)) continue
+      let x = 0, y = 0, sx = 0, sy = 0
+      for (const [, cmd, args] of d.matchAll(/([MLHVAZ])([^MLHVAZ]*)/g)) {
+        if (cmd === 'Z') { dazu(x, sx, y, sy); x = sx; y = sy; continue }
+        const n = args.match(/-?[\d.]+(?:e-?\d+)?/g)?.map(Number) ?? []
+        if (cmd === 'M' || cmd === 'L') for (let i = 0; i + 1 < n.length; i += 2) { if (cmd === 'L' || i) dazu(x, n[i], y, n[i + 1]); else { sx = n[i]; sy = n[i + 1] } x = n[i]; y = n[i + 1] }
+        else if (cmd === 'H') for (const v of n) { dazu(x, v, y, y); x = v }
+        else if (cmd === 'V') for (const v of n) { dazu(x, x, y, v); y = v }
+        else if (cmd === 'A') for (let i = 0; i + 6 < n.length; i += 7) { dazu(x, n[i + 5], y, n[i + 6]); x = n[i + 5]; y = n[i + 6] }
+      }
+    } else if (e.startsWith('<text')) {
+      const t = /<text[^>]*>([^<]*)</.exec(e)?.[1] ?? ''
+      const gr = zahl(e, 'font-size'), x = zahl(e, 'x'), y = zahl(e, 'y')
+      const b = textBreite(t, gr, e.includes('font-weight="bold"'))
+      const vor = e.includes('text-anchor="end"') ? b : e.includes('text-anchor="middle"') ? b / 2 : 0
+      // senkrecht (-90°): läuft nach oben, Zeichen links der Grundlinie; andere Drehungen: grob als Quadrat
+      const dreh = /rotate\((-?[\d.]+)/.exec(e)?.[1]
+      if (dreh === undefined) dazu(x - vor, x - vor + b, y - gr * 0.7, y)
+      else if (Number(dreh) === -90) dazu(x - gr * 0.7, x, y + vor - b, y + vor)
+      else dazu(x - b, x + b, y - b, y + b)
+    }
+  }
+  return aus
+}
+
+/** Lage der Rahmenbeschriftung (Rahmen links x0, rechts x1, oben y0, unten y1):
+ *  1. innen oben rechtsbündig, sonst an der freien Stelle, die am weitesten rechts liegt
+ *     (links oben kreuzt meist die Zuleitung mit ihren Leitermarken die Rahmenlinie);
+ *  2. fehlen dort nur wenige mm, hinter dem rechtesten Hindernis und den Rahmen etwas verbreitern;
+ *  3. sonst (schmaler Rahmen, Leitungen quer durch) senkrecht außen an der linken Kante;
+ *  4. ist auch die belegt, innen oben hinter dem rechtesten Hindernis; der Rahmen wird dafür breiter. */
+function rahmenText(svg: Svg, r: { x0: number; x1: number; y0: number; y1: number }, breite: number, gr: number): { x: number; y: number; senkrecht?: boolean } {
+  const PLATZ = 0.8
+  const links = r.x0 + PLATZ, rechts = r.x1 - PLATZ
+  const belegt = belegtIn(svg, { x0: links - PLATZ, x1: rechts + PLATZ, y0: r.y0 - 1, y1: r.y0 + 2.3 }).sort((p, q) => q[1] - p[1])
+  // von rechts nach links: Text endet jeweils vor dem nächsten Hindernis
+  let ende = rechts
+  for (const [a, b] of belegt) {
+    if (a >= ende + PLATZ) continue
+    if (b + PLATZ <= ende - breite) break
+    ende = Math.min(ende, a - PLATZ)
+  }
+  if (ende - breite >= links) return { x: ende - breite, y: r.y0 + 2 }
+  const hinter = belegt.length ? Math.max(links, belegt[0][1] + PLATZ) : links
+  if (hinter + breite - rechts <= 4) return { x: hinter, y: r.y0 + 2 }
+  // senkrecht außen links, von unten nach oben lesbar, oben bündig mit dem Rahmen
+  const xs = r.x0 - 0.6
+  const ys = r.y0 + 1
+  if (ys + breite <= r.y1 && !belegtIn(svg, { x0: xs - gr, x1: xs + 0.1, y0: ys, y1: ys + breite }).length) return { x: xs, y: ys, senkrecht: true }
+  return { x: hinter, y: r.y0 + 2 }
 }
 
 /** Typen, die die Einspeisekette fortsetzen (Hauptstromweg vom HAK zur Hauptverteilung) */

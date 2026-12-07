@@ -6,6 +6,7 @@ import {
 import { parseYaml, toYaml } from '../model/yaml'
 import { analysiere } from '../model/analyse'
 import { schrankOrte, zeichnePlan } from '../schematic/render'
+import { textBreite } from '../schematic/svg'
 import type { Projekt } from '../model/types'
 
 const YAML = `
@@ -308,6 +309,32 @@ describe('Schrankrahmen im Plan', () => {
       const rahmen = svg.match(/>\+1 Zählerschrank</g) ?? []
       expect(rahmen.length).toBeGreaterThanOrEqual(2) // Einspeisekette und Verteilung
       expect(zeichnePlan(analysiere(p), { modus, farbig: true, netz: p.netz }).inhalt).not.toContain('+1 Zählerschrank')
+    }
+  })
+
+  it('legt die Rahmenbeschriftung nicht über Leitungen, die die Rahmenlinie kreuzen', () => {
+    const p = parseYaml(YAML)
+    for (const modus of ['einpolig', 'allpolig'] as const) {
+      const svg = zeichnePlan(analysiere(p), { modus, farbig: true, netz: p.netz, schraenke: p.schraenke }).inhalt
+      const linien = [...svg.matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)"/g)].map((m) => m.slice(1).map(Number))
+      // geführte Leitungen als Pfad (M/L/H/V) in Strecken zerlegen
+      for (const [, d] of svg.matchAll(/<path d="([MLHV\d.\s-]+)"/g)) {
+        let x = 0, y = 0
+        for (const [, c, w] of d.matchAll(/([MLHV])([^MLHV]*)/g)) {
+          const n = w.trim().split(/\s+/).map(Number)
+          const [nx, ny] = c === 'H' ? [n[0], y] : c === 'V' ? [x, n[0]] : [n[0], n[1]]
+          if (c !== 'M') linien.push([x, y, nx, ny])
+          x = nx; y = ny
+        }
+      }
+      const texte = [...svg.matchAll(/<text x="([-\d.]+)" y="([-\d.]+)"[^>]*>\+1 Zählerschrank</g)]
+      expect(texte.length).toBeGreaterThanOrEqual(2)
+      for (const m of texte) {
+        if (m[0].includes('rotate(')) continue
+        const x = Number(m[1]), y = Number(m[2]), b = textBreite('+1 Zählerschrank', 1.6, true)
+        const getroffen = linien.filter(([x1, y1, x2, y2]) => Math.max(x1, x2) >= x && Math.min(x1, x2) <= x + b && Math.max(y1, y2) >= y - 1.2 && Math.min(y1, y2) <= y)
+        expect(getroffen, `${modus} bei x=${x}`).toEqual([])
+      }
     }
   })
 
