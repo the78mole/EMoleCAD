@@ -1,8 +1,8 @@
 import { bmkVon } from '../model/analyse'
 import {
-  FELD_RAND, TE, aufZaehlerplatz, eintragBreiteMm, lageMm, ortGueltig, ortLesen, plaetze, teJeReihe, zeilen, type Bereich, type Komponenten, type Ort,
+  FELD_RAND, PLATZ_RAND, TE, aufZaehlerplatz, platzNutzbreite, eintragBreiteMm, lageMm, ortGueltig, ortLesen, plaetze, teJeReihe, zeilen, type Bereich, type Komponenten, type Ort,
 } from '../model/schrank'
-import type { Belegung, Schrank } from '../model/types'
+import type { Belegung, Komponente, Schrank } from '../model/types'
 import { Svg, textBreite } from './svg'
 
 /**
@@ -92,7 +92,6 @@ export interface Abschnitt { x: number; w: number; schilder: Schild[] }
 function eintraege(s: Schrank): { e: Belegung; o: Ort }[] {
   return (s.belegung ?? []).map((e) => ({ e, o: ortLesen(e.ort) })).filter((x): x is { e: Belegung; o: Ort } => !!x.o && ortGueltig(s, x.o))
 }
-const schildText = (e: Belegung, ks: Komponenten) => (e.id && ks.has(e.id) ? bmkVon(e.id) : e.text ?? e.id ?? '')
 /** Auf die Streifen kommen nur Geräte aus dem Plan, keine freien Texte oder verwaisten IDs */
 const istGeraet = (e: Belegung, ks: Komponenten) => !!e.id && ks.has(e.id)
 
@@ -219,6 +218,28 @@ export function reiheSvg(r: BeschriftungsReihe, o: BeschriftungsOptionen): SvgBi
   return svgDok(s.toString(), r.breite, h)
 }
 
+/** Front eines Hutschienengeräts im Ausschnitt einer Abdeckung */
+function geraetFront(s: Svg, k: Komponente | undefined, gx: number, ay: number, gw: number, ah: number) {
+  s.rechteck(gx + 0.3, ay, gw - 0.6, ah, { fuellung: k && KOMMUNIKATION.has(k.typ) ? '#4a4f56' : '#fbfbfa', farbe: '#7d838a', breite: 0.5 })
+  if (!k) return
+  if (SCHALTER.has(k.typ)) {
+    const pole = Math.max(1, Math.round(gw / TE))
+    const fi = k.typ === 'rcd' || k.typ === 'rcbo'
+    s.roh(`<rect x="${gx + 2.5}" y="${ay + 12}" width="${gw - 5}" height="12" rx="1.5" fill="${fi ? '#3c6fd1' : '#41464d'}"/>`)
+    if (fi) s.rechteck(gx + gw - 8, ay + 30, 5, 5, { fuellung: '#f2c200', farbe: '#555', breite: 0.3 })
+    for (let i = 1; i < pole; i++) s.linie(gx + (i * gw) / pole, ay + 3, gx + (i * gw) / pole, ay + ah - 3, { farbe: '#d6d8db', breite: 0.4 })
+  } else if (KOMMUNIKATION.has(k.typ)) {
+    // SMGW, Steuerbox: dunkle Front mit Leuchtdioden
+    for (let i = 0; i < 4; i++) s.rechteck(gx + 4, ay + 6 + i * 5, 3, 1.6, { fuellung: i < 2 ? '#3ad06a' : '#666', farbe: 'none', breite: 0 })
+    s.text(gx + gw / 2 + 2, ay + ah - 6, bmkVon(k.id), { groesse: 3.2, fett: true, anker: 'middle', farbe: '#eee' })
+  } else if (k.typ === 'spd') {
+    s.rechteck(gx + 3, ay + 8, gw - 6, ah - 16, { fuellung: '#e9eef3', farbe: '#9aa', breite: 0.4 })
+  } else {
+    s.rechteck(gx + 3, ay + 10, gw - 6, 14, { fuellung: '#d9dde2', farbe: '#9aa', breite: 0.4 })
+  }
+}
+
+const KOMMUNIKATION = new Set(['smgw', 'steuerbox', 'fernwirk'])
 const SCHALTER = new Set(['ls', 'rcd', 'rcbo', 'sls', 'trennschalter', 'lastumschalter', 'sicherung'])
 
 /** Schrank von vorne mit Abdeckungen; unter den Ausschnitten die Beschriftungsstreifen wie eingestellt */
@@ -271,19 +292,7 @@ export function abdeckungSvg(sch: Schrank, ks: Komponenten, o: BeschriftungsOpti
           for (let i = 1; i < teN; i++) s.linie(rx + i * TE, ay, rx + i * TE, ay + AUSSCHNITT, { farbe: '#d2d2cc', breite: 0.4 })
           for (const { e, o: ort } of hier) {
             const k = e.id ? ks.get(e.id) : undefined
-            const gx = rx + lageMm(e, ort), gw = eintragBreiteMm(e, ks)
-            s.rechteck(gx + 0.3, ay, gw - 0.6, AUSSCHNITT, { fuellung: '#fbfbfa', farbe: '#7d838a', breite: 0.5 })
-            if (k && SCHALTER.has(k.typ)) {
-              const pole = Math.max(1, Math.round(gw / TE))
-              const fi = k.typ === 'rcd' || k.typ === 'rcbo'
-              s.roh(`<rect x="${gx + 2.5}" y="${ay + 12}" width="${gw - 5}" height="12" rx="1.5" fill="${fi ? '#3c6fd1' : '#41464d'}"/>`)
-              if (fi) s.rechteck(gx + gw - 8, ay + 30, 5, 5, { fuellung: '#f2c200', farbe: '#555', breite: 0.3 })
-              for (let i = 1; i < pole; i++) s.linie(gx + (i * gw) / pole, ay + 3, gx + (i * gw) / pole, ay + AUSSCHNITT - 3, { farbe: '#d6d8db', breite: 0.4 })
-            } else if (k?.typ === 'spd') {
-              s.rechteck(gx + 3, ay + 8, gw - 6, AUSSCHNITT - 16, { fuellung: '#e9eef3', farbe: '#9aa', breite: 0.4 })
-            } else if (k) {
-              s.rechteck(gx + 3, ay + 10, gw - 6, 14, { fuellung: '#d9dde2', farbe: '#9aa', breite: 0.4 })
-            }
+            geraetFront(s, k, rx + lageMm(e, ort), ay, eintragBreiteMm(e, ks), AUSSCHNITT)
           }
           const r = reihen.get(`${sch.nr}-${si + 1}:${zi + 1}`)
           if (r) {
@@ -306,7 +315,11 @@ export function abdeckungSvg(sch: Schrank, ks: Komponenten, o: BeschriftungsOpti
               s.rechteck(mx + 10, py + 30, mw - 20, 22, { fuellung: '#a9c7a0', farbe: '#111', breite: 0.5 })
               s.text(mx + mw / 2, py + pl.h - 22, bmkVon(k.id), { groesse: 8, fett: true, anker: 'middle', farbe: '#f2f2f2' })
             } else if (e) {
-              s.text(px + pl.w / 2, py + pl.h / 2, `${schildText(e, ks)} (hinter Abdeckung)`, { groesse: 5, anker: 'middle', farbe: '#8a8f96' })
+              // Zählerbauch bzw. freier Zählerplatz: kurze Hutschiene, Gerät (z. B. SMGW, Steuerbox) schaut durch einen Ausschnitt
+              const nutz = platzNutzbreite(pl), ah = Math.min(AUSSCHNITT, pl.h - 10)
+              const ax = px + PLATZ_RAND, ay = py + (pl.h - ah) / 2
+              s.rechteck(ax, ay, nutz, ah, { fuellung: '#e4e4df', farbe: '#9aa0a6', breite: 0.6 })
+              geraetFront(s, k, ax, ay, Math.min(nutz, eintragBreiteMm(e, ks)), ah)
             }
           }
         }

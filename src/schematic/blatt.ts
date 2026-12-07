@@ -87,7 +87,9 @@ export function rahmen(s: Svg, p: Projekt, v: Vorlage, titel: string, blattNr = 
 
   const info = p.projekt
   if (v.schriftfeld === 'iso') {
-    const sfB = 180
+    // im Hochformat reicht die Breite nicht für Logo-Feld und volles Schriftfeld: Felder dann schmaler
+    const sfB = Math.min(180, W - L - R - (logo ? LOGO_FELD : 0))
+    const f = sfB / 180
     const x0 = W - R - sfB, y0 = H - U - sfHoehe
     s.rechteck(x0, y0, sfB, sfHoehe, { breite: 0.7 })
     const feld = (x: number, y: number, w: number, h: number, titel: string, wert: string, gr = 3, fett = false) => {
@@ -98,16 +100,16 @@ export function rahmen(s: Svg, p: Projekt, v: Vorlage, titel: string, blattNr = 
       const g = b > w - 2.4 ? Math.max(1.8, (gr * (w - 2.4)) / b) : gr
       s.text(x + 1.2, y + h - 1.8, g < gr && textBreite(wert, g, fett) > w - 2.4 ? kuerzen(wert, g, w - 2.4, fett) : wert, { groesse: g, fett })
     }
-    feld(x0, y0, 110, 12, 'Projekt', info.titel ?? '', 3.6, true)
-    feld(x0 + 110, y0, 70, 12, 'Kunde', info.kunde ?? '', 2.8)
-    feld(x0, y0 + 12, 110, 12, 'Zeichnung', titel, 3.6, true)
-    feld(x0 + 110, y0 + 12, 70, 12, 'Anlagenadresse', info.adresse ?? '', 2.4)
-    feld(x0, y0 + 24, 45, 12, 'Erstellt', info.ersteller ?? '', 2.6)
-    feld(x0 + 45, y0 + 24, 25, 12, 'Datum', info.datum ?? '', 2.6)
-    feld(x0 + 70, y0 + 24, 40, 12, 'Zeichnungsnummer', info.zeichnungsnummer ?? '', 2.6)
-    feld(x0 + 110, y0 + 24, 20, 12, 'Rev.', info.revision ?? '', 2.6)
-    feld(x0 + 130, y0 + 24, 25, 12, 'Netz', `${p.netz.form}`, 2.6)
-    feld(x0 + 155, y0 + 24, 25, 12, 'Blatt', `${blattNr} / ${blattGesamt}`, 2.6)
+    feld(x0, y0, 110 * f, 12, 'Projekt', info.titel ?? '', 3.6, true)
+    feld(x0 + 110 * f, y0, 70 * f, 12, 'Kunde', info.kunde ?? '', 2.8)
+    feld(x0, y0 + 12, 110 * f, 12, 'Zeichnung', titel, 3.6, true)
+    feld(x0 + 110 * f, y0 + 12, 70 * f, 12, 'Anlagenadresse', info.adresse ?? '', 2.4)
+    feld(x0, y0 + 24, 45 * f, 12, 'Erstellt', info.ersteller ?? '', 2.6)
+    feld(x0 + 45 * f, y0 + 24, 25 * f, 12, 'Datum', info.datum ?? '', 2.6)
+    feld(x0 + 70 * f, y0 + 24, 40 * f, 12, 'Zeichnungsnummer', info.zeichnungsnummer ?? '', 2.6)
+    feld(x0 + 110 * f, y0 + 24, 20 * f, 12, 'Rev.', info.revision ?? '', 2.6)
+    feld(x0 + 130 * f, y0 + 24, 25 * f, 12, 'Netz', `${p.netz.form}`, 2.6)
+    feld(x0 + 155 * f, y0 + 24, 25 * f, 12, 'Blatt', `${blattNr} / ${blattGesamt}`, 2.6)
     let links = x0
     if (logo) {
       // eigenes Feld links neben dem Schriftfeld, volle Höhe
@@ -115,7 +117,9 @@ export function rahmen(s: Svg, p: Projekt, v: Vorlage, titel: string, blattNr = 
       s.rechteck(links, y0, LOGO_FELD, sfHoehe, { breite: 0.7, fuellung: '#fff' })
       s.bild(links + 2, y0 + 2, LOGO_FELD - 4, sfHoehe - 4, logo.daten)
     }
-    s.text(links - 2, H - U - 1.5, 'erstellt mit EMoleCAD', { groesse: 1.8, anker: 'end', farbe: '#999' })
+    // links daneben, wenn Platz ist (Querformat), sonst über dem Schriftfeld
+    if (links - L >= 40) s.text(links - 2, H - U - 1.5, 'erstellt mit EMoleCAD', { groesse: 1.8, anker: 'end', farbe: '#999' })
+    else s.text(W - R - 1, y0 - 1.5, 'erstellt mit EMoleCAD', { groesse: 1.8, anker: 'end', farbe: '#999' })
   } else if (v.schriftfeld === 'kompakt') {
     const y0 = H - U - sfHoehe
     s.linie(L, y0, W - R, y0, { breite: 0.5 })

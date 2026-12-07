@@ -301,8 +301,8 @@ schraenke:
 
 Im Reiter **Mappen** gibt es je Schrank eine Dokumentationsmappe; rechts steht ihre Vorschau, darüber der PDF-Export (gewählte Mappe, beide Pläne, oder **Alle Mappen als PDF**, je Schrank eine Datei).
 
-- Blatt 1: die **bedienbaren Geräte im Verteilerfeld** in Einbaureihenfolge mit Ort (`1-2:3:5`), BMK, Gerät, Kenndaten, Stromkreis bzw. Bezeichnung und vorgeschaltetem FI. Bedienbar ist ein Gerätetyp, wenn er in der Bibliothek `bedienbar` hat (derzeit LS, FI, FI/LS, SLS, Lasttrennschalter, Lastumschalter, Schmelzsicherung, Stromstoßschalter, Treppenlichtautomat).
-- Beim Zählerschrank danach **alle Geräte im Zählerfeld** (AAR, RfZ, Zählerplätze, Sammelschienen, APZ, Aufsatz).
+- Blatt 1 (DIN A4 hoch): die **bedienbaren Geräte im Verteilerfeld**, je Zeile im Schrank gruppiert (`Reihe 1-2:3 · Block 1`) und darin von links nach rechts, mit Lage (`TE 5`), BMK, Gerät, Kenndaten, Stromkreis bzw. Bezeichnung und vorgeschaltetem FI. Bedienbar ist ein Gerätetyp, wenn er in der Bibliothek `bedienbar` hat (derzeit LS, FI, FI/LS, SLS, Lasttrennschalter, Lastumschalter, Schmelzsicherung, Stromstoßschalter, Treppenlichtautomat).
+- Beim Zählerschrank darunter (bei Bedarf auf weiteren Blättern) **alle Geräte im Zählerfeld**, ebenso gruppiert (AAR, RfZ, Zählerplätze, Sammelschienen, APZ, Aufsatz).
 - Danach die Pläne: Der **Zählerschrank** bekommt den ganzen Plan, ein **Verteiler** nur den Teil ab seiner Unterverteilung samt untergeordneten Verteilungen. Die Unterverteilung wird am Verteiler gewählt (Reiter Schränke, im YAML `uv: UC1`); sie steht in den Mappen immer auf einem eigenen Blatt.
 - Querverweise auf Blätter außerhalb der Mappe nennen den Schrank und das Blatt in dessen Mappe, z. B. „von -UC1 +1 S.3-D3“.
 - Die Mappen nutzen Blattvorlage, Stromkreise je Blatt, Tabelle und Farbe aus der Planansicht, immer mit der Anordnung „Einspeisung links“.
@@ -314,7 +314,7 @@ Der Reiter **Beschriftungen** zeigt je Schrank alle Streifen, die unter die Ger�
 - Einstellbar: Bandbreite (TZe 9/12/18 mm), Bandfarbe, Rand des Druckers (0/4/12/25 mm), Trennstriche, und ob auch AAR, RfZ, NAR und Aufsatz beschriftet werden (sonst nur das Verteilerfeld).
 - **Leere TE**: mitdrucken, nur die leeren Enden weglassen, oder gar nicht drucken (jede Gruppe direkt nebeneinander sitzender Geräte wird ein eigenes Stück).
 - **Je Schrank ein Band mit Halbschnitten**: alle Abschnitte eines Schranks hintereinander auf einem Band, Halbschnitte dazwischen.
-- **Ansicht „Schrank mit Abdeckungen“**: der Schrank von vorne mit Abdeckungen, Geräten in den Ausschnitten und den Streifen darunter.
+- **Ansicht „Schrank mit Abdeckungen“**: der Schrank von vorne mit Abdeckungen, Geräten in den Ausschnitten und den Streifen darunter; Geräte im Zählerbauch (z. B. SMGW, Steuerbox) schauen wie Hutschienengeräte durch einen Ausschnitt.
 - **Alle als PNG (ZIP)**: je Band bzw. Abschnitt ein Bild des bedruckbaren Bereichs mit 360 dpi zum Einfügen in den P-touch Editor; mit Halbschnitt in Druckreihenfolge nummeriert.
 
 ## Architektur

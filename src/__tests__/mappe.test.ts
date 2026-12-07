@@ -84,13 +84,19 @@ describe('Dokumentationsmappe', () => {
   it('enthält beim Zählerschrank den ganzen Plan, beim Verteiler nur den Teil ab der UV', () => {
     const p = parseYaml(YAML)
     const [z, v] = alleMappen(p, OPT)
-    // Zählerschrank: 2 Listen + Hauptblatt + UV-Blatt
-    expect(z.blaetter).toHaveLength(4)
+    // Zählerschrank: Geräteliste (beide Listen auf einem Blatt, A4 hoch) + Hauptblatt + UV-Blatt
+    expect(z.blaetter).toHaveLength(3)
+    expect([z.blaetter[0].breite, z.blaetter[0].hoehe]).toEqual([210, 297])
     expect(z.blaetter[0].svg).toContain('Bedienbare Geräte im Verteilerfeld')
-    expect(z.blaetter[1].svg).toContain('Geräte im Zählerfeld')
+    expect(z.blaetter[0].svg).toContain('Geräte im Zählerfeld')
+    // je Zeile im Schrank eine Gruppe, Geräte darin von links nach rechts
+    const liste = z.blaetter[0].svg
+    expect(liste).toContain('Reihe 1-2:1 · Block 1')
+    expect(liste.indexOf('>-FB1<')).toBeLessThan(liste.indexOf('>-FC5<'))
+    expect(liste).toContain('>TE 5<')
     // ganzer Plan: alle Stromkreise des Hauptblatts, die UV als Verweis
-    for (const bmk of ['-FB1', '-FC5', '-XD5', '-FC20', '-UC1']) expect(z.blaetter[2].svg, bmk).toContain(`>${bmk}<`)
-    expect(z.blaetter[3].svg).toContain('>-FC21<')
+    for (const bmk of ['-FB1', '-FC5', '-XD5', '-FC20', '-UC1']) expect(z.blaetter[1].svg, bmk).toContain(`>${bmk}<`)
+    expect(z.blaetter[2].svg).toContain('>-FC21<')
     // Verteiler: 1 Liste + UV-Blatt
     expect(v.blaetter).toHaveLength(2)
     expect(v.blaetter[0].svg).not.toContain('Geräte im Zählerfeld')
@@ -98,10 +104,10 @@ describe('Dokumentationsmappe', () => {
     expect(plan).toContain('-FC21')
     expect(plan).not.toContain('-FC5<')
     expect(plan).toContain('Übersichtsschaltplan (einpolig) · +2 UV OG')
-    // Zuführung verweist auf den Schrank, in dessen Mappe die UV steht (Zählerschrank, Blatt 3)
-    expect(plan).toMatch(/von -UC1 +\+1 S\.3-[A-F]\d/)
+    // Zuführung verweist auf den Schrank, in dessen Mappe die UV steht (Zählerschrank, Blatt 2)
+    expect(plan).toMatch(/von -UC1 +\+1 S\.2-[A-F]\d/)
     // in der Mappe des Zählerschranks verweist die UV auf das Blatt in derselben Mappe
-    expect(z.blaetter[2].svg).toMatch(/S\.4-[A-F]\d/)
+    expect(z.blaetter[1].svg).toMatch(/S\.3-[A-F]\d/)
     expect(mappe(p, 2, OPT).map((b) => b.svg)).toEqual(v.blaetter.map((b) => b.svg))
   })
 
