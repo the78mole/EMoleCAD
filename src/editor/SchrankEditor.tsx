@@ -134,8 +134,8 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
   const vorlageSetzen = (i: number, v: FeldVorlage) => feldAendern(i, (f) => {
     const warZaehlerfeld = f.vorlage !== 'verteiler' && f.vorlage !== 'leer'
     f.vorlage = v
-    // Verteilerblöcke eines Zählerfelds bleiben beim Wechsel der Zählerplatz-Bauform erhalten
-    if (v === 'verteiler') { if (!f.bloecke?.length || warZaehlerfeld) f.bloecke = [{ reihen: 4, npe: 'oben' }] } else { if (v === 'leer' || !warZaehlerfeld) delete f.bloecke; delete f.apz }
+    // Verteilerblöcke eines Zählerfelds bleiben beim Wechsel der Bauform (auch zum Verteilerfeld) erhalten
+    if (v === 'verteiler') { if (!f.bloecke?.length) f.bloecke = [{ reihen: 4, npe: 'oben' }] } else { if (v === 'leer' || !warZaehlerfeld) delete f.bloecke; delete f.apz }
     if (v === 'verteiler' || v === 'leer') { delete f.aar; delete f.nar }
   })
   const segmentNeu = () => {

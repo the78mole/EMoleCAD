@@ -169,7 +169,7 @@ function schrankAus(s: unknown, i: number): Schrank {
     }
     if (f.bloecke !== undefined && f.bloecke !== null) {
       if (v === 'leer') throw new YamlFehler(`${fw}: bloecke gibt es nur bei Verteilerfeldern und (statt aar) bei Zählerfeldern`)
-      if (zaehlerfeld && feld.aar !== undefined) throw new YamlFehler(`${fw}: entweder aar oder bloecke (Verteilerblöcke statt AAR), nicht beides`)
+      if (zaehlerfeld && f.aar !== undefined && f.aar !== null) throw new YamlFehler(`${fw}: entweder aar oder bloecke (Verteilerblöcke statt AAR), nicht beides`)
       if (!Array.isArray(f.bloecke) || !f.bloecke.length) throw new YamlFehler(`${fw}: bloecke muss eine Liste sein`)
       feld.bloecke = f.bloecke.map((b, k) => {
         if (!istObjekt(b)) throw new YamlFehler(`${fw}, Block ${k + 1} muss ein Objekt sein`)

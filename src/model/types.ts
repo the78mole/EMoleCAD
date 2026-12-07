@@ -108,7 +108,7 @@ export type NpeLage = 'oben' | 'unten' | 'keine'
 export type NarArt = 'sammelschiene' | 'hutschiene' | 'frei'
 export const NAR_ARTEN: NarArt[] = ['sammelschiene', 'hutschiene', 'frei']
 
-/** Block im Verteilerfeld: Reihen (Hutschienen) mit optionaler N/PE-Klemmleiste (zählt nicht als Zeile) */
+/** Block im Verteilerfeld bzw. über dem Zählerplatz eines Zählerfelds (statt AAR): Reihen (Hutschienen) mit optionaler N/PE-Klemmleiste (zählt nicht als Zeile) */
 export interface Block {
   reihen: number
   npe: NpeLage

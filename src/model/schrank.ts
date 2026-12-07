@@ -490,6 +490,14 @@ export function beschriftungEntfernen(p: Projekt, nr: number, e: Belegung): Proj
   return schrankErsetzen(p, nr, { ...s, belegung: (s.belegung ?? []).filter((x) => x !== e) })
 }
 
+/** Reihen über dem Zählerplatz (AAR bzw. Verteilerblöcke eines Zählerfelds) als Zeilenindizes */
+function oberreihen(zs: Zeile[]): number[] {
+  const bis = zs.findIndex((z) => z.art === 'platz' || z.bereich === 'rfz')
+  if (bis < 0) return []
+  return zs.slice(0, bis).flatMap((z, i) => (z.art === 'reihe' && (z.bereich === 'aar' || z.bereich === 'block') ? [i] : []))
+}
+const istOberbereich = (zs: Zeile[], i: number) => oberreihen(zs).includes(i)
+
 export interface Umbau { projekt: Projekt; raus: string[] }
 
 /**
@@ -504,7 +512,7 @@ export function umbauen(p: Projekt, nr: number, aendern: (s: Schrank, blockIds: 
   // Felder erhalten eine Kennung, damit Segmente umsortiert werden können
   const feldIds = s.felder.map((_, i) => i)
   const ids = s.felder.map((f) => (f.bloecke ?? []).map((_, i) => String(i)))
-  const altZeilen = alt.felder.map((f, i) => zeilen(f, alt, ids[i]).map((z) => z.schluessel))
+  const altZeilen = alt.felder.map((f, i) => zeilen(f, alt, ids[i]))
   const markiert = s.felder.map((f, i) => Object.assign(f, { __id: feldIds[i] }))
   aendern(s, ids)
   const neuIdx = new Map<number, number>()
@@ -519,11 +527,18 @@ export function umbauen(p: Projekt, nr: number, aendern: (s: Schrank, blockIds: 
     const o = ortLesen(e.ort)
     if (!o) continue
     const ni = neuIdx.get(o.seg - 1)
-    const schl = altZeilen[o.seg - 1]?.[o.zeile - 1]
+    const az = altZeilen[o.seg - 1]
+    const schl = az?.[o.zeile - 1]?.schluessel
     if (ni === undefined || schl === undefined) { raus.push(e.id ?? e.text ?? '?'); continue }
     const f = s.felder[ni]
     const bi = ids[(f as Feld & { __id?: number }).__id ?? ni] ?? []
-    const zi = zeilen(f, s, bi).findIndex((z) => z.schluessel === schl)
+    const nz = zeilen(f, s, bi)
+    let zi = nz.findIndex((z) => z.schluessel === schl)
+    // Zählerfeld: AAR ↔ Verteilerblöcke über dem Zählerplatz – Geräte wandern in die Reihe gleicher Nummer
+    if (zi < 0 && az && istOberbereich(az, o.zeile - 1)) {
+      const n = oberreihen(az).indexOf(o.zeile - 1)
+      zi = oberreihen(nz)[n] ?? -1
+    }
     if (zi < 0) { raus.push(e.id ?? e.text ?? '?'); continue }
     bel.push({ ...e, ort: ortText({ seg: ni + 1, zeile: zi + 1, teil: o.teil }) })
   }
