@@ -168,7 +168,8 @@ function schrankAus(s: unknown, i: number): Schrank {
       if (f.apz) feld.apz = true
     }
     if (f.bloecke !== undefined && f.bloecke !== null) {
-      if (v !== 'verteiler') throw new YamlFehler(`${fw}: bloecke gibt es nur bei vorlage verteiler`)
+      if (v === 'leer') throw new YamlFehler(`${fw}: bloecke gibt es nur bei Verteilerfeldern und (statt aar) bei Zählerfeldern`)
+      if (zaehlerfeld && f.aar !== undefined && f.aar !== null) throw new YamlFehler(`${fw}: entweder aar oder bloecke (Verteilerblöcke statt AAR), nicht beides`)
       if (!Array.isArray(f.bloecke) || !f.bloecke.length) throw new YamlFehler(`${fw}: bloecke muss eine Liste sein`)
       feld.bloecke = f.bloecke.map((b, k) => {
         if (!istObjekt(b)) throw new YamlFehler(`${fw}, Block ${k + 1} muss ein Objekt sein`)
@@ -366,6 +367,10 @@ function schraenkeYaml(p: Projekt): string {
       if (f.vorlage !== 'verteiler' && f.vorlage !== 'leer' && (f.aar === 0 || f.aar === 1)) x.aar = f.aar
       if (f.aufsatz && s.art === 'zaehlerschrank') x.aufsatz = 2
       if (f.vorlage !== 'verteiler' && f.vorlage !== 'leer' && f.nar && f.nar !== 'sammelschiene') x.nar = f.nar
+      if (f.vorlage !== 'verteiler' && f.vorlage !== 'leer' && f.bloecke?.length) {
+        delete x.aar
+        x.bloecke = f.bloecke.map((b) => (b.leer ? { reihen: b.reihen, leer: true } : { reihen: b.reihen, npe: b.npe }))
+      }
       if (f.vorlage === 'verteiler') {
         if (f.apz && s.art === 'zaehlerschrank') x.apz = true
         x.bloecke = (f.bloecke ?? []).map((b) => (b.leer ? { reihen: b.reihen, leer: true } : { reihen: b.reihen, npe: b.npe }))

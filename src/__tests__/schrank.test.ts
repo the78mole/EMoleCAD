@@ -106,6 +106,69 @@ describe('Schränke', () => {
     expect(() => parseYaml('schraenke: [{ nr: 1, felder: [{ vorlage: ehz, aar: 3 }] }]')).toThrow(/aar/)
   })
 
+  it('kennt Verteilerblöcke statt AAR im Zählerfeld (ältere Schränke)', () => {
+    const y = `komponenten:
+  - { id: XD1, typ: hausanschluss }
+  - { id: PG1, typ: zaehler, quelle: XD1, params: { bauform: dreipunkt } }
+  - { id: FC1, typ: ls, quelle: PG1 }
+  - { id: FC2, typ: ls, quelle: PG1 }
+schraenke:
+  - nr: 1
+    felder:
+      - vorlage: dreipunkt
+        bloecke:
+          - { reihen: 2, npe: oben }
+      - vorlage: verteiler
+        bloecke:
+          - { reihen: 2, npe: oben }
+    belegung:
+      - { ort: "1:1:1", id: FC1 }
+      - { ort: "1:2:3", id: FC2 }
+      - { ort: "1:3:1", id: PG1 }
+`
+    const p = parseYaml(y)
+    const s = p.schraenke![0]
+    const z = zeilen(s.felder[0], s)
+    expect(z.map((x) => x.bereich)).toEqual(['block', 'block', 'zaehlerfeld', 'nar'])
+    expect(z[0].npeOben).toBeGreaterThan(0)
+    expect(z[0].name).toBe('Verteilerblock 1')
+    // 2 Reihen + N/PE passen in die Höhe des AAR: Zählerfeld bleibt 1050 mm, das Verteilerfeld daneben auch
+    expect(z.reduce((a, x) => a + x.h, 0)).toBeCloseTo(1050)
+    expect(zeilen(s.felder[1], s).reduce((a, x) => a + x.h, 0)).toBeCloseTo(1050)
+    expect(schrankMeldungen(p)).toEqual([])
+    const ks = komponentenMap(p)
+    expect(pruefen(s, ks, { seg: 1, zeile: 1, teil: 1 }, { id: 'PG1' })).toMatch(/Zählerplatz/)
+    expect(fundort(p, 'FC2')?.ort).toEqual({ seg: 1, zeile: 2, teil: 3 })
+    // viele Reihen: der Bereich wächst (mind. 125 mm je Reihe), Nachbarfelder wachsen mit
+    const q = parseYaml(y.replace('- { reihen: 2, npe: oben }\n      - vorlage: verteiler', '- { reihen: 4, npe: oben }\n      - vorlage: verteiler'))
+    const t = q.schraenke![0]
+    expect(zeilen(t.felder[0], t).reduce((a, x) => a + x.h, 0)).toBeCloseTo(750 + 4 * 125 + 50)
+    // YAML: bloecke statt aar, Rundreise; beides zusammen ist ein Fehler
+    const out = toYaml(p)
+    expect(parseYaml(out).schraenke).toEqual(p.schraenke)
+    expect(() => parseYaml('schraenke: [{ nr: 1, felder: [{ vorlage: ehz, aar: 1, bloecke: [{ reihen: 2 }] }] }]')).toThrow(/entweder aar oder bloecke/)
+    expect(() => parseYaml('schraenke: [{ nr: 1, felder: [{ vorlage: leer, bloecke: [{ reihen: 2 }] }] }]')).toThrow(/bloecke/)
+    expect(() => parseYaml('schraenke: [{ nr: 1, felder: [{ vorlage: ehz, aar: 2, bloecke: [{ reihen: 2 }] }] }]')).toThrow(/entweder aar oder bloecke/)
+    // zurück zum AAR: Geräte wandern in die AAR-Reihe gleicher Nummer
+    const r = umbauen(p, 1, (x) => { delete x.felder[0].bloecke })
+    expect(r.raus).toEqual([])
+    expect(zeilen(r.projekt.schraenke![0].felder[0], r.projekt.schraenke![0]).map((x) => x.bereich)).toEqual(['aar', 'aar', 'zaehlerfeld', 'nar'])
+    expect(fundort(r.projekt, 'FC2')?.ort).toEqual({ seg: 1, zeile: 2, teil: 3 })
+    // ohne AAR passen sie nicht mehr: raus und nicht mehr eingebaut
+    const r0 = umbauen(p, 1, (x) => { delete x.felder[0].bloecke; x.felder[0].aar = 0 })
+    expect(r0.raus.sort()).toEqual(['FC1', 'FC2'])
+    expect(fundort(r0.projekt, 'FC1')).toBeUndefined()
+    expect(fundort(r0.projekt, 'FC2')).toBeUndefined()
+    expect(fundort(r0.projekt, 'PG1')?.ort).toEqual({ seg: 1, zeile: 1, teil: 1 })
+    // AAR 1 Reihe → Verteilerblöcke: das Gerät bleibt in Reihe 1
+    const a = parseYaml(y.replace('bloecke:\n          - { reihen: 2, npe: oben }\n      - vorlage: verteiler', 'aar: 1\n      - vorlage: verteiler').replace('      - { ort: "1:2:3", id: FC2 }\n', '').replace('"1:3:1", id: PG1', '"1:2:1", id: PG1'))
+    expect(schrankMeldungen(a)).toEqual([])
+    const ra = umbauen(a, 1, (x) => { delete x.felder[0].aar; x.felder[0].bloecke = [{ reihen: 2, npe: 'oben' }] })
+    expect(ra.raus).toEqual([])
+    expect(fundort(ra.projekt, 'FC1')?.ort).toEqual({ seg: 1, zeile: 1, teil: 1 })
+    expect(fundort(ra.projekt, 'PG1')?.ort).toEqual({ seg: 1, zeile: 3, teil: 1 })
+  })
+
   it('prüft Zählerplätze, Sammelschienen und Überlappung', () => {
     const p = parseYaml(YAML)
     const s = p.schraenke![0]
