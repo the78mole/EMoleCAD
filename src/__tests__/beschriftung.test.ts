@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { komponentenMap } from '../model/schrank'
 import { parseYaml } from '../model/yaml'
-import { STANDARD_BESCHRIFTUNG, abdeckungSvg, abschnitte, beschriftungsReihen, druckbaender, druckbandSvg, type BeschriftungsOptionen } from '../schematic/beschriftung'
+import { STANDARD_BESCHRIFTUNG, abdeckungSvg, optionenPruefen, abschnitte, beschriftungsReihen, druckbaender, druckbandSvg, type BeschriftungsOptionen } from '../schematic/beschriftung'
 
 const YAML = `
 projekt: { titel: Beschriftung }
@@ -80,5 +80,13 @@ describe('Beschriftungsstreifen', () => {
     const svg = abdeckungSvg(s, ks, opt()).svg
     for (const t of ['-FB1', '-FC5', '-FC9', '-PG1']) expect(svg).toContain(t)
     expect(svg).toContain('plombiert')
+  })
+})
+
+describe('Beschriftungsoptionen', () => {
+  it('übernimmt nur erlaubte Werte', () => {
+    expect(optionenPruefen({ band: 18, farbe: 'gelb', rand: 0, leer: 'enden', halbschnitt: true })).toMatchObject({ band: 18, farbe: 'gelb', rand: 0, leer: 'enden', halbschnitt: true })
+    expect(optionenPruefen({ band: '12"><script>', farbe: 'rot', rand: 7, leer: 1, ansicht: 'x', trennstriche: 'ja' })).toEqual(STANDARD_BESCHRIFTUNG)
+    expect(optionenPruefen(null)).toEqual(STANDARD_BESCHRIFTUNG)
   })
 })

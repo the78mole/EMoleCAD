@@ -2,8 +2,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { komponentenMap } from '../model/schrank'
 import type { Projekt, Schrank } from '../model/types'
 import {
-  BANDBREITEN, BANDFARBEN, RAENDER, STANDARD_BESCHRIFTUNG, abdeckungSvg, abschnitte, beschriftungsReihen, druckbaender, druckbandSvg, reiheSvg,
-  type Bandbreite, type Bandfarbe, type BeschriftungsOptionen, type LeereTe, type SvgBild,
+  ANSICHTEN, BANDBREITEN, BANDFARBEN, FARBEN, LEERE_TE, RAENDER, STANDARD_BESCHRIFTUNG, optionenPruefen, abdeckungSvg, abschnitte, beschriftungsReihen, druckbaender, druckbandSvg, reiheSvg,
+  type BeschriftungsOptionen, type SvgBild,
 } from '../schematic/beschriftung'
 import { schrankTitel } from '../schematic/schrankBlatt'
 import { svgElement } from '../schematic/svg'
@@ -14,7 +14,7 @@ const SPEICHER = 'molecad.beschriftung'
 
 function ladeOptionen(): BeschriftungsOptionen {
   try {
-    return { ...STANDARD_BESCHRIFTUNG, ...JSON.parse(localStorage.getItem(SPEICHER) ?? '{}') }
+    return optionenPruefen(JSON.parse(localStorage.getItem(SPEICHER) ?? '{}'))
   } catch {
     return STANDARD_BESCHRIFTUNG
   }
@@ -109,23 +109,21 @@ export function BeschriftungTab({ projekt }: Props) {
   return (
     <div className="beschriftung">
       <div className="bs-leiste">
-        <label>Ansicht <select value={o.ansicht} onChange={(e) => setze('ansicht', e.target.value as BeschriftungsOptionen['ansicht'])}>
-          <option value="streifen">Streifen</option>
-          <option value="schrank">Schrank mit Abdeckungen</option>
+        {/* Werte über den Index aus festen Listen, nie den Text aus dem DOM übernehmen */}
+        <label>Ansicht <select value={ANSICHTEN.findIndex((x) => x.wert === o.ansicht)} onChange={(e) => setze('ansicht', ANSICHTEN[e.target.selectedIndex].wert)}>
+          {ANSICHTEN.map((x, i) => <option key={x.wert} value={i}>{x.name}</option>)}
         </select></label>
-        <label>Band <select value={o.band} onChange={(e) => setze('band', Number(e.target.value) as Bandbreite)}>
-          {BANDBREITEN.map((b) => <option key={b} value={b}>TZe {b} mm</option>)}
+        <label>Band <select value={BANDBREITEN.indexOf(o.band)} onChange={(e) => setze('band', BANDBREITEN[e.target.selectedIndex])}>
+          {BANDBREITEN.map((b, i) => <option key={b} value={i}>TZe {b} mm</option>)}
         </select></label>
-        <label>Farbe <select value={o.farbe} onChange={(e) => setze('farbe', e.target.value as Bandfarbe)}>
-          {Object.entries(BANDFARBEN).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
+        <label>Farbe <select value={FARBEN.indexOf(o.farbe)} onChange={(e) => setze('farbe', FARBEN[e.target.selectedIndex])}>
+          {FARBEN.map((k, i) => <option key={k} value={i}>{BANDFARBEN[k].name}</option>)}
         </select></label>
-        <label>Rand <select value={o.rand} onChange={(e) => setze('rand', Number(e.target.value))}>
-          {RAENDER.map((r) => <option key={r} value={r}>{r === 0 ? '0 mm (kein Rand)' : `${r} mm`}</option>)}
+        <label>Rand <select value={RAENDER.indexOf(o.rand)} onChange={(e) => setze('rand', RAENDER[e.target.selectedIndex])}>
+          {RAENDER.map((r, i) => <option key={r} value={i}>{r === 0 ? '0 mm (kein Rand)' : `${r} mm`}</option>)}
         </select></label>
-        <label>Leere TE <select value={o.leer} onChange={(e) => setze('leer', e.target.value as LeereTe)}>
-          <option value="mitdrucken">mitdrucken</option>
-          <option value="enden">leere Enden weglassen</option>
-          <option value="stuecke">nicht drucken (Stücke)</option>
+        <label>Leere TE <select value={LEERE_TE.findIndex((x) => x.wert === o.leer)} onChange={(e) => setze('leer', LEERE_TE[e.target.selectedIndex].wert)}>
+          {LEERE_TE.map((x, i) => <option key={x.wert} value={i}>{x.name}</option>)}
         </select></label>
         <label><input type="checkbox" checked={o.halbschnitt} onChange={(e) => setze('halbschnitt', e.target.checked)} /> je Schrank ein Band mit Halbschnitten</label>
         <label><input type="checkbox" checked={o.trennstriche} onChange={(e) => setze('trennstriche', e.target.checked)} /> Trennstriche</label>

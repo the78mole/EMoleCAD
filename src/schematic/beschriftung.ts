@@ -35,10 +35,36 @@ export const STANDARD_BESCHRIFTUNG: BeschriftungsOptionen = {
 
 export const BANDBREITEN: Bandbreite[] = [9, 12, 18]
 export const RAENDER = [0, 4, 12, 25]
+export const LEERE_TE: { wert: LeereTe; name: string }[] = [
+  { wert: 'mitdrucken', name: 'mitdrucken' }, { wert: 'enden', name: 'leere Enden weglassen' }, { wert: 'stuecke', name: 'nicht drucken (Stücke)' },
+]
+export const ANSICHTEN: { wert: BeschriftungsOptionen['ansicht']; name: string }[] = [
+  { wert: 'streifen', name: 'Streifen' }, { wert: 'schrank', name: 'Schrank mit Abdeckungen' },
+]
 export const BANDFARBEN: Record<Bandfarbe, { name: string; fuellung: string }> = {
   weiss: { name: 'schwarz auf weiß', fuellung: '#fdfdfb' },
   gelb: { name: 'schwarz auf gelb', fuellung: '#f6d43a' },
   klar: { name: 'schwarz auf transparent', fuellung: '#eef1f4' },
+}
+
+export const FARBEN = Object.keys(BANDFARBEN) as Bandfarbe[]
+
+/** Nur erlaubte Werte übernehmen (z. B. aus localStorage), sonst den Standard */
+export function optionenPruefen(roh: unknown): BeschriftungsOptionen {
+  const r = (roh && typeof roh === 'object' ? roh : {}) as Record<string, unknown>
+  const aus = <T>(liste: readonly T[], v: unknown, std: T): T => liste.find((x) => x === v) ?? std
+  const ja = (v: unknown, std: boolean) => (typeof v === 'boolean' ? v : std)
+  const d = STANDARD_BESCHRIFTUNG
+  return {
+    band: aus(BANDBREITEN, r.band, d.band),
+    farbe: aus(FARBEN, r.farbe, d.farbe),
+    rand: aus(RAENDER, r.rand, d.rand),
+    leer: aus(LEERE_TE.map((x) => x.wert), r.leer, d.leer),
+    halbschnitt: ja(r.halbschnitt, d.halbschnitt),
+    trennstriche: ja(r.trennstriche, d.trennstriche),
+    zaehlerfeld: ja(r.zaehlerfeld, d.zaehlerfeld),
+    ansicht: aus(ANSICHTEN.map((x) => x.wert), r.ansicht, d.ansicht),
+  }
 }
 
 /** Bedruckbare Höhe je Bandbreite (mm, Richtwert) */
