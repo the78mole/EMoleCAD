@@ -204,7 +204,7 @@ export function analysiere(p: Projekt): Analyse {
     const phasen = n.leiter.filter((l) => l === 'L1' || l === 'L2' || l === 'L3') as Phase[]
     if (n.dc || phasen.length < 3) return
     const einphasig = n.kinder.filter((c) => {
-      if (c.def.dc || c.def.potential || c.def.hilfs) return false
+      if (c.def.dc || c.def.potential || c.def.hilfs || (c.k.typ === 'speicher' && n.k.typ === 'wechselrichter')) return false
       const kp = c.k.pole === 2 ? 1 : c.k.pole === 4 ? 3 : c.k.pole
       return (c.def.poleWaehlbar ? (kp ?? c.def.pole) : c.def.pole) === 1
     })

@@ -22,6 +22,10 @@ komponenten:
   - { id: FB14, typ: rcd, quelle: XD1, pole: 2, phase: L2 }
   - { id: FC15, typ: ls, quelle: FB14 }
   - { id: FC16, typ: ls, quelle: FB14 }
+  - { id: TB1, typ: wechselrichter, quelle: XD1 }
+  - { id: GB1, typ: speicher, quelle: TB1, pole: 1 }
+  - { id: FC17, typ: ls, quelle: TB1 }
+  - { id: FC18, typ: ls, quelle: TB1 }
 `
 
 describe('Phase auto', () => {
@@ -37,6 +41,10 @@ describe('Phase auto', () => {
   })
   it('füllt neben festen Phasen die wenig belegten auf', () => {
     expect(['FC10', 'FC11', 'FC12', 'FC13'].map(ph)).toEqual(['L1', 'L1', 'L2', 'L3'])
+  })
+  it('zählt DC-Speicher am Wechselrichter nicht mit', () => {
+    expect(a.knoten.get('GB1')!.dc).toBe(true)
+    expect(['FC17', 'FC18'].map(ph)).toEqual(['L1', 'L2'])
   })
   it('bleibt an einphasiger Zuleitung auf deren Phase', () => {
     expect(['FC15', 'FC16'].map(ph)).toEqual(['L2', 'L2'])
