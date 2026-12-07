@@ -146,6 +146,8 @@ export interface Schrank {
   /** Präfix in der Nummer beim Neu nummerieren (z. B. "0" → -FC01): Sammelschiene/APZ und
    *  Zählerplätze (Bauch, freie Plätze; Zähler selbst behalten PG1, PG2 …). Standard "0", "" = ohne. */
   praefix?: SchrankPraefix
+  /** Verteiler: zugehörige Unterverteilung im Plan (Komponenten-ID); ihr Teil des Plans kommt in die Mappe */
+  uv?: string
 }
 
 export interface SchrankPraefix { nar?: string; zaehlerplatz?: string }

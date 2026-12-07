@@ -5,10 +5,12 @@ import { erzeugeBlatt, VORLAGEN, type Blatt, type BlattLogo } from '../schematic
 import { useLogo } from '../einstellungen/logo'
 import { usePlanLogo } from '../einstellungen/planlogo'
 import { zeichnePlaene } from '../schematic/blaetter'
-import { belegt, schrankSeiten } from '../schematic/schrankBlatt'
+import { belegt, schrankSeiten, schrankTitel } from '../schematic/schrankBlatt'
+import { alleMappen, mappe, type MappenOptionen } from '../schematic/mappe'
 import type { Anordnung, Modus } from '../schematic/render'
 import { svgElement } from '../schematic/svg'
-import { dateiname, exportierePdf, herunterladen } from './export'
+import { dateiname, exportierePdf, herunterladen, pdfDaten } from './export'
+import { zip } from './zip'
 
 interface Props {
   projekt: Projekt
@@ -17,6 +19,8 @@ interface Props {
   aufgeklappt?: boolean
   /** Plan aufklappen bzw. wieder auf geteilte Ansicht zuklappen; fehlt in der reinen Leseansicht */
   onAufklappen?: () => void
+  /** Dokumentationsmappe dieses Schranks statt des Plans zeigen (Reiter „Mappen“) */
+  mappeNr?: number
 }
 
 export interface DarstellungsOptionen {
@@ -82,7 +86,7 @@ export function erzeugeBlaetter(projekt: Projekt, analyse: Analyse, d: Darstellu
   ]
 }
 
-export function PlanAnsicht({ projekt, analyse, aufgeklappt, onAufklappen }: Props) {
+export function PlanAnsicht({ projekt, analyse, aufgeklappt, onAufklappen, mappeNr }: Props) {
   const [modus, setModus] = useState<Modus>(() => lese('molecad.modus', 'einpolig'))
   const [vorlage, setVorlage] = useState<string>(() => lese('molecad.vorlage', 'a3'))
   const [farbig, setFarbig] = useState<boolean>(() => lese('molecad.farbig', true))
@@ -99,7 +103,14 @@ export function PlanAnsicht({ projekt, analyse, aufgeklappt, onAufklappen }: Pro
   const [zoom, setZoom] = useState<number | 'fit'>('fit')
   const [exportiert, setExportiert] = useState(false)
 
-  const blaetter = useMemo(() => erzeugeBlaetter(projekt, analyse, { vorlage, farbig, anordnung, tabelle, abgaenge, logo, schraenke: schraenke && hatSchraenke }, [modus]), [projekt, analyse, vorlage, farbig, anordnung, tabelle, abgaenge, logo, modus, schraenke, hatSchraenke])
+  const mappenSchrank = mappeNr === undefined ? undefined : projekt.schraenke?.find((s) => s.nr === mappeNr)
+  /** Mappen sind immer in der Anordnung „Einspeisung links“ (nur dort gibt es eigene UV-Blätter) */
+  const mappenOpt = (modi: Modus[]): MappenOptionen => ({ vorlage: VORLAGEN.find((x) => x.id === vorlage) ?? VORLAGEN[0], modi, farbig, tabelle, maxAbgaenge: maxAbgaenge({ vorlage, abgaenge }), logo })
+  const blaetter = useMemo(() => (mappenSchrank
+    ? mappe(projekt, mappenSchrank.nr, mappenOpt([modus]))
+    : erzeugeBlaetter(projekt, analyse, { vorlage, farbig, anordnung, tabelle, abgaenge, logo, schraenke: schraenke && hatSchraenke }, [modus])),
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- mappenOpt hängt nur von vorlage, farbig, tabelle, abgaenge und logo ab
+  [projekt, analyse, vorlage, farbig, anordnung, tabelle, abgaenge, logo, modus, schraenke, hatSchraenke, mappenSchrank])
   const [blattWahl, setBlattWahl] = useState(0)
   const blattNr = Math.min(blattWahl, blaetter.length - 1)
   const blatt = blaetter[blattNr]
@@ -107,8 +118,29 @@ export function PlanAnsicht({ projekt, analyse, aufgeklappt, onAufklappen }: Pro
   const pdf = async (beide: boolean) => {
     setExportiert(true)
     try {
-      const blaetter = erzeugeBlaetter(projekt, analyse, d, beide ? ['einpolig', 'allpolig'] : [modus])
+      const modi: Modus[] = beide ? ['einpolig', 'allpolig'] : [modus]
+      if (mappenSchrank) {
+        await exportierePdf(mappe(projekt, mappenSchrank.nr, mappenOpt(modi)), mappenDatei(mappenSchrank.nr, mappenSchrank.name))
+        return
+      }
+      const blaetter = erzeugeBlaetter(projekt, analyse, d, modi)
       await exportierePdf(blaetter, dateiname(projekt.projekt.titel, 'pdf'))
+    } catch (e) {
+      alert('PDF-Export fehlgeschlagen: ' + (e as Error).message)
+    } finally {
+      setExportiert(false)
+    }
+  }
+
+  const mappenDatei = (nr: number, name?: string) => dateiname(`${projekt.projekt.titel ?? 'Plan'}_Mappe_${nr}${name ? '_' + name : ''}`, 'pdf')
+  /** Alle Mappen, je Schrank ein PDF, zusammen in einem ZIP (ein Download, den der Browser nicht blockiert) */
+  const allePdf = async (beide: boolean) => {
+    setExportiert(true)
+    try {
+      const dateien = []
+      for (const m of alleMappen(projekt, mappenOpt(beide ? ['einpolig', 'allpolig'] : [modus]))) dateien.push({ name: mappenDatei(m.schrank.nr, m.schrank.name), daten: await pdfDaten(m.blaetter) })
+      const archiv = zip(dateien)
+      herunterladen(new Uint8Array(archiv), dateiname(`${projekt.projekt.titel ?? 'Plan'}_Mappen`, 'zip'), 'application/zip')
     } catch (e) {
       alert('PDF-Export fehlgeschlagen: ' + (e as Error).message)
     } finally {
@@ -197,16 +229,17 @@ export function PlanAnsicht({ projekt, analyse, aufgeklappt, onAufklappen }: Pro
         <select value={vorlage} onChange={(e) => { setVorlage(e.target.value); schreibe('molecad.vorlage', e.target.value) }} title="Blattvorlage">
           {VORLAGEN.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
         </select>
-        <select value={anordnung} onChange={(e) => { const v = e.target.value as Anordnung; setAnordnung(v); schreibe('molecad.anordnung', v) }} title="Anordnung des Plans">
+        {mappenSchrank && <span className="mappen-name" title="Dokumentationsmappe (Reiter Mappen)">Mappe {schrankTitel(mappenSchrank)}</span>}
+        {!mappenSchrank && <select value={anordnung} onChange={(e) => { const v = e.target.value as Anordnung; setAnordnung(v); schreibe('molecad.anordnung', v) }} title="Anordnung des Plans">
           <option value="hager">Einspeisung links, Spalten</option>
           <option value="baum">Baum von oben</option>
-        </select>
-        {anordnung === 'hager' && (
+        </select>}
+        {(anordnung === 'hager' || mappenSchrank) && (
           <label className="check" title="Stromkreistabelle unter dem Plan">
             <input type="checkbox" checked={tabelle} onChange={(e) => { setTabelle(e.target.checked); schreibe('molecad.tabelle', e.target.checked) }} /> Tabelle
           </label>
         )}
-        {anordnung === 'hager' && (
+        {(anordnung === 'hager' || mappenSchrank) && (
           <select value={String(abgaenge)} onChange={(e) => { const v = e.target.value === 'auto' ? 'auto' : Number(e.target.value); setAbgaenge(v); schreibe('molecad.abgaenge', v) }} title="Stromkreise je Blatt: Danach geht der Plan auf einem Folgeblatt weiter (umgebrochen wird an ganzen Teilbäumen, z.B. einem FI)">
             <option value="auto">Stromkreise/Blatt: auto ({maxAbgaenge({ vorlage, abgaenge: 'auto' }) || 'alle'})</option>
             {ABGAENGE_WAHL.map((n) => <option key={n} value={n}>{n} je Blatt</option>)}
@@ -216,7 +249,7 @@ export function PlanAnsicht({ projekt, analyse, aufgeklappt, onAufklappen }: Pro
         <label className="check" title="Leiterfarben im allpoligen Plan; im einpoligen Plan N/PE-Marken und Potentialausgleich grün">
           <input type="checkbox" checked={farbig} onChange={(e) => { setFarbig(e.target.checked); schreibe('molecad.farbig', e.target.checked) }} /> Farbig
         </label>
-        {hatSchraenke && (
+        {hatSchraenke && !mappenSchrank && (
           <label className="check" title="Frontansicht und Beschriftungsstreifen (1:1) je Schrank als weitere Blätter, auch im PDF">
             <input type="checkbox" checked={schraenke} onChange={(e) => { setSchraenke(e.target.checked); schreibe('molecad.schrankblaetter', e.target.checked) }} /> Schränke
           </label>
@@ -227,7 +260,7 @@ export function PlanAnsicht({ projekt, analyse, aufgeklappt, onAufklappen }: Pro
           <button onClick={() => { const z = istZoom(); zoomSetzen(begrenze(z * 1.25, z)) }} title="Vergrößern (Strg+Mausrad)">+</button>
         </div>
         {blaetter.length > 1 && (
-          <div className="segment klein" title="Blatt (weitere Zählerstränge und Folgeblätter)">
+          <div className="segment klein" title={mappenSchrank ? 'Blatt der Mappe' : 'Blatt (weitere Zählerstränge und Folgeblätter)'}>
             {blaetter.map((_, i) => (
               <button key={i} className={i === blattNr ? 'aktiv' : ''} onClick={() => setBlattWahl(i)}>Blatt {i + 1}</button>
             ))}
@@ -236,7 +269,8 @@ export function PlanAnsicht({ projekt, analyse, aufgeklappt, onAufklappen }: Pro
         <span className="spacer" />
         <button onClick={() => herunterladen(blatt.svg, dateiname(projekt.projekt.titel + '_' + modus + (blaetter.length > 1 ? `_blatt${blattNr + 1}` : ''), 'svg'), 'image/svg+xml')}>SVG</button>
         <button onClick={() => pdf(false)} disabled={exportiert}>PDF</button>
-        <button className="primaer" onClick={() => pdf(true)} disabled={exportiert}>{exportiert ? 'Exportiere…' : 'PDF (beide Pläne)'}</button>
+        <button className={mappenSchrank ? '' : 'primaer'} onClick={() => pdf(true)} disabled={exportiert}>{exportiert ? 'Exportiere…' : 'PDF (beide Pläne)'}</button>
+        {mappenSchrank && <button className="primaer" onClick={() => void allePdf(false)} disabled={exportiert} title={`Je Schrank ein PDF mit dem ${modus === 'einpolig' ? 'einpoligen' : 'allpoligen'} Plan, zusammen als ZIP`}>Alle Mappen (ZIP)</button>}
       </div>
       {planLogo.fehler && <div className="plan-hinweis" role="status">{planLogo.fehler} Im Schriftfeld steht solange das Logo aus den Einstellungen.</div>}
       <div className="plan-flaeche" ref={flaeche}>

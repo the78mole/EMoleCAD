@@ -132,6 +132,10 @@ function schrankAus(s: unknown, i: number): Schrank {
     }
     if (Object.keys(pr).length) out.praefix = pr
   }
+  if (s.uv !== undefined && s.uv !== null && s.uv !== '') {
+    if (art !== 'verteiler') throw new YamlFehler(`${wo}: uv gibt es nur bei Verteilern (der Zählerschrank enthält den ganzen Plan)`)
+    out.uv = String(s.uv)
+  }
   if (!Array.isArray(s.felder) || !s.felder.length) throw new YamlFehler(`${wo}: "felder" muss eine Liste mit mindestens einem Feld sein`)
   out.felder = s.felder.map((f, j): Feld => {
     const fw = `${wo}, Feld ${j + 1}`
@@ -346,6 +350,7 @@ function schraenkeYaml(p: Projekt): string {
     o.art = s.art
     if (s.art === 'verteiler' && s.te !== undefined) o.te = s.te
     if (s.praefix && Object.keys(s.praefix).length) o.praefix = s.praefix
+    if (s.art === 'verteiler' && s.uv) o.uv = s.uv
     o.felder = s.felder.map((f) => {
       const x: Record<string, unknown> = { vorlage: f.vorlage }
       if (f.vorlage !== 'verteiler' && f.vorlage !== 'leer' && f.aar === 1) x.aar = 1

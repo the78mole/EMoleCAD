@@ -49,6 +49,8 @@ export interface TypDef {
   /** Piktogramm in Bibliothek und Knoten, wenn es vom Schaltzeichen abweicht */
   icon?: SymbolArt
   params: ParamDef[]
+  /** Vom Betreiber bedienbar (Schalthebel, Taste): steht in der Geräteliste der Dokumentationsmappe */
+  bedienbar?: boolean
   /** Hat eine Kommunikationsschnittstelle (Datenverbindungen möglich) */
   daten?: boolean
   /** Kann an den Potentialausgleich angeschlossen werden */
@@ -169,13 +171,13 @@ export const BIBLIOTHEK: TypDef[] = [
     kurz: (p) => [n(p.uebersetzung), p.klasse ? `Kl. ${p.klasse}` : '', p.buerde ? `${p.buerde} VA` : ''].filter(Boolean).join(', '),
   },
   {
-    typ: 'sls', label: 'SLS-Schalter', kategorie: 'Schutz', bmk: 'FC', farbe: '#ef4444',
+    typ: 'sls', bedienbar: true, label: 'SLS-Schalter', kategorie: 'Schutz', bmk: 'FC', farbe: '#ef4444',
     pole: 3, poleWaehlbar: false, kinder: true, durchgang: true, symbol: 'sls',
     params: [{ key: 'nennstrom', label: 'Nennstrom', art: 'zahl', einheit: 'A', standard: 35 }],
     kurz: (p) => `SLS E ${n(p.nennstrom)}A`,
   },
   {
-    typ: 'trennschalter', daten: true, label: 'Lasttrennschalter', kategorie: 'Schutz', bmk: 'QB', farbe: '#f97316',
+    typ: 'trennschalter', bedienbar: true, daten: true, label: 'Lasttrennschalter', kategorie: 'Schutz', bmk: 'QB', farbe: '#f97316',
     pole: 3, poleWaehlbar: true, nSchaltbar: true, kinder: true, durchgang: true, symbol: 'trenner',
     params: [{ key: 'nennstrom', label: 'Nennstrom', art: 'zahl', einheit: 'A', standard: 63 }],
     kurz: (p) => `${n(p.nennstrom)}A`,
@@ -184,7 +186,7 @@ export const BIBLIOTHEK: TypDef[] = [
     // Netz-/Ersatzstrom-Umschalter: Eingang I = quelle (Netz), Eingang II = ersatzquelle.
     // Kennbuchstaben IEC 81346-2: Hand-Lasttrennumschalter wie Lasttrennschalter QB,
     // motorischer/automatischer Umschalter (ATS) wie Schütz/Leistungsschalter QA
-    typ: 'lastumschalter', daten: true, label: 'Lastumschalter (Netz/Ersatz)', kategorie: 'Schutz', bmk: 'QB', farbe: '#d97706',
+    typ: 'lastumschalter', bedienbar: true, daten: true, label: 'Lastumschalter (Netz/Ersatz)', kategorie: 'Schutz', bmk: 'QB', farbe: '#d97706',
     bmkAus: (p) => (p.antrieb === 'Motor' ? 'QA' : 'QB'),
     pole: 3, poleWaehlbar: true, nSchaltbar: true, zweiEingaenge: true, kinder: true, durchgang: true, symbol: 'umschalter',
     params: [
@@ -207,7 +209,7 @@ export const BIBLIOTHEK: TypDef[] = [
     kurz: (p) => `${n(p.nennstrom)}A${p.antrieb === 'Motor' ? ' motorisch' : ''}`,
   },
   {
-    typ: 'sicherung', label: 'Schmelzsicherung', kategorie: 'Schutz', bmk: 'FC', farbe: '#f59e0b',
+    typ: 'sicherung', bedienbar: true, label: 'Schmelzsicherung', kategorie: 'Schutz', bmk: 'FC', farbe: '#f59e0b',
     pole: 3, poleWaehlbar: true, kinder: true, durchgang: true, symbol: 'sicherung',
     params: [
       { key: 'nennstrom', label: 'Nennstrom', art: 'zahl', einheit: 'A', standard: 35 },
@@ -216,7 +218,7 @@ export const BIBLIOTHEK: TypDef[] = [
     kurz: (p) => `${n(p.bauform)} ${n(p.nennstrom)}A`,
   },
   {
-    typ: 'rcd', label: 'FI-Schutzschalter (RCD)', kategorie: 'Schutz', bmk: 'FB', farbe: '#8b5cf6',
+    typ: 'rcd', bedienbar: true, label: 'FI-Schutzschalter (RCD)', kategorie: 'Schutz', bmk: 'FB', farbe: '#8b5cf6',
     pole: 3, poleWaehlbar: true, kinder: true, durchgang: true, symbol: 'rcd',
     params: [
       { key: 'nennstrom', label: 'Nennstrom', art: 'zahl', einheit: 'A', standard: 40 },
@@ -226,7 +228,7 @@ export const BIBLIOTHEK: TypDef[] = [
     kurz: (p) => `${n(p.nennstrom)}A/${n(p.fehlerstrom)}mA Typ ${n(p.rcdtyp)}`,
   },
   {
-    typ: 'ls', label: 'Leitungsschutzschalter (LS)', kategorie: 'Schutz', bmk: 'FC', farbe: '#dc2626',
+    typ: 'ls', bedienbar: true, label: 'Leitungsschutzschalter (LS)', kategorie: 'Schutz', bmk: 'FC', farbe: '#dc2626',
     pole: 1, poleWaehlbar: true, kinder: true, durchgang: true, symbol: 'ls',
     params: [
       { key: 'charakteristik', label: 'Charakteristik', art: 'auswahl', optionen: ['B', 'C', 'D'], standard: 'B' },
@@ -235,7 +237,7 @@ export const BIBLIOTHEK: TypDef[] = [
     kurz: (p) => `${n(p.charakteristik)}${n(p.nennstrom)}`,
   },
   {
-    typ: 'rcbo', label: 'FI/LS (RCBO)', kategorie: 'Schutz', bmk: 'FB', farbe: '#a855f7',
+    typ: 'rcbo', bedienbar: true, label: 'FI/LS (RCBO)', kategorie: 'Schutz', bmk: 'FB', farbe: '#a855f7',
     pole: 1, poleWaehlbar: true, kinder: true, durchgang: true, symbol: 'rcbo',
     params: [
       { key: 'charakteristik', label: 'Charakteristik', art: 'auswahl', optionen: ['B', 'C'], standard: 'B' },
@@ -247,7 +249,7 @@ export const BIBLIOTHEK: TypDef[] = [
   },
   {
     // Eltako ES12, Hager EPN … : Strompfad wie ein LS, Tastereingänge (A1/A2) vorerst nicht dargestellt
-    typ: 'stromstoss', label: 'Stromstoßschalter', kategorie: 'Schalten', bmk: 'QA', farbe: '#0d9488',
+    typ: 'stromstoss', bedienbar: true, label: 'Stromstoßschalter', kategorie: 'Schalten', bmk: 'QA', farbe: '#0d9488',
     pole: 1, poleWaehlbar: true, kinder: true, durchgang: true, symbol: 'stromstoss',
     params: [
       { key: 'nennstrom', label: 'Bemessungsstrom', art: 'zahl', einheit: 'A', standard: 16 },
@@ -257,7 +259,7 @@ export const BIBLIOTHEK: TypDef[] = [
   },
   {
     // Eltako TLZ12, Hager EMN … : Strompfad wie ein LS, Tastereingänge vorerst nicht dargestellt
-    typ: 'treppenlicht', label: 'Treppenlichtautomat', kategorie: 'Schalten', bmk: 'QA', farbe: '#0f766e',
+    typ: 'treppenlicht', bedienbar: true, label: 'Treppenlichtautomat', kategorie: 'Schalten', bmk: 'QA', farbe: '#0f766e',
     pole: 1, poleWaehlbar: true, kinder: true, durchgang: true, symbol: 'treppenlicht',
     params: [
       { key: 'nennstrom', label: 'Bemessungsstrom', art: 'zahl', einheit: 'A', standard: 16 },

@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest'
+import { analysiere } from '../model/analyse'
+import { aktualisieren, entfernen } from '../model/ops'
+import { schrankMeldungen } from '../model/schrank'
+import { parseYaml, toYaml } from '../model/yaml'
+import { VORLAGEN } from '../schematic/blatt'
+import { alleMappen, mappe, mappenListen, type MappenOptionen } from '../schematic/mappe'
+
+const YAML = `
+projekt: { titel: Mappen }
+netz: { form: TN-C-S, spannung: 400, frequenz: 50 }
+komponenten:
+  - { id: XD1, typ: hausanschluss }
+  - { id: WD1, typ: sammelschiene, quelle: XD1 }
+  - { id: FA1, typ: spd, quelle: WD1 }
+  - { id: FC1, typ: sls, quelle: WD1, params: { nennstrom: 50 } }
+  - { id: PG1, typ: zaehler, quelle: FC1 }
+  - { id: XD2, typ: hlak, quelle: PG1 }
+  - { id: FB1, typ: rcd, name: FI EG, quelle: XD2 }
+  - { id: FC5, typ: ls, quelle: FB1, phase: L1, params: { charakteristik: B, nennstrom: 16 } }
+  - { id: XD5, typ: verbraucher, name: Steckdosen Küche, quelle: FC5, params: { verwendung: Steckdosen } }
+  - { id: XD9, typ: klemmleiste, quelle: FB1 }
+  - { id: FC20, typ: ls, quelle: XD2, pole: 3, params: { charakteristik: B, nennstrom: 32 } }
+  - { id: UC1, typ: unterverteilung, name: UV OG, quelle: FC20 }
+  - { id: FB10, typ: rcd, name: FI OG, quelle: UC1 }
+  - { id: FC21, typ: ls, quelle: FB10, phase: L1 }
+  - { id: XD21, typ: verbraucher, name: Steckdosen Büro, quelle: FC21, params: { verwendung: Steckdosen } }
+schraenke:
+  - nr: 1
+    name: Zählerschrank
+    art: zaehlerschrank
+    felder:
+      - { vorlage: ehz }
+      - { vorlage: verteiler, bloecke: [{ reihen: 4, npe: oben }] }
+    belegung:
+      - { ort: "1:4:1", id: PG1 }
+      - { ort: "1:5:1", id: FC1 }
+      - { ort: "1:5:4", id: FA1 }
+      - { ort: "2:1:1", id: FB1 }
+      - { ort: "2:1:5", id: FC5 }
+      - { ort: "2:1:6", id: XD9 }
+      - { ort: "2:2:1", id: FC20 }
+  - nr: 2
+    name: UV OG
+    art: verteiler
+    uv: UC1
+    felder:
+      - { vorlage: verteiler, bloecke: [{ reihen: 2, npe: oben }] }
+    belegung:
+      - { ort: "1:1:1", id: FB10 }
+      - { ort: "1:1:5", id: FC21 }
+`
+
+const OPT: MappenOptionen = { vorlage: VORLAGEN[0], modi: ['einpolig'], farbig: false, tabelle: true, maxAbgaenge: 16 }
+
+describe('Dokumentationsmappe', () => {
+  it('liest und schreibt die Unterverteilung eines Verteilers', () => {
+    const p = parseYaml(YAML)
+    expect(p.schraenke![1].uv).toBe('UC1')
+    expect(parseYaml(toYaml(p)).schraenke![1].uv).toBe('UC1')
+    expect(() => parseYaml('schraenke: [{ nr: 1, art: zaehlerschrank, uv: UC1, felder: [{ vorlage: ehz }] }]')).toThrow(/uv gibt es nur bei Verteilern/)
+    const ohne = parseYaml(YAML.replace('uv: UC1', 'uv: UC9'))
+    expect(schrankMeldungen(ohne).map((m) => m.text)).toContain('Schrank 2: Unterverteilung "UC9" gibt es nicht im Plan')
+  })
+
+  it('führt Umbenennen und Löschen der Unterverteilung nach', () => {
+    const p = parseYaml(YAML)
+    const uc = p.komponenten.find((k) => k.id === 'UC1')!
+    expect(aktualisieren(p, 'UC1', { ...uc, id: 'UC7' }).schraenke![1].uv).toBe('UC7')
+    expect(entfernen(p, ['UC1']).schraenke![1].uv).toBeUndefined()
+  })
+
+  it('listet im Verteilerfeld nur bedienbare Geräte, im Zählerfeld alle', () => {
+    const p = parseYaml(YAML)
+    const l = mappenListen(p, analysiere(p), p.schraenke![0])
+    // Klemmleiste ist nicht bedienbar
+    expect(l.verteiler.map((z) => z.bmk)).toEqual(['-FB1', '-FC5', '-FC20'])
+    const fc5 = l.verteiler[1]
+    expect(fc5).toMatchObject({ ort: '1-2:1:5', geraet: 'Leitungsschutzschalter (LS)', kenndaten: 'B16', bezeichnung: 'Steckdosen Küche', fi: '-FB1' })
+    expect(l.verteiler[2].bezeichnung).toBe('UV OG')
+    expect(l.zaehler.map((z) => z.bmk)).toEqual(['-PG1', '-FC1', '-FA1'])
+  })
+
+  it('enthält beim Zählerschrank den ganzen Plan, beim Verteiler nur den Teil ab der UV', () => {
+    const p = parseYaml(YAML)
+    const [z, v] = alleMappen(p, OPT)
+    // Zählerschrank: 2 Listen + Hauptblatt + UV-Blatt
+    expect(z.blaetter).toHaveLength(4)
+    expect(z.blaetter[0].svg).toContain('Bedienbare Geräte im Verteilerfeld')
+    expect(z.blaetter[1].svg).toContain('Geräte im Zählerfeld')
+    // ganzer Plan: alle Stromkreise des Hauptblatts, die UV als Verweis
+    for (const bmk of ['-FB1', '-FC5', '-XD5', '-FC20', '-UC1']) expect(z.blaetter[2].svg, bmk).toContain(`>${bmk}<`)
+    expect(z.blaetter[3].svg).toContain('>-FC21<')
+    // Verteiler: 1 Liste + UV-Blatt
+    expect(v.blaetter).toHaveLength(2)
+    expect(v.blaetter[0].svg).not.toContain('Geräte im Zählerfeld')
+    const plan = v.blaetter[1].svg
+    expect(plan).toContain('-FC21')
+    expect(plan).not.toContain('-FC5<')
+    expect(plan).toContain('Übersichtsschaltplan (einpolig) · +2 UV OG')
+    // Zuführung verweist auf den Schrank, in dessen Mappe die UV steht (Zählerschrank, Blatt 3)
+    expect(plan).toMatch(/von -UC1 +\+1 S\.3-[A-F]\d/)
+    // in der Mappe des Zählerschranks verweist die UV auf das Blatt in derselben Mappe
+    expect(z.blaetter[2].svg).toMatch(/S\.4-[A-F]\d/)
+    expect(mappe(p, 2, OPT).map((b) => b.svg)).toEqual(v.blaetter.map((b) => b.svg))
+  })
+
+  it('legt die UV des Verteilers auch ohne eigenesBlatt auf ein eigenes Blatt', () => {
+    const p = parseYaml(YAML.replace('name: UV OG, quelle: FC20 }', 'name: UV OG, quelle: FC20, params: { eigenesBlatt: false } }'))
+    expect(mappe(p, 2, OPT)).toHaveLength(2)
+  })
+
+  it('warnt, wenn eine Unterverteilung zu zwei Verteilern gehört', () => {
+    const p = parseYaml(YAML + `  - nr: 3
+    art: verteiler
+    uv: UC1
+    felder: [{ vorlage: verteiler }]
+`)
+    expect(schrankMeldungen(p).map((m) => m.text)).toContain('Schrank 3: Unterverteilung "UC1" gehört schon zu Schrank 2')
+  })
+
+  it('nennt ohne Zählerschrank nie den eigenen Schrank als Ziel', () => {
+    // Speisender LS im selben Verteiler, aber nicht in seiner Mappe; kein Zählerschrank als Rückfall
+    const y = YAML.replace(/  - nr: 1\n[\s\S]*?(?=  - nr: 2)/, '').replace('      - { ort: "1:1:5", id: FC21 }', '      - { ort: "1:1:5", id: FC21 }\n      - { ort: "1:2:1", id: FC20 }')
+    const p = parseYaml(y)
+    const plan = mappe(p, 2, OPT)[1].svg
+    const zu = plan.match(/>von -UC1[^<]*</)?.[0]
+    expect(zu).toBeDefined()
+    expect(zu).not.toContain('+')
+  })
+
+  it('zeigt einen Verteiler ohne Unterverteilung nur mit Liste', () => {
+    const p = parseYaml(YAML.replace('    uv: UC1\n', ''))
+    expect(mappe(p, 2, OPT)).toHaveLength(1)
+  })
+})

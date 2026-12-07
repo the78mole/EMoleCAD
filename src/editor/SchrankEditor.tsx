@@ -484,6 +484,20 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
                 }} />
             </label>
           ))}
+          {schrank.art === 'verteiler' && (
+            <label title="Unterverteilung im Plan, zu der dieser Verteiler gehört: Ihr Teil des Plans kommt in die Dokumentationsmappe">
+              Unterverteilung{' '}
+              <select value={schrank.uv ?? ''} onChange={(ev) => schrankSetzen({ uv: ev.target.value || undefined })}>
+                <option value="">– keine –</option>
+                {schrank.uv && !projekt.komponenten.some((k) => k.id === schrank.uv && k.typ === 'unterverteilung') && <option value={schrank.uv}>{schrank.uv} (fehlt im Plan)</option>}
+                {projekt.komponenten.filter((k) => k.typ === 'unterverteilung').map((k) => {
+                  // eine UV gehört zu genau einem Verteiler
+                  const anderer = schraenke.find((x, i) => i !== idx && x.uv === k.id)
+                  return <option key={k.id} value={k.id} disabled={!!anderer}>{k.id}{k.name ? ` ${k.name}` : ''}{anderer ? ` (Schrank ${anderer.nr})` : ''}</option>
+                })}
+              </select>
+            </label>
+          )}
           {schrank.art === 'verteiler' && <label>TE je Reihe <input type="number" min={1} max={48} value={teN} onChange={(ev) => teSetzen(Number(ev.target.value))} style={{ width: 60 }} /></label>}
           <span className="spacer" />
           <button className="sg-loeschen" onClick={schrankLoeschen}>Schrank löschen</button>

@@ -297,6 +297,16 @@ schraenke:
 - Einbau-Eigenschaften stehen in `params` der Komponente: `te` (Breite), `bauform` (Zähler: `ehz`, `dreipunkt`, `hutschiene`), bei Klemmleisten `klemmenbreite`, `endklemmen`, `endklemmeBreite`, `abdeckplatten`, `abdeckplattenAn` (z. B. `"3 6 9"`), `abdeckplatteDicke`.
 - In der Planansicht hängt **Schränke** je belegtem Schrank weitere Blätter an, auch im PDF: die Frontansicht im üblichen Maßstab (1:5, 1:10 …, passend zur Blattvorlage) mit Zeilennummern, Kennzeichen und Kurzangabe, danach die **Beschriftungsstreifen** je belegter Reihe im Maßstab 1:1 (Höhe 12 mm, Striche im TE-Raster 17,5 mm, Etikettengrenzen an den Gerätekanten). Zu breite Reihen werden an ganzen TE geteilt. Beim Drucken „Tatsächliche Größe“ wählen. `npm run render-schraenke -- projekt.yaml ordner [a3|a4]` erzeugt die Blätter als SVG.
 
+### Dokumentationsmappen
+
+Im Reiter **Mappen** gibt es je Schrank eine Dokumentationsmappe; rechts steht ihre Vorschau, darüber der PDF-Export (gewählte Mappe, beide Pläne, oder **Alle Mappen als PDF**, je Schrank eine Datei).
+
+- Blatt 1: die **bedienbaren Geräte im Verteilerfeld** in Einbaureihenfolge mit Ort (`1-2:3:5`), BMK, Gerät, Kenndaten, Stromkreis bzw. Bezeichnung und vorgeschaltetem FI. Bedienbar ist ein Gerätetyp, wenn er in der Bibliothek `bedienbar` hat (derzeit LS, FI, FI/LS, SLS, Lasttrennschalter, Lastumschalter, Schmelzsicherung, Stromstoßschalter, Treppenlichtautomat).
+- Beim Zählerschrank danach **alle Geräte im Zählerfeld** (AAR, RfZ, Zählerplätze, Sammelschienen, APZ, Aufsatz).
+- Danach die Pläne: Der **Zählerschrank** bekommt den ganzen Plan, ein **Verteiler** nur den Teil ab seiner Unterverteilung samt untergeordneten Verteilungen. Die Unterverteilung wird am Verteiler gewählt (Reiter Schränke, im YAML `uv: UC1`); sie steht in den Mappen immer auf einem eigenen Blatt.
+- Querverweise auf Blätter außerhalb der Mappe nennen den Schrank und das Blatt in dessen Mappe, z. B. „von -UC1 +1 S.3-D3“.
+- Die Mappen nutzen Blattvorlage, Stromkreise je Blatt, Tabelle und Farbe aus der Planansicht, immer mit der Anordnung „Einspeisung links“.
+
 ## Architektur
 
 ```

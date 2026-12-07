@@ -2,6 +2,17 @@ import type { Blatt } from '../schematic/blatt'
 import { pdfText, svgElement } from '../schematic/svg'
 
 export async function exportierePdf(blaetter: Blatt[], dateiname: string) {
+  const doc = await pdfDokument(blaetter)
+  doc.save(dateiname)
+}
+
+/** PDF als Bytes, z. B. für ein ZIP-Archiv mehrerer Mappen */
+export async function pdfDaten(blaetter: Blatt[]): Promise<Uint8Array> {
+  const doc = await pdfDokument(blaetter)
+  return new Uint8Array(doc.output('arraybuffer'))
+}
+
+async function pdfDokument(blaetter: Blatt[]) {
   const { jsPDF } = await import('jspdf')
   await import('svg2pdf.js')
   const erst = blaetter[0]
@@ -23,15 +34,18 @@ export async function exportierePdf(blaetter: Blatt[], dateiname: string) {
     halter.remove()
   }
   doc.setProperties({ creator: 'EMoleCAD' })
-  doc.save(dateiname)
+  return doc
 }
 
-export function herunterladen(inhalt: string, dateiname: string, mime: string) {
+export function herunterladen(inhalt: string | Uint8Array<ArrayBuffer>, dateiname: string, mime: string) {
   const url = URL.createObjectURL(new Blob([inhalt], { type: mime }))
   const a = document.createElement('a')
   a.href = url
   a.download = dateiname
+  // im Dokument, damit alle Browser den Dateinamen übernehmen
+  document.body.appendChild(a)
   a.click()
+  a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 

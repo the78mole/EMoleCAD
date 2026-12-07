@@ -6,6 +6,7 @@ import type { Projekt } from './model/types'
 import { leeresProjekt, parseYaml, toYaml, YamlFehler, yamlLogoSetzen } from './model/yaml'
 import { NodeEditor } from './editor/NodeEditor'
 import { SchrankEditor } from './editor/SchrankEditor'
+import { MappenTab } from './ui/MappenTab'
 import { PlanAnsicht } from './ui/PlanAnsicht'
 import { YamlEditor } from './ui/YamlEditor'
 import { dateiname } from './ui/export'
@@ -63,13 +64,19 @@ function sicherParsen(t: string): Projekt {
   }
 }
 
-type Tab = 'grafisch' | 'yaml' | 'schraenke'
+type Tab = 'grafisch' | 'yaml' | 'schraenke' | 'mappen'
 
 export default function App() {
   const [yamlText, setYamlText] = useState(startText)
   const [projekt, setProjekt] = useState<Projekt>(() => sicherParsen(yamlText))
   const [fehler, setFehler] = useState<{ text: string; zeile?: number }>()
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem('molecad.tab') as Tab) || 'grafisch')
+  /** Im Reiter „Mappen“ gewählter Schrank */
+  const [mappeWahl, setMappeWahl] = useState<number | undefined>(() => Number(localStorage.getItem('molecad.mappe')) || undefined)
+  const mappeWaehlen = (nr: number) => {
+    setMappeWahl(nr)
+    try { localStorage.setItem('molecad.mappe', String(nr)) } catch { /* egal */ }
+  }
   const [links, setLinks] = useState(() => Number(localStorage.getItem('molecad.split')) || 55)
   const [eingeklappt, setEingeklappt] = useState<'keins' | 'editor' | 'plan'>(() => (localStorage.getItem('molecad.eingeklappt') as 'keins' | 'editor' | 'plan') || 'keins')
   const klappe = (w: 'keins' | 'editor' | 'plan') => {
@@ -94,6 +101,8 @@ export default function App() {
   const ansichtAnalyse = useMemo(() => (ansicht ? analysiere(ansicht.projekt) : undefined), [ansicht])
 
   const analyse = useMemo(() => analysiere(projekt), [projekt])
+  // gewählter Schrank, sonst der erste (z. B. nach dem Löschen des gewählten)
+  const mappeNr = projekt.schraenke?.some((s) => s.nr === mappeWahl) ? mappeWahl : [...(projekt.schraenke ?? [])].sort((a, b) => a.nr - b.nr)[0]?.nr
 
   const speichern = (t: string) => {
     try { localStorage.setItem(SPEICHER, t) } catch { /* voll/privat */ }
@@ -392,6 +401,7 @@ export default function App() {
               )}
               <button className={tab === 'grafisch' ? 'aktiv' : ''} onClick={() => tabWechsel('grafisch')}>Grafischer Editor</button>
               <button className={tab === 'schraenke' ? 'aktiv' : ''} onClick={() => tabWechsel('schraenke')} title="Zähler- und Verteilerschränke belegen">Schränke</button>
+              <button className={tab === 'mappen' ? 'aktiv' : ''} onClick={() => tabWechsel('mappen')} title="Dokumentationsmappe je Schrank: Gerätelisten und Pläne">Mappen</button>
               <button className={tab === 'yaml' ? 'aktiv' : ''} onClick={() => tabWechsel('yaml')}>YAML{fehler ? ' ⚠' : ''}</button>
               <span className="spacer" />
               <button className={`meldungen-knopf ${zaehl.fehler ? 'fehler' : zaehl.warnung ? 'warnung' : 'ok'}`} onClick={() => setMeldungenOffen((o) => !o)}>
@@ -401,6 +411,7 @@ export default function App() {
             <div className="tab-inhalt">
               {tab === 'grafisch' ? <NodeEditor projekt={projekt} analyse={analyse} onChange={vonEditor} />
                 : tab === 'schraenke' ? <SchrankEditor projekt={projekt} onChange={vonEditor} />
+                : tab === 'mappen' ? <MappenTab projekt={projekt} analyse={analyse} gewaehlt={mappeNr} onWahl={mappeWaehlen} />
                   : <YamlEditor text={yamlText} onChange={vonYaml} fehler={fehler} />}
             </div>
             {meldungenOffen && analyse.meldungen.length > 0 && (
@@ -414,7 +425,7 @@ export default function App() {
         {eingeklappt === 'plan' ? (
           <button className="leiste-zu" onClick={() => klappe('keins')} title="Plan einblenden"><span>◂ Plan</span></button>
         ) : (
-          <PlanAnsicht projekt={projekt} analyse={analyse} aufgeklappt={eingeklappt === 'editor'} onAufklappen={() => klappe(eingeklappt === 'editor' ? 'keins' : 'editor')} />
+          <PlanAnsicht projekt={projekt} analyse={analyse} mappeNr={tab === 'mappen' ? mappeNr : undefined} aufgeklappt={eingeklappt === 'editor'} onAufklappen={() => klappe(eingeklappt === 'editor' ? 'keins' : 'editor')} />
         )}
       </main>
     </div>

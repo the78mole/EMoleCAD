@@ -42,7 +42,13 @@ export function entfernen(p: Projekt, ids: string[]): Projekt {
   return {
     ...p,
     editor,
-    ...(p.schraenke ? { schraenke: p.schraenke.map((s) => (s.belegung?.some((e) => e.id && weg.has(e.id)) ? { ...s, belegung: s.belegung.filter((e) => !e.id || !weg.has(e.id)) } : s)) } : {}),
+    ...(p.schraenke ? { schraenke: p.schraenke.map((s) => {
+      const neu = s.belegung?.some((e) => e.id && weg.has(e.id)) ? { ...s, belegung: s.belegung.filter((e) => !e.id || !weg.has(e.id)) } : s
+      // gelöschte Unterverteilung: Zuordnung des Verteilers aufheben
+      if (!neu.uv || !weg.has(neu.uv)) return neu
+      const { uv: _, ...rest } = neu
+      return rest
+    }) } : {}),
     datenverbindungen: p.datenverbindungen?.filter((d) => !weg.has(d.von) && !weg.has(d.nach)),
     potentialausgleich: p.potentialausgleich?.filter((d) => !weg.has(d.von) && !weg.has(d.nach)),
     komponenten: p.komponenten
@@ -135,7 +141,10 @@ export function istVorfahr(p: Projekt, vorfahr: string, id: string): boolean {
 
 /** Kennzeichen in der Schrankbelegung umbenennen */
 function belegungUmbenennen(schraenke: Schrank[] | undefined, m: (id: string) => string): Schrank[] | undefined {
-  return schraenke?.map((s) => (s.belegung ? { ...s, belegung: s.belegung.map((e) => (e.id ? { ...e, id: m(e.id) } : e)) } : s))
+  return schraenke?.map((s) => {
+    const neu = s.belegung ? { ...s, belegung: s.belegung.map((e) => (e.id ? { ...e, id: m(e.id) } : e)) } : s
+    return s.uv ? { ...neu, uv: m(s.uv) } : neu
+  })
 }
 
 /** Zählgruppe und Nummer eines festgeschriebenen Kennzeichens: mit Präfix (FC0 + 5 bei Präfix "0"),
