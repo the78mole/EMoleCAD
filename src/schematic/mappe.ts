@@ -1,5 +1,5 @@
 import { analysiere, type Analyse, type Knoten } from '../model/analyse'
-import { typDef } from '../model/library'
+import { standardParams, typDef } from '../model/library'
 import { fundort, komponentenMap, ortLesen, ortGueltig, ortVoll, sortierteBelegung, zeilen } from '../model/schrank'
 import type { Projekt, Schrank } from '../model/types'
 import { blattTeilung, zeichnePlaene, type VerweisText } from './blaetter'
@@ -32,7 +32,7 @@ export interface MappenZeile {
   /** Vorgeschalteter FI (BMK) */
   fi: string
   /** Gerät ist selbst ein FI (RCD, RCBO): in der Spalte FI ein grüner Haken */
-  selbstFi?: boolean
+  selbstFi: boolean
 }
 
 export interface MappenListen {
@@ -83,7 +83,7 @@ export function mappenListen(p: Projekt, a: Analyse, s: Schrank): MappenListen {
       platz: z?.art === 'platz' ? `Platz ${o.teil}` : `TE ${o.teil}`,
       bmk: n?.bmk ?? `-${k.id}`,
       geraet: def.label,
-      kenndaten: def.kurz?.(k.params ?? {}) ?? '',
+      kenndaten: def.kurz?.({ ...standardParams(k.typ), ...(k.params ?? {}) }) ?? '',
       bezeichnung: bezeichnung(n, k.name),
       fi,
       selbstFi: FI_TYPEN.has(k.typ),
@@ -98,8 +98,9 @@ export function mappenListen(p: Projekt, a: Analyse, s: Schrank): MappenListen {
 const SPALTEN: { titel: string; key: Exclude<keyof MappenZeile, 'selbstFi'>; anteil: number }[] = [
   { titel: 'Platz', key: 'platz', anteil: 0.08 },
   { titel: 'BMK', key: 'bmk', anteil: 0.09 },
-  { titel: 'Gerät', key: 'geraet', anteil: 0.27 },
-  { titel: 'Kenndaten', key: 'kenndaten', anteil: 0.14 },
+  { titel: 'Gerät', key: 'geraet', anteil: 0.24 },
+  // Kenndaten breit genug für „40A/30mA Typ A EV“
+  { titel: 'Kenndaten', key: 'kenndaten', anteil: 0.17 },
   { titel: 'Stromkreis / Bezeichnung', key: 'bezeichnung', anteil: 0.33 },
   { titel: 'FI', key: 'fi', anteil: 0.09 },
 ]

@@ -149,7 +149,7 @@ describe('Dokumentationsmappe', () => {
 })
 
 describe('Umbruch der Geräteliste', () => {
-  const z = (reihe: string, i: number): MappenZeile => ({ ort: `${reihe}:${i}`, reihe, bereich: 'Block 1', platz: `TE ${i}`, bmk: `-FC${i}`, geraet: 'LS', kenndaten: 'B16', bezeichnung: '', fi: '' })
+  const z = (reihe: string, i: number): MappenZeile => ({ ort: `${reihe}:${i}`, reihe, bereich: 'Block 1', platz: `TE ${i}`, bmk: `-FC${i}`, geraet: 'LS', kenndaten: 'B16', bezeichnung: '', fi: '', selbstFi: false })
   const titel = (seite: { art: string; text?: string }[]) => seite.filter((p) => p.art === 'titel' || p.art === 'gruppe').map((p) => p.text)
   it('wiederholt Überschrift und Gruppe auf der Folgeseite genau einmal', () => {
     const posten = abschnitt('Liste', Array.from({ length: 10 }, (_, i) => z('1-2:1', i + 1)), '')
@@ -174,5 +174,14 @@ describe('Umbruch der Geräteliste', () => {
 describe('Kenndaten FI/LS', () => {
   it('nennen den Typ wie beim FI', () => {
     expect(typDef('rcbo').kurz!({ charakteristik: 'B', nennstrom: 16, fehlerstrom: 30, rcdtyp: 'A' })).toBe('B16 30mA Typ A')
+  })
+
+  it('stehen in der Mappe ungekürzt, auch mit Standardtyp', () => {
+    // FB1 hat keine params: Standardwerte einsetzen
+    const p = parseYaml(YAML)
+    expect(mappenListen(p, analysiere(p), p.schraenke![0]).verteiler[0].kenndaten).toBe('40A/30mA Typ A')
+    p.komponenten.find((k) => k.id === 'FB1')!.params = { nennstrom: 40, fehlerstrom: 30, rcdtyp: 'A EV' }
+    const svg = mappe(p, 1, OPT)[0].svg
+    expect(svg).toContain('>40A/30mA Typ A EV<')
   })
 })
