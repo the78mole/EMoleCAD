@@ -1,5 +1,5 @@
 import type { Analyse, Knoten, LeiterName } from '../model/analyse'
-import { anschluesse, klemmenText, standardParams, type SymbolArt } from '../model/library'
+import { anschluesse, klemmenText, standardParams, standardPole, type SymbolArt } from '../model/library'
 import { NETZFORMEN, type Datenverbindung, type Leitungstyp, type Netzform, type PaVerbindung, type Projekt, type Schrank } from '../model/types'
 import { EINBAU_TYPEN, ortGueltig, ortLesen } from '../model/schrank'
 import { Svg, textBreite } from './svg'
@@ -1408,7 +1408,7 @@ function kurzText(n: Knoten): string {
   const kurz = n.def.kurz?.(n.k.params ?? {}) ?? ''
   if (!n.nGeschaltet) return kurz
   // eingestellte Polzahl des Geräts, auch wenn die Zuleitung nur einphasig ist
-  const pole = n.k.pole ?? (n.pole === 3 ? 4 : 2)
+  const pole = n.k.pole ?? standardPole(n.def)
   return `${kurz} ${pole}-polig${n.voreilend ? ' voreilend' : ''}`.trim()
 }
 

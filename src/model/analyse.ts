@@ -227,7 +227,8 @@ export function analysiere(p: Projekt): Analyse {
         pole = n.def.pole
       }
       if (pole === 3 && elternPhasen.length < 3) {
-        if (kPole === 3 || !n.def.poleWaehlbar)
+        // 4-poliger FI an einphasiger Zuleitung ist zulässig (nur L und N belegt)
+        if ((kPole === 3 && !n.def.nImmer) || !n.def.poleWaehlbar)
           meldungen.push({ stufe: 'warnung', text: `${n.bmk}: dreiphasig, aber Zuleitung nur einphasig`, id: n.k.id })
         else meldungen.push({ stufe: 'info', text: `${n.bmk}: wird einphasig angeschlossen (Zuleitung einphasig)`, id: n.k.id })
         pole = 1

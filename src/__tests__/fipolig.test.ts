@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { zeichnePlan } from '../schematic/render'
 import { analysiere } from '../model/analyse'
 import { standardTe, teBreite } from '../model/schrank'
 import { parseYaml, toYaml } from '../model/yaml'
@@ -45,5 +46,23 @@ describe('FI und FI/LS 2-/4-polig', () => {
     expect(standardTe(k('FB4'))).toBe(2)
     expect(standardTe(k('FB5'))).toBe(4)
     expect(teBreite(k('FB6'))).toBe(1)
+  })
+})
+
+describe('FI an einphasiger Zuleitung', () => {
+  const p = parseYaml(`
+komponenten:
+  - { id: XD1, typ: hausanschluss }
+  - { id: FC1, typ: ls, quelle: XD1, phase: L1 }
+  - { id: FB1, typ: rcd, quelle: FC1 }
+  - { id: FB2, typ: rcd, quelle: FC1, pole: 4 }
+`)
+  it('wird einphasig angeschlossen, ohne Warnung, Gerät bleibt 4-polig', () => {
+    const a = analysiere(p)
+    expect(a.knoten.get('FB2')!.pole).toBe(1)
+    expect(a.meldungen.filter((m) => m.stufe === 'warnung' && m.id?.startsWith('FB'))).toEqual([])
+    const svg = zeichnePlan(a, { modus: 'einpolig', farbig: false, netz: p.netz }).inhalt
+    expect(svg).not.toContain('2-polig')
+    expect(svg).toContain('4-polig')
   })
 })
