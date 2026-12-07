@@ -1744,7 +1744,9 @@ function symbolEinpolig(svg: Svg, l: Lage) {
         else verbindung(bt + h, y1)
       }
       svg.rechteck(x - w / 2, bt, w, h)
-      boxInhalt(svg, art, x - w / 2, bt, w, h, !!l.aufwaerts)
+      // Verbraucher aufwärts: Schaltzeichen (Steckdose, Leuchte …) im Gerätekasten wie allpolig
+      if (art === 'verbraucher') verbraucherZeichen(n, svg, x, bt - 3, true)
+      else boxInhalt(svg, art, x - w / 2, bt, w, h, !!l.aufwaerts)
       if (art === 'spd' && !l.pa) {
         if (l.aufwaerts) { verbindung(bt - 2, bt); erde(svg, x, bt - 2, '#000', true) }
         else { verbindung(bt + h, bt + h + 2); erde(svg, x, bt + h + 2) }

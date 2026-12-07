@@ -100,6 +100,9 @@ komponenten:
     expect(EINBAU_TYPEN.has('schranksteckdose')).toBe(true)
     expect(teBreite({ id: 'x', typ: 'klingeltrafo' })).toBe(2)
     expect(teBreite({ id: 'x', typ: 'schranksteckdose' })).toBe(2.5)
+    // eigene Breite: halbe TE bleiben erhalten
+    expect(teBreite({ id: 'x', typ: 'schranksteckdose', params: { te: '2,5' } })).toBe(2.5)
+    expect(teBreite({ id: 'x', typ: 'ls', params: { te: 1.2 } })).toBe(1)
     expect(typDef('klingeltrafo').kurz!({ sekundaer: '8/12 V', leistung: 8 })).toBe('8/12 V~, 8 VA')
   })
 
@@ -111,7 +114,11 @@ komponenten:
       const plan = zeichnePlan(a, { modus, farbig: true, netz: p.netz })
       expect(plan.inhalt).toContain('-TA1')
       expect(plan.inhalt).toContain('-XD2')
-      expect((plan.inhalt.match(/<circle [^>]*r="2.6"/g) ?? []).length).toBeGreaterThanOrEqual(2)
+      // zwei Wicklungen: gleiche x-Lage, senkrecht gegeneinander versetzt
+      const kreise = [...plan.inhalt.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="2.6"/g)].map((m) => [Number(m[1]), Number(m[2])])
+      expect(kreise).toHaveLength(2)
+      expect(kreise[0][0]).toBeCloseTo(kreise[1][0], 3)
+      expect(Math.abs(kreise[0][1] - kreise[1][1])).toBeGreaterThan(2)
       // Steckdosenzeichen (Halbkreis)
       expect(plan.inhalt).toMatch(/A 3 3 0 0 1/)
     }

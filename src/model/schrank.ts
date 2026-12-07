@@ -296,7 +296,8 @@ export function klemmenMass(k: Komponente): KlemmenMass {
 export function teBreite(k: Komponente): number {
   if (k.typ === 'klemmleiste') return Math.ceil(klemmenMass(k).mm / TE - 1e-9)
   const te = k.params?.te
-  return te !== undefined && te !== '' ? Math.max(1, Math.round(zahl(te, 1))) : standardTe(k)
+  // auf halbe TE gerundet (z. B. Hutschienensteckdose 2,5 TE)
+  return te !== undefined && te !== '' ? Math.max(1, Math.round(zahl(te, 1) * 2) / 2) : standardTe(k)
 }
 
 /** Luft je Seite (mm) zwischen Rasterbreite und Gerätekörper; Reihenklemmen sitzen bündig */
