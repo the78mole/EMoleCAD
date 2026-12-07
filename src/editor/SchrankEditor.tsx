@@ -6,6 +6,7 @@ import {
   einbauStandard, einbaubar, einbauen, einrasten, einbaureihenfolge, fundort, klemmenMass, komponentenMap, lageMm, mitAdapter,
   neuerSchrank, ortLesen, platzMass, platzNutzbreite, PLATZ_RAND, PRAEFIX_STANDARD, praefixVon, ortText, ortVoll, pruefen, segmentVerschieben, teBreite, teJeReihe, teilVonMm, umbauen, zeilen, type Ort, type Zeile,
 } from '../model/schrank'
+import { NAR_ARTEN, type NarArt } from '../model/types'
 import type { Belegung, Feld, FeldVorlage, Komponente, NpeLage, ParamWert, Projekt, Schrank } from '../model/types'
 
 const VORLAGEN: Record<Schrank['art'], [FeldVorlage, string][]> = {
@@ -15,6 +16,7 @@ const VORLAGEN: Record<Schrank['art'], [FeldVorlage, string][]> = {
 const NPE: [NpeLage, string][] = [['oben', 'N/PE oben'], ['unten', 'N/PE unten'], ['keine', 'ohne N/PE']]
 /** Abstand der Hutschiene vom linken Feldrand (mm) */
 const RAND = 20
+const NAR_TEXT: Record<NarArt, string> = { sammelschiene: 'NAR Sammelschienen', hutschiene: 'NAR Hutschiene', frei: 'NAR frei (NH)' }
 const ZOOM = 'molecad.schrankZoom'
 const MAX_NR = 999
 /** Pseudo-Gerät „freie Beschriftung“ in der Liste */
@@ -132,7 +134,7 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
   const vorlageSetzen = (i: number, v: FeldVorlage) => feldAendern(i, (f) => {
     f.vorlage = v
     if (v === 'verteiler') { if (!f.bloecke?.length) f.bloecke = [{ reihen: 4, npe: 'oben' }] } else { delete f.bloecke; delete f.apz }
-    if (v === 'verteiler' || v === 'leer') delete f.aar
+    if (v === 'verteiler' || v === 'leer') { delete f.aar; delete f.nar }
   })
   const segmentNeu = () => {
     const r = umbauen(projekt, nr, (x) => { x.felder.push(x.art === 'verteiler' ? { vorlage: 'verteiler', bloecke: [{ reihen: 4, npe: 'oben' }] } : { vorlage: 'ehz' }) })
@@ -312,7 +314,9 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
                       <div key={n} className="sg-ss" style={{ left: RAND * s, width: teN * TE * s, top: oben - 36 + j * 20 }} />,
                       <span key={n + 't'} className="sg-ssl" style={{ left: (RAND + teN * TE + 2) * s, top: oben - 40 + j * 20 }}>{n}</span>,
                     ])
-                    : <div className="sg-schiene" style={{ left: RAND * s, width: teN * TE * s, top: oben }} />)}
+                    : z.frei
+                      ? <div className="sg-platte" style={{ left: RAND * s, width: teN * TE * s, top: 20 * s, height: (z.h - 40) * s }} />
+                      : <div className="sg-schiene" style={{ left: RAND * s, width: teN * TE * s, top: oben }} />)}
                   {z.art === 'reihe' && <div className="sg-raster" style={{ left: RAND * s, top: oben - 14 }}>{Array.from({ length: teN }, (_, i) => <span key={i} style={{ width: TE * s }} />)}</div>}
                   {z.art === 'reihe' && hier.map(({ e, o }) => geraet(e, o, z, oben))}
                   {z.art === 'platz' && Array.from({ length: z.plaetze ?? 1 }, (_, i) => {
@@ -388,6 +392,11 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
         {f.vorlage !== 'verteiler' && f.vorlage !== 'leer' && (
           <select value={f.aar ?? 2} onChange={(ev) => feldAendern(i, (x) => { if (ev.target.value === '1') x.aar = 1; else delete x.aar })} aria-label="Reihen im AAR">
             <option value={2}>AAR 2 Reihen</option><option value={1}>AAR 1 Reihe</option>
+          </select>
+        )}
+        {f.vorlage !== 'verteiler' && f.vorlage !== 'leer' && (
+          <select value={f.nar ?? 'sammelschiene'} onChange={(ev) => feldAendern(i, (x) => { const n = NAR_ARTEN[ev.target.selectedIndex]; if (n && n !== 'sammelschiene') x.nar = n; else delete x.nar })} aria-label="Ausführung NAR">
+            {NAR_ARTEN.map((n) => <option key={n} value={n}>{NAR_TEXT[n]}</option>)}
           </select>
         )}
         {schrank.art === 'zaehlerschrank' && (

@@ -213,7 +213,7 @@ export const BIBLIOTHEK: TypDef[] = [
     pole: 3, poleWaehlbar: true, kinder: true, durchgang: true, symbol: 'sicherung',
     params: [
       { key: 'nennstrom', label: 'Nennstrom', art: 'zahl', einheit: 'A', standard: 35 },
-      { key: 'bauform', label: 'Bauform', art: 'auswahl', optionen: ['D02', 'D01', 'NH00', 'D0-Trenner'], standard: 'D02' },
+      { key: 'bauform', label: 'Bauform', art: 'auswahl', optionen: ['D02', 'D01', 'NH00', 'NH1', 'NH2', 'D0-Trenner'], standard: 'D02' },
     ],
     kurz: (p) => `${n(p.bauform)} ${n(p.nennstrom)}A`,
   },
