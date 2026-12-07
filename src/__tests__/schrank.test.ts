@@ -317,6 +317,16 @@ describe('Schrankrahmen im Plan', () => {
     for (const modus of ['einpolig', 'allpolig'] as const) {
       const svg = zeichnePlan(analysiere(p), { modus, farbig: true, netz: p.netz, schraenke: p.schraenke }).inhalt
       const linien = [...svg.matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)"/g)].map((m) => m.slice(1).map(Number))
+      // geführte Leitungen als Pfad (M/L/H/V) in Strecken zerlegen
+      for (const [, d] of svg.matchAll(/<path d="([MLHV\d.\s-]+)"/g)) {
+        let x = 0, y = 0
+        for (const [, c, w] of d.matchAll(/([MLHV])([^MLHV]*)/g)) {
+          const n = w.trim().split(/\s+/).map(Number)
+          const [nx, ny] = c === 'H' ? [n[0], y] : c === 'V' ? [x, n[0]] : [n[0], n[1]]
+          if (c !== 'M') linien.push([x, y, nx, ny])
+          x = nx; y = ny
+        }
+      }
       const texte = [...svg.matchAll(/<text x="([-\d.]+)" y="([-\d.]+)"[^>]*>\+1 Zählerschrank</g)]
       expect(texte.length).toBeGreaterThanOrEqual(2)
       for (const m of texte) {

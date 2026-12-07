@@ -639,17 +639,6 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
     if (naechste) naechste.r = vereinige(naechste.r, b)
     else gruppen.push({ ort, kette: false, r: b })
   }
-  for (const { ort, r } of gruppen) {
-    const y0 = r.y0 - 3
-    // Rahmen mindestens so breit wie seine Beschriftung
-    const tb = textBreite(ort, 1.6, true)
-    r.x1 = Math.max(r.x1, r.x0 + 1.6 + tb)
-    const t = rahmenText(svg, { x0: r.x0, x1: r.x1, y0, y1: r.y1 }, tb, 1.6)
-    if (!t.senkrecht) r.x1 = Math.max(r.x1, t.x + tb + 0.8)
-    rahmenRechts = Math.max(rahmenRechts, r.x1)
-    svg.rechteck(r.x0, y0, r.x1 - r.x0, r.y1 - y0, { farbe: '#444', fuellung: 'none', breite: 0.25, strich: RAHMEN_STRICH })
-    svg.text(t.x, t.y, ort, { groesse: 1.6, farbe: '#444', fett: true, ...(t.senkrecht ? { drehung: -90, anker: 'end' as const } : {}) })
-  }
   // Belegte Flächen, durch die die PA-Schiene nicht laufen darf: Schaltzeichen samt Beschriftung
   // (ohne Tabelle auch die senkrechte unter den Endverbrauchern), Klemmleisten, waagerechte
   // Abschnitte der Steuerleitungen und der Steuerleitungskanal
@@ -665,6 +654,18 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   // Schiene ausgewichen: Netzangabe darunter, damit die Anschlussleitungen sie nicht kreuzen
   if (pa.tief !== undefined) yNetz = Math.max(yNetz, pa.tief + 6)
   for (const f of amNetz) f()
+  // Schrankrahmen erst jetzt: die Beschriftung weicht allem aus, was schon gezeichnet ist (auch Netz und PA)
+  for (const { ort, r } of gruppen) {
+    const y0 = r.y0 - 3
+    // Rahmen mindestens so breit wie seine Beschriftung
+    const tb = textBreite(ort, 1.6, true)
+    r.x1 = Math.max(r.x1, r.x0 + 1.6 + tb)
+    const t = rahmenText(svg, { x0: r.x0, x1: r.x1, y0, y1: r.y1 }, tb, 1.6)
+    if (!t.senkrecht) r.x1 = Math.max(r.x1, t.x + tb + 0.8)
+    rahmenRechts = Math.max(rahmenRechts, r.x1)
+    svg.rechteck(r.x0, y0, r.x1 - r.x0, r.y1 - y0, { farbe: '#444', fuellung: 'none', breite: 0.25, strich: RAHMEN_STRICH })
+    svg.text(t.x, t.y, ort, { groesse: 1.6, farbe: '#444', fett: true, ...(t.senkrecht ? { drehung: -90, anker: 'end' as const } : {}) })
+  }
   for (const l of eigene.values()) vw.orte.set(l.n.k.id, { x: l.x, y: (l.symTop + l.symBot) / 2 })
   breite = Math.max(breite, pa.rechts + 4, daten.rechts + 4, rahmenRechts + 2, zuRechts + 2)
 
@@ -690,6 +691,7 @@ function belegtIn(svg: Svg, b: { x0: number; x1: number; y0: number; y1: number 
   }
   for (const e of svg.teile) {
     if (e.startsWith('<line')) dazu(zahl(e, 'x1'), zahl(e, 'x2'), zahl(e, 'y1'), zahl(e, 'y2'))
+    else if (e.startsWith('<ellipse')) { const rx = zahl(e, 'rx'), ry = zahl(e, 'ry'); dazu(zahl(e, 'cx') - rx, zahl(e, 'cx') + rx, zahl(e, 'cy') - ry, zahl(e, 'cy') + ry) }
     else if (e.startsWith('<circle')) { const r = zahl(e, 'r'); dazu(zahl(e, 'cx') - r, zahl(e, 'cx') + r, zahl(e, 'cy') - r, zahl(e, 'cy') + r) }
     else if (e.startsWith('<rect') && !e.includes(RAHMEN_STRICH)) {
       const x = zahl(e, 'x'), y = zahl(e, 'y'), w = zahl(e, 'width'), h = zahl(e, 'height')
@@ -699,20 +701,25 @@ function belegtIn(svg: Svg, b: { x0: number; x1: number; y0: number; y1: number 
       const d = /\bd="([^"]*)"/.exec(e)?.[1] ?? ''
       // absolute Befehle M/L/H/V/A/Z: Hüllrechteck je Strecke (Bögen nur über ihre Endpunkte)
       if (/[a-df-z]/.test(d)) continue
-      let x = 0, y = 0
+      let x = 0, y = 0, sx = 0, sy = 0
       for (const [, cmd, args] of d.matchAll(/([MLHVAZ])([^MLHVAZ]*)/g)) {
+        if (cmd === 'Z') { dazu(x, sx, y, sy); x = sx; y = sy; continue }
         const n = args.match(/-?[\d.]+(?:e-?\d+)?/g)?.map(Number) ?? []
-        if (cmd === 'M' || cmd === 'L') for (let i = 0; i + 1 < n.length; i += 2) { if (cmd === 'L' || i) dazu(x, n[i], y, n[i + 1]); x = n[i]; y = n[i + 1] }
+        if (cmd === 'M' || cmd === 'L') for (let i = 0; i + 1 < n.length; i += 2) { if (cmd === 'L' || i) dazu(x, n[i], y, n[i + 1]); else { sx = n[i]; sy = n[i + 1] } x = n[i]; y = n[i + 1] }
         else if (cmd === 'H') for (const v of n) { dazu(x, v, y, y); x = v }
         else if (cmd === 'V') for (const v of n) { dazu(x, x, y, v); y = v }
         else if (cmd === 'A') for (let i = 0; i + 6 < n.length; i += 7) { dazu(x, n[i + 5], y, n[i + 6]); x = n[i + 5]; y = n[i + 6] }
       }
-    } else if (e.startsWith('<text') && !e.includes('rotate(')) {
+    } else if (e.startsWith('<text')) {
       const t = /<text[^>]*>([^<]*)</.exec(e)?.[1] ?? ''
       const gr = zahl(e, 'font-size'), x = zahl(e, 'x'), y = zahl(e, 'y')
       const b = textBreite(t, gr, e.includes('font-weight="bold"'))
-      const a = e.includes('text-anchor="end"') ? x - b : e.includes('text-anchor="middle"') ? x - b / 2 : x
-      dazu(a, a + b, y - gr * 0.7, y)
+      const vor = e.includes('text-anchor="end"') ? b : e.includes('text-anchor="middle"') ? b / 2 : 0
+      // senkrecht (-90°): läuft nach oben, Zeichen links der Grundlinie; andere Drehungen: grob als Quadrat
+      const dreh = /rotate\((-?[\d.]+)/.exec(e)?.[1]
+      if (dreh === undefined) dazu(x - vor, x - vor + b, y - gr * 0.7, y)
+      else if (Number(dreh) === -90) dazu(x - gr * 0.7, x, y + vor - b, y + vor)
+      else dazu(x - b, x + b, y - b, y + b)
     }
   }
   return aus
