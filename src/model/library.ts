@@ -247,7 +247,7 @@ export const BIBLIOTHEK: TypDef[] = [
       { key: 'fehlerstrom', label: 'Bemessungsfehlerstrom', art: 'zahl', einheit: 'mA', standard: 30 },
       { key: 'rcdtyp', label: 'Typ', art: 'auswahl', optionen: ['A', 'F', 'B', 'A EV'], standard: 'A' },
     ],
-    kurz: (p) => `${n(p.charakteristik)}${n(p.nennstrom)} ${n(p.fehlerstrom)}mA`,
+    kurz: (p) => `${n(p.charakteristik)}${n(p.nennstrom)} ${n(p.fehlerstrom)}mA Typ ${n(p.rcdtyp)}`,
   },
   {
     // Eltako ES12, Hager EPN … : Strompfad wie ein LS, Tastereingänge (A1/A2) vorerst nicht dargestellt

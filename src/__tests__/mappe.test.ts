@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { analysiere } from '../model/analyse'
+import { typDef } from '../model/library'
 import { aktualisieren, entfernen } from '../model/ops'
 import { schrankMeldungen } from '../model/schrank'
 import { parseYaml, toYaml } from '../model/yaml'
@@ -78,6 +79,9 @@ describe('Dokumentationsmappe', () => {
     const fc5 = l.verteiler[1]
     expect(fc5).toMatchObject({ ort: '1-2:1:5', geraet: 'Leitungsschutzschalter (LS)', kenndaten: 'B16', bezeichnung: 'Steckdosen Küche', fi: '-FB1' })
     expect(l.verteiler[2].bezeichnung).toBe('UV OG')
+    // der FI selbst bekommt in der Spalte FI einen Haken, der LS dahinter nicht
+    expect(l.verteiler[0]).toMatchObject({ fi: '', selbstFi: true })
+    expect(fc5.selbstFi).toBe(false)
     expect(l.zaehler.map((z) => z.bmk)).toEqual(['-PG1', '-FC1', '-FA1'])
   })
 
@@ -93,6 +97,8 @@ describe('Dokumentationsmappe', () => {
     const liste = z.blaetter[0].svg
     expect(liste).toContain('Reihe 1-2:1 · Block 1')
     expect(liste.indexOf('>-FB1<')).toBeLessThan(liste.indexOf('>-FC5<'))
+    // grüner Haken beim FI als Pfad (auch im PDF darstellbar)
+    expect(liste).toContain('stroke="#16a34a"')
     expect(liste).toContain('>TE 5<')
     for (const bmk of ['-PG1', '-FC1', '-FA1']) expect(liste, bmk).toContain(`>${bmk}<`)
     // ganzer Plan: alle Stromkreise des Hauptblatts, die UV als Verweis
@@ -143,7 +149,7 @@ describe('Dokumentationsmappe', () => {
 })
 
 describe('Umbruch der Geräteliste', () => {
-  const z = (reihe: string, i: number): MappenZeile => ({ ort: `${reihe}:${i}`, reihe, bereich: 'Block 1', platz: `TE ${i}`, bmk: `-FC${i}`, geraet: 'LS', kenndaten: 'B16', bezeichnung: '', fi: '' })
+  const z = (reihe: string, i: number): MappenZeile => ({ ort: `${reihe}:${i}`, reihe, bereich: 'Block 1', platz: `TE ${i}`, bmk: `-FC${i}`, geraet: 'LS', kenndaten: 'B16', bezeichnung: '', fi: '', selbstFi: false })
   const titel = (seite: { art: string; text?: string }[]) => seite.filter((p) => p.art === 'titel' || p.art === 'gruppe').map((p) => p.text)
   it('wiederholt Überschrift und Gruppe auf der Folgeseite genau einmal', () => {
     const posten = abschnitt('Liste', Array.from({ length: 10 }, (_, i) => z('1-2:1', i + 1)), '')
@@ -162,5 +168,20 @@ describe('Umbruch der Geräteliste', () => {
       expect(s.filter((p) => p.art === 'kopf').length).toBeLessThanOrEqual(1)
     }
     expect(seiten.flatMap(titel)).toEqual(['A', 'Reihe 1-2:1 · Block 1', 'A (Fortsetzung)', 'Reihe 1-2:2 · Block 1', 'B', 'Reihe 1-1:1 · Block 1'])
+  })
+})
+
+describe('Kenndaten FI/LS', () => {
+  it('nennen den Typ wie beim FI', () => {
+    expect(typDef('rcbo').kurz!({ charakteristik: 'B', nennstrom: 16, fehlerstrom: 30, rcdtyp: 'A' })).toBe('B16 30mA Typ A')
+  })
+
+  it('stehen in der Mappe ungekürzt, auch mit Standardtyp', () => {
+    // FB1 hat keine params: Standardwerte einsetzen
+    const p = parseYaml(YAML)
+    expect(mappenListen(p, analysiere(p), p.schraenke![0]).verteiler[0].kenndaten).toBe('40A/30mA Typ A')
+    p.komponenten.find((k) => k.id === 'FB1')!.params = { nennstrom: 40, fehlerstrom: 30, rcdtyp: 'A EV' }
+    const svg = mappe(p, 1, OPT)[0].svg
+    expect(svg).toContain('>40A/30mA Typ A EV<')
   })
 })
