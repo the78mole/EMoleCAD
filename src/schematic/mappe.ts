@@ -18,6 +18,12 @@ import { textBreite, type Svg } from './svg'
 export interface MappenZeile {
   /** Ort im Schrank, z. B. 1-2:3:5 */
   ort: string
+  /** Zeile im Schrank, z. B. 1-2:3 */
+  reihe: string
+  /** Bereich der Zeile, z. B. „Block 1“, „Zählerfeld“ */
+  bereich: string
+  /** Lage in der Zeile: „TE 5“ bzw. „Platz 2“ */
+  platz: string
   bmk: string
   geraet: string
   kenndaten: string
@@ -70,6 +76,9 @@ export function mappenListen(p: Projekt, a: Analyse, s: Schrank): MappenListen {
     if (!FI_TYPEN.has(k.typ)) for (let v = n?.eltern; v; v = v.eltern) if (FI_TYPEN.has(v.k.typ)) { fi = v.bmk; break }
     const zeile: MappenZeile = {
       ort: ortVoll(s, o),
+      reihe: `${s.nr}-${o.seg}:${o.zeile}`,
+      bereich: z?.name ?? '',
+      platz: z?.art === 'platz' ? `Platz ${o.teil}` : `TE ${o.teil}`,
       bmk: n?.bmk ?? `-${k.id}`,
       geraet: def.label,
       kenndaten: def.kurz?.(k.params ?? {}) ?? '',
@@ -81,18 +90,24 @@ export function mappenListen(p: Projekt, a: Analyse, s: Schrank): MappenListen {
   return out
 }
 
-// ---------- Tabellenblätter ----------
+// ---------- Gerätelisten (Hochformat) ----------
 
 const SPALTEN: { titel: string; key: keyof MappenZeile; anteil: number }[] = [
-  { titel: 'Ort', key: 'ort', anteil: 0.1 },
-  { titel: 'BMK', key: 'bmk', anteil: 0.08 },
-  { titel: 'Gerät', key: 'geraet', anteil: 0.22 },
+  { titel: 'Platz', key: 'platz', anteil: 0.08 },
+  { titel: 'BMK', key: 'bmk', anteil: 0.09 },
+  { titel: 'Gerät', key: 'geraet', anteil: 0.27 },
   { titel: 'Kenndaten', key: 'kenndaten', anteil: 0.14 },
-  { titel: 'Stromkreis / Bezeichnung', key: 'bezeichnung', anteil: 0.38 },
-  { titel: 'FI', key: 'fi', anteil: 0.08 },
+  { titel: 'Stromkreis / Bezeichnung', key: 'bezeichnung', anteil: 0.33 },
+  { titel: 'FI', key: 'fi', anteil: 0.09 },
 ]
 const ZEILE_H = 6
-const KOPF_H = 12
+const TITEL_H = 10
+const ABSTAND = 6
+
+/** Listenblätter im Hochformat: DIN A4 hoch mit Rahmen und Schriftfeld der gewählten Vorlage */
+export function hochformat(v: Vorlage): Vorlage {
+  return v.breite === 0 ? v : { ...v, id: `${v.id}-hoch`, label: 'DIN A4 hoch', breite: 210, hoehe: 297 }
+}
 
 function gekuerzt(t: string, g: number, w: number, fett = false): string {
   if (textBreite(t, g, fett) <= w) return t
@@ -101,51 +116,115 @@ function gekuerzt(t: string, g: number, w: number, fett = false): string {
   return t.slice(0, n).trimEnd() + '…'
 }
 
-function tabelle(s: Svg, x: number, y: number, w: number, ueberschrift: string, zeilen: MappenZeile[], leer: string) {
-  s.text(x, y + 5, ueberschrift, { groesse: 4, fett: true })
-  let yy = y + KOPF_H
-  const breiten = SPALTEN.map((c) => c.anteil * w)
-  const kopf = () => {
-    s.rechteck(x, yy, w, ZEILE_H, { breite: 0.35, fuellung: '#eef2f6' })
-    let xx = x
-    SPALTEN.forEach((c, i) => { s.text(xx + 1.5, yy + 4.1, c.titel, { groesse: 2.5, fett: true }); xx += breiten[i] })
-    yy += ZEILE_H
-  }
-  kopf()
-  if (!zeilen.length) {
-    s.text(x + 1.5, yy + 4.1, leer, { groesse: 2.5, farbe: '#666' })
-    return
-  }
+/** Ein Element der Liste; die Höhe bestimmt den Seitenumbruch */
+export type Posten =
+  | { art: 'titel'; text: string }
+  | { art: 'kopf' }
+  | { art: 'gruppe'; text: string }
+  | { art: 'zeile'; z: MappenZeile }
+  | { art: 'leer'; text: string }
+  | { art: 'abstand' }
+const hoehe = (p: Posten) => (p.art === 'titel' ? TITEL_H : p.art === 'abstand' ? ABSTAND : ZEILE_H)
+
+/** Abschnitt: Überschrift, Spaltenkopf, je Zeile im Schrank eine Gruppe mit ihren Geräten von links nach rechts */
+export function abschnitt(titel: string, zeilen: MappenZeile[], leer: string): Posten[] {
+  const out: Posten[] = [{ art: 'titel', text: titel }, { art: 'kopf' }]
+  if (!zeilen.length) return [...out, { art: 'leer', text: leer }]
+  let reihe = ''
   for (const z of zeilen) {
-    s.rechteck(x, yy, w, ZEILE_H, { breite: 0.2, fuellung: 'none' })
-    let xx = x
-    SPALTEN.forEach((c, i) => {
-      s.text(xx + 1.5, yy + 4.1, gekuerzt(z[c.key], 2.5, breiten[i] - 3, c.key === 'bmk'), { groesse: 2.5, fett: c.key === 'bmk' })
-      xx += breiten[i]
-    })
-    yy += ZEILE_H
+    if (z.reihe !== reihe) {
+      reihe = z.reihe
+      out.push({ art: 'gruppe', text: `Reihe ${z.reihe} · ${z.bereich}` })
+    }
+    out.push({ art: 'zeile', z })
   }
-  // senkrechte Trennlinien
-  let xx = x
-  breiten.slice(0, -1).forEach((b) => { xx += b; s.linie(xx, y + KOPF_H, xx, yy, { breite: 0.2 }) })
+  return out
 }
 
-/** Listen als Blätter; lange Listen gehen auf weiteren Blättern weiter */
-function listenSeiten(p: Projekt, s: Schrank, l: MappenListen, v: Vorlage, logo?: BlattLogo): Seite[] {
-  const frei = v.breite === 0
-  const fl = frei ? { x: 5, y: 5, w: 260, h: Infinity } : zeichenflaeche(v)
-  const jeBlatt = Math.max(1, Math.floor((fl.h - KOPF_H - ZEILE_H) / ZEILE_H))
-  const seiten: Seite[] = []
-  const teile = (kurz: string, titel: string, zeilen: MappenZeile[], leer: string) => {
-    for (let i = 0; i === 0 || i < zeilen.length; i += jeBlatt) {
-      const stueck = zeilen.slice(i, i + jeBlatt)
-      const t = i ? `${titel} (Fortsetzung)` : titel
-      seiten.push((nr, gesamt) => blatt(p, v, `${kurz} ${schrankTitel(s)}`, nr, gesamt, logo, fl.w, KOPF_H + (stueck.length + 1) * ZEILE_H, (svg) => tabelle(svg, fl.x, fl.y, fl.w, t, stueck, leer)))
-    }
+/** Posten auf Seiten verteilen; auf Folgeseiten Überschrift, Spaltenkopf und Gruppe wiederholen */
+export function umbrechen(posten: Posten[], hoeheSeite: number): Posten[][] {
+  const seiten: Posten[][] = [[]]
+  let y = 0, titel = '', gruppe = ''
+  const neu = () => {
+    seiten.push([])
+    y = 0
+    const kopf: Posten[] = [{ art: 'titel', text: `${titel} (Fortsetzung)` }, { art: 'kopf' }]
+    if (gruppe) kopf.push({ art: 'gruppe', text: `${gruppe} (Fortsetzung)` })
+    for (const k of kopf) { seiten[seiten.length - 1].push(k); y += hoehe(k) }
   }
-  teile('Geräteliste Verteilerfeld', `Bedienbare Geräte im Verteilerfeld – ${schrankTitel(s)}`, l.verteiler, 'Keine bedienbaren Geräte im Verteilerfeld eingebaut.')
-  if (s.art === 'zaehlerschrank') teile('Geräteliste Zählerfeld', `Geräte im Zählerfeld – ${schrankTitel(s)}`, l.zaehler, 'Keine Geräte im Zählerfeld eingebaut.')
+  posten.forEach((p, i) => {
+    if (p.art === 'titel') { titel = p.text; gruppe = '' }
+    if (p.art === 'gruppe') gruppe = p.text
+    // Überschrift, Kopf und Gruppe nicht allein am Seitenende stehen lassen
+    let block = hoehe(p)
+    for (let j = i; ['titel', 'kopf', 'gruppe'].includes(posten[j]?.art) && j + 1 < posten.length; j++) block += hoehe(posten[j + 1])
+    if (p.art === 'abstand' && y + block > hoeheSeite) return
+    if (y + block > hoeheSeite && y > 0) {
+      if (p.art === 'titel') {
+        // neuer Abschnitt: frische Seite, keine Fortsetzungsköpfe
+        seiten.push([])
+        y = 0
+      } else if (p.art === 'gruppe') {
+        // die Gruppe folgt selbst, daher nur Überschrift und Spaltenkopf wiederholen
+        const g = gruppe
+        gruppe = ''
+        neu()
+        gruppe = g
+      } else neu()
+    }
+    seiten[seiten.length - 1].push(p)
+    y += hoehe(p)
+  })
   return seiten
+}
+
+function zeichneListe(s: Svg, x: number, y: number, w: number, posten: Posten[]) {
+  const breiten = SPALTEN.map((c) => c.anteil * w)
+  let yy = y
+  let tabStart = 0
+  const linien = (bis: number) => {
+    let xx = x
+    breiten.slice(0, -1).forEach((b) => { xx += b; s.linie(xx, tabStart, xx, bis, { breite: 0.2 }) })
+  }
+  for (const p of posten) {
+    if (p.art === 'titel') {
+      s.text(x, yy + 6, p.text, { groesse: 4, fett: true })
+    } else if (p.art === 'kopf') {
+      s.rechteck(x, yy, w, ZEILE_H, { breite: 0.35, fuellung: '#eef2f6' })
+      let xx = x
+      SPALTEN.forEach((c, i) => { s.text(xx + 1.5, yy + 4.1, c.titel, { groesse: 2.5, fett: true }); xx += breiten[i] })
+    } else if (p.art === 'gruppe') {
+      s.rechteck(x, yy, w, ZEILE_H, { breite: 0.3, fuellung: '#dfe6ee' })
+      s.text(x + 1.5, yy + 4.1, p.text, { groesse: 2.6, fett: true })
+    } else if (p.art === 'leer') {
+      s.text(x + 1.5, yy + 4.1, p.text, { groesse: 2.5, farbe: '#666' })
+    } else if (p.art === 'zeile') {
+      s.rechteck(x, yy, w, ZEILE_H, { breite: 0.2, fuellung: 'none' })
+      let xx = x
+      SPALTEN.forEach((c, i) => {
+        s.text(xx + 1.5, yy + 4.1, gekuerzt(p.z[c.key], 2.5, breiten[i] - 3, c.key === 'bmk'), { groesse: 2.5, fett: c.key === 'bmk' })
+        xx += breiten[i]
+      })
+      linien(yy + ZEILE_H)
+      tabStart = yy + ZEILE_H
+    }
+    if (p.art === 'kopf' || p.art === 'gruppe') {
+      if (p.art === 'kopf') { tabStart = yy; linien(yy + ZEILE_H) }
+      tabStart = yy + ZEILE_H
+    }
+    yy += hoehe(p)
+  }
+}
+
+/** Gerätelisten als Blätter im Hochformat: Verteilerfeld, beim Zählerschrank darunter das Zählerfeld */
+function listenSeiten(p: Projekt, s: Schrank, l: MappenListen, vorlage: Vorlage, logo?: BlattLogo): Seite[] {
+  const v = hochformat(vorlage)
+  const frei = v.breite === 0
+  const fl = frei ? { x: 5, y: 5, w: 170, h: Infinity } : zeichenflaeche(v)
+  const posten = abschnitt(`Bedienbare Geräte im Verteilerfeld – ${schrankTitel(s)}`, l.verteiler, 'Keine bedienbaren Geräte im Verteilerfeld eingebaut.')
+  if (s.art === 'zaehlerschrank') posten.push({ art: 'abstand' }, ...abschnitt(`Geräte im Zählerfeld – ${schrankTitel(s)}`, l.zaehler, 'Keine Geräte im Zählerfeld eingebaut.'))
+  return umbrechen(posten, fl.h).map((seite) => (nr: number, gesamt: number) =>
+    blatt(p, v, `Geräteliste ${schrankTitel(s)}`, nr, gesamt, logo, fl.w, seite.reduce((a, x) => a + hoehe(x), 0), (svg) => zeichneListe(svg, fl.x, fl.y, fl.w, seite)))
 }
 
 // ---------- Mappen ----------

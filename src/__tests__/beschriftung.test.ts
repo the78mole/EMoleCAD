@@ -104,3 +104,33 @@ describe('Schilder', () => {
     expect(r.schilder.map((x) => x.text)).toEqual(['-FB1', '-FC5', '-FC6', '-FC9'])
   })
 })
+
+describe('Schrankansicht mit Zählerbauch', () => {
+  it('zeigt SMGW und Steuerbox im Bauch durch einen Ausschnitt statt verdeckt', () => {
+    const p3 = parseYaml(`
+projekt: { titel: Bauch }
+netz: { form: TN-C-S, spannung: 400, frequenz: 50 }
+komponenten:
+  - { id: XD1, typ: hausanschluss }
+  - { id: PG1, typ: zaehler, quelle: XD1, params: { bauform: dreipunkt } }
+  - { id: KE1, typ: smgw }
+  - { id: KE2, typ: steuerbox }
+schraenke:
+  - nr: 1
+    art: zaehlerschrank
+    felder: [{ vorlage: dreipunkt }]
+    belegung:
+      - { ort: "1:3:1", id: PG1 }
+      - { ort: "1:3:2", id: KE1 }
+      - { ort: "1:3:3", id: KE2 }
+`)
+    const svg = abdeckungSvg(p3.schraenke![0], komponentenMap(p3), opt()).svg
+    expect(svg).not.toContain('hinter Abdeckung')
+    // je Gerät im Bauch ein Ausschnitt (Blindfeld) und eine dunkle Front mit LEDs
+    expect(svg.match(/fill="#4a4f56"/g)).toHaveLength(2)
+    expect(svg.match(/fill="#3ad06a"/g)).toHaveLength(4)
+    expect(svg).toContain('-KE1')
+    expect(svg).toContain('-KE2')
+    expect(svg).toContain('-PG1')
+  })
+})
