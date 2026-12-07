@@ -1408,7 +1408,8 @@ function kurzText(n: Knoten): string {
   const kurz = n.def.kurz?.(n.k.params ?? {}) ?? ''
   if (!n.nGeschaltet) return kurz
   // eingestellte Polzahl des Geräts, auch wenn die Zuleitung nur einphasig ist
-  return `${kurz} ${n.k.pole}-polig${n.voreilend ? ' voreilend' : ''}`.trim()
+  const pole = n.k.pole ?? (n.pole === 3 ? 4 : 2)
+  return `${kurz} ${pole}-polig${n.voreilend ? ' voreilend' : ''}`.trim()
 }
 
 function schalter(svg: Svg, x: number, y0: number, y1: number, o: { kreuz?: boolean; kreis?: boolean; farbe?: string; dx?: number; voreilend?: boolean; schuetz?: boolean }) {

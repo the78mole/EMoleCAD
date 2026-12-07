@@ -34,6 +34,8 @@ export interface TypDef {
   poleWaehlbar: boolean
   /** N kann mitgeschaltet werden (2-/4-polig, optional voreilend), z. B. Netztrennung für Ersatzstrom */
   nSchaltbar?: boolean
+  /** N wird immer mitgeschaltet (FI, FI/LS): nur 2-polig (L, N) oder 4-polig (L1–L3, N). `pole` ist die Zahl der Außenleiter (1 bzw. 3). */
+  nImmer?: boolean
   kinder: boolean
   /** Gleichstromseitige Komponente (z.B. PV-Generator) */
   dc?: boolean
@@ -219,7 +221,7 @@ export const BIBLIOTHEK: TypDef[] = [
   },
   {
     typ: 'rcd', bedienbar: true, label: 'FI-Schutzschalter (RCD)', kategorie: 'Schutz', bmk: 'FB', farbe: '#8b5cf6',
-    pole: 3, poleWaehlbar: true, kinder: true, durchgang: true, symbol: 'rcd',
+    pole: 3, poleWaehlbar: true, nImmer: true, kinder: true, durchgang: true, symbol: 'rcd',
     params: [
       { key: 'nennstrom', label: 'Nennstrom', art: 'zahl', einheit: 'A', standard: 40 },
       { key: 'fehlerstrom', label: 'Bemessungsfehlerstrom', art: 'zahl', einheit: 'mA', standard: 30 },
@@ -238,7 +240,7 @@ export const BIBLIOTHEK: TypDef[] = [
   },
   {
     typ: 'rcbo', bedienbar: true, label: 'FI/LS (RCBO)', kategorie: 'Schutz', bmk: 'FB', farbe: '#a855f7',
-    pole: 1, poleWaehlbar: true, kinder: true, durchgang: true, symbol: 'rcbo',
+    pole: 1, poleWaehlbar: true, nImmer: true, kinder: true, durchgang: true, symbol: 'rcbo',
     params: [
       { key: 'charakteristik', label: 'Charakteristik', art: 'auswahl', optionen: ['B', 'C'], standard: 'B' },
       { key: 'nennstrom', label: 'Nennstrom', art: 'zahl', einheit: 'A', standard: 16 },
@@ -477,4 +479,15 @@ export function standardParams(typ: string): Record<string, ParamWert> {
 export function kennbuchstaben(typ: string, params?: Record<string, ParamWert>): string {
   const d = typDef(typ)
   return d.bmkAus ? d.bmkAus({ ...standardParams(typ), ...(params ?? {}) }) : d.bmk
+}
+
+/** Polzahl, wie sie am Gerät steht: bei FI/FI-LS (N immer geschaltet) 2 bzw. 4, sonst 1 bzw. 3 */
+export function standardPole(def: TypDef): 1 | 2 | 3 | 4 {
+  return def.nImmer ? (def.pole === 3 ? 4 : 2) : def.pole
+}
+
+/** Gerät schaltet N immer mit: 1/3-polige Angaben (ältere Dateien) werden zu 2/4-polig */
+export function poleMitN(typ: string, pole: 1 | 2 | 3 | 4): 1 | 2 | 3 | 4 {
+  if (!TYPEN[typ]?.nImmer) return pole
+  return pole === 1 ? 2 : pole === 3 ? 4 : pole
 }

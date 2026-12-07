@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react'
-import { TYPEN, kennbuchstaben, typDef } from '../model/library'
+import { TYPEN, kennbuchstaben, standardPole, typDef } from '../model/library'
 import { aktualisieren, neuNummerieren } from '../model/ops'
 import {
   TE, aufZaehlerplatz, mitVerteilerbloecken, ausbauen, bauform, beschriftungEntfernen, beschriftungSetzen, bloecke, brauchtAdapter, breiteMm, einbauParams,
@@ -599,7 +599,7 @@ function SchrankDialog({ projekt, dialog, schrank, onSchliessen, onAendern }: {
   }
 
   const fund = k ? fundort(projekt, k.id) : undefined
-  const vorschau: Komponente | undefined = k ? { ...k, params } : undefined
+  const vorschau: Komponente | undefined = k ? { ...k, params, pole: pole ? (Number(pole[0]) as 1 | 2 | 3 | 4) : undefined } : undefined
   return (
     <div className="dialog-hintergrund" onMouseDown={(e) => { if (e.target === e.currentTarget) onSchliessen() }}>
       <form className="dialog sg-dialog" onSubmit={(e) => { e.preventDefault(); uebernehmen() }}>
@@ -617,7 +617,11 @@ function SchrankDialog({ projekt, dialog, schrank, onSchliessen, onAendern }: {
           {vorschau.typ === 'klemmleiste' && <div className="leise">Belegt {klemmenMass(vorschau).mm.toFixed(1).replace('.', ',')} mm inkl. Endklemmen und Abdeckplatten = {teBreite(vorschau)} TE</div>}
           {(typDef(k.typ).poleWaehlbar || typDef(k.typ).nSchaltbar) && (
             <label><span>Polzahl</span>
-              <select value={pole} onChange={(e) => setPole(e.target.value)}>
+              {typDef(k.typ).nImmer ? <select value={pole} onChange={(e) => setPole(e.target.value)}>
+                <option value="">Standard ({standardPole(typDef(k.typ))}-polig)</option>
+                <option value="2">2-polig (L, N)</option>
+                <option value="4">4-polig (L1, L2, L3, N)</option>
+              </select> : <select value={pole} onChange={(e) => setPole(e.target.value)}>
                 <option value="">Standard ({typDef(k.typ).pole}-polig)</option>
                 <option value="1">1-polig</option>
                 {(typDef(k.typ).nSchaltbar || pole === '2') && <option value="2">2-polig (L/N)</option>}
@@ -625,7 +629,7 @@ function SchrankDialog({ projekt, dialog, schrank, onSchliessen, onAendern }: {
                 <option value="3">3-polig</option>
                 {(typDef(k.typ).nSchaltbar || pole === '4') && <option value="4">4-polig (L1, L2, L3, N)</option>}
                 {typDef(k.typ).nSchaltbar && <option value="4v">4-polig voreilend</option>}
-              </select>
+              </select>}
             </label>
           )}
           <div className="eig-abschnitt">Einbau</div>
