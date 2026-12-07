@@ -48,6 +48,9 @@ export function TypIcon({ art, groesse = 18 }: { art: SymbolArt; groesse?: numbe
     case 'stromstoss': case 'treppenlicht':
       inhalt = <><line x1="12" y1="1" x2="12" y2="6" {...s} /><line x1="12" y1="14" x2="12" y2="19" {...s} /><line x1="12" y1="14" x2="7" y2="6" {...s} /><line x1="5" y1="10" x2="9.5" y2="10" {...s} strokeDasharray="1.5 1" /><rect x="0.8" y="7.5" width="4.4" height="5" {...s} />{art === 'stromstoss' ? <path d="M 1.6 11.5 H 2.4 V 8.6 H 3.6 V 11.5 H 4.4" {...s} strokeWidth={0.9} /> : <text x="3" y="11.6" fontSize="4.5" textAnchor="middle" fill="currentColor">t</text>}</>
       break
+    case 'trafo':
+      inhalt = <><line x1="10" y1="1" x2="10" y2="4" {...s} /><circle cx="10" cy="7.5" r="3.8" {...s} /><circle cx="10" cy="12.5" r="3.8" {...s} /><line x1="10" y1="16.3" x2="10" y2="19" {...s} /></>
+      break
     case 'steckdose':
       inhalt = <><line x1="10" y1="1" x2="10" y2="8" {...s} /><line x1="4" y1="8" x2="16" y2="8" {...s} /><path d="M 5 15 A 5 5 0 0 1 15 15" {...s} /></>
       break
