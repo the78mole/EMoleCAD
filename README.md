@@ -111,7 +111,7 @@ editor:             # optional: Positionen im grafischen Editor
   XD1: [0, 0]
 ```
 
-Felder je Komponente: `id`, `fest` (ID festschreiben), `typ`, `name`, `quelle`, `ersatzquelle` (nur Lastumschalter: Eingang II, Ersatzversorgung; `quelle` ist Eingang I), `pole` (1|3, beim Lasttrennschalter und Lastumschalter auch 2|4 mit geschaltetem N; FI und FI/LS nur 2|4, ältere Angaben 1|3 werden beim Laden zu 2|4), `voreilend` (N-Kontakt voreilend, nur bei 2|4), `phase` (L1|L2|L3), `kabel`, `produkt` (`hersteller`, `artikel`), `params`.
+Felder je Komponente: `id`, `fest` (ID festschreiben), `typ`, `name`, `quelle`, `ersatzquelle` (nur Lastumschalter: Eingang II, Ersatzversorgung; `quelle` ist Eingang I), `pole` (1|3, beim Lasttrennschalter und Lastumschalter auch 2|4 mit geschaltetem N; FI und FI/LS nur 2|4, ältere Angaben 1|3 werden beim Laden zu 2|4), `voreilend` (N-Kontakt voreilend, nur bei 2|4), `phase` (L1|L2|L3; ohne Angabe verteilt „auto“ einphasige Abgänge an dreiphasiger Zuleitung reihum auf die am wenigsten belegte Phase), `kabel`, `produkt` (`hersteller`, `artikel`), `params`.
 Ohne `pole` gilt der Standard des Typs; unter einer einphasigen Zuleitung wird automatisch einphasig angeschlossen.
 
 ### Typen (Bibliothek)
