@@ -88,6 +88,34 @@ describe('Schränke', () => {
     expect(pruefen(s, ks, { seg: 3, zeile: 1, teil: 12 }, { id: 'FB1' })).toMatch(/12 TE/)
   })
 
+  it('kennt NAR mit Hutschiene oder frei (NH-Sicherungen)', () => {
+    const y = YAML.replace('- { vorlage: ehz }', '- { vorlage: ehz, nar: hutschiene }').replace('- { vorlage: dreipunkt, aar: 1 }', '- { vorlage: dreipunkt, aar: 1, nar: frei }')
+      .replace('  - { id: FA1, typ: spd, quelle: FC1 }', '  - { id: FA1, typ: spd, quelle: FC1 }\n  - { id: FC9, typ: sicherung, quelle: XD1, params: { bauform: NH00, nennstrom: 63 } }')
+    const p = parseYaml(y)
+    const s = p.schraenke![0]
+    const ks = komponentenMap(p)
+    const nar1 = zeilen(s.felder[0], s).at(-1)!, nar2 = zeilen(s.felder[1], s).at(-1)!
+    expect([nar1.name, nar1.sammelschiene, nar1.frei]).toEqual(['NAR · Hutschiene', undefined, undefined])
+    expect([nar2.name, nar2.frei, nar2.h]).toEqual(['NAR · frei', true, 300])
+    // auf der Hutschiene braucht der LS keinen Adapter und auch ein RCD ist erlaubt
+    expect(pruefen(s, ks, { seg: 1, zeile: 5, teil: 4 }, { id: 'FB1' })).toBe('')
+    expect(teBreite(ks.get('FC9')!)).toBe(6)
+    expect(pruefen(s, ks, { seg: 2, zeile: 3, teil: 1 }, { id: 'FC9' })).toBe('')
+    const y2 = toYaml(p)
+    expect(y2).toMatch(/nar: hutschiene/)
+    expect(y2).toMatch(/nar: frei/)
+    expect(parseYaml(y2).schraenke![0].felder.map((f) => f.nar)).toEqual([ 'hutschiene', 'frei', undefined])
+    expect(() => parseYaml(YAML.replace('- { vorlage: ehz }', '- { vorlage: ehz, nar: kupfer }'))).toThrow(/nar muss/)
+  })
+
+  it('erlaubt NH-Sicherungen direkt auf den Sammelschienen', () => {
+    const p = parseYaml(YAML.replace('  - { id: FA1, typ: spd, quelle: FC1 }', '  - { id: FA1, typ: spd, quelle: FC1 }\n  - { id: FC9, typ: sicherung, quelle: XD1, params: { bauform: NH00 } }\n  - { id: FC8, typ: sicherung, quelle: XD1 }'))
+    const s = p.schraenke![0]
+    const ks = komponentenMap(p)
+    expect(pruefen(s, ks, { seg: 1, zeile: 5, teil: 4 }, { id: 'FC9' })).toBe('')
+    expect(pruefen(s, ks, { seg: 1, zeile: 5, teil: 4 }, { id: 'FC8' })).toMatch(/Sammelschienen/)
+  })
+
   it('rechnet Klemmleisten in mm und rastet an der Gerätekante ein', () => {
     const p = parseYaml(YAML)
     const k = p.komponenten.find((x) => x.id === 'XD3')!

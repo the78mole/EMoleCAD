@@ -104,6 +104,9 @@ export const SCHRANK_ARTEN: SchrankArt[] = ['zaehlerschrank', 'verteiler']
 export type FeldVorlage = 'ehz' | 'dreipunkt' | 'dreipunkt-2' | 'verteiler' | 'leer'
 export const FELD_VORLAGEN: FeldVorlage[] = ['ehz', 'dreipunkt', 'dreipunkt-2', 'verteiler', 'leer']
 export type NpeLage = 'oben' | 'unten' | 'keine'
+/** Ausführung des netzseitigen Anschlussraums (NAR) */
+export type NarArt = 'sammelschiene' | 'hutschiene' | 'frei'
+export const NAR_ARTEN: NarArt[] = ['sammelschiene', 'hutschiene', 'frei']
 
 /** Block im Verteilerfeld: Reihen (Hutschienen) mit optionaler N/PE-Klemmleiste (zählt nicht als Zeile) */
 export interface Block {
@@ -117,6 +120,8 @@ export interface Feld {
   aar?: 1 | 2
   /** Aufsatzfeld mit 2 Reihen über dem Feld (VDE-AR-N 4100:2026-04) */
   aufsatz?: boolean
+  /** NAR der Zählerfelder: Sammelschienen (Standard), eine Hutschiene mittig oder frei (z. B. NH-Sicherungsunterteile) */
+  nar?: NarArt
   /** Verteilerfeld im Zählerschrank: Raum für APZ unten auf Höhe der Sammelschienen (2 Reihen) */
   apz?: boolean
   /** Verteilerfeld: Blöcke von oben nach unten */

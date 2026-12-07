@@ -110,6 +110,9 @@ export function zeichneFront(sch: Schrank, ks: Komponenten, n: number): Front {
             s.rechteck(rx, yy - 6 * m, teN * TE * m, 12 * m, { breite: 0.15, fuellung: '#e4d2b0' })
             s.text(rx + teN * TE * m + 0.6, yy + 0.5, l, { groesse: 1.4, farbe: '#555' })
           })
+        } else if (z.frei) {
+          // keine Tragschiene: Montageplatte, Geräte (z. B. NH-Sicherungsunterteile) frei verschraubt
+          s.rechteck(rx, y + 20 * m, teN * TE * m, (z.h - 40) * m, { breite: 0.15, fuellung: '#f1f2f3', strich: '2 1' })
         } else {
           s.rechteck(rx, yc - 17.5 * m, teN * TE * m, 35 * m, { breite: 0.15, fuellung: '#e6e8ea' })
         }

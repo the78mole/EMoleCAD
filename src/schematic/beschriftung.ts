@@ -1,6 +1,6 @@
 import { bmkVon } from '../model/analyse'
 import {
-  FELD_RAND, PLATZ_RAND, TE, aufZaehlerplatz, luftMm, platzNutzbreite, eintragBreiteMm, lageMm, ortGueltig, ortLesen, plaetze, teJeReihe, zeilen, type Bereich, type Komponenten, type Ort,
+  FELD_RAND, PLATZ_RAND, TE, aufZaehlerplatz, istNh, luftMm, platzNutzbreite, eintragBreiteMm, lageMm, ortGueltig, ortLesen, plaetze, teJeReihe, zeilen, type Bereich, type Komponenten, type Ort,
 } from '../model/schrank'
 import type { Belegung, Komponente, Schrank } from '../model/types'
 import { Svg, textBreite } from './svg'
@@ -101,7 +101,8 @@ export function beschriftungsReihen(s: Schrank, ks: Komponenten, zaehlerfeld: bo
   const liste = eintraege(s)
   const out: BeschriftungsReihe[] = []
   s.felder.forEach((f, si) => zeilen(f, s).forEach((z, zi) => {
-    if (z.art !== 'reihe' || (!zaehlerfeld && !VERTEILERFELD.includes(z.bereich))) return
+    // NAR frei (NH-Sicherungsunterteile): geschlossene Abdeckung mit Sichtfenstern, kein Beschriftungsstreifen
+    if (z.art !== 'reihe' || z.frei || (!zaehlerfeld && !VERTEILERFELD.includes(z.bereich))) return
     const schilder = liste
       .filter(({ e, o }) => o.seg === si + 1 && o.zeile === zi + 1 && istGeraet(e, ks))
       .map(({ e, o }) => ({ x: lageMm(e, o), w: eintragBreiteMm(e, ks), text: bmkVon(e.id!) }))
@@ -289,7 +290,18 @@ export function abdeckungSvg(sch: Schrank, ks: Komponenten, o: BeschriftungsOpti
       for (const { z, y: zy0, zi } of g.zs) {
         const hier = liste.filter(({ o: ort }) => ort.seg === si + 1 && ort.zeile === zi + 1)
         const rx = x0 + FELD_RAND, rw = teN * TE
-        if (z.art === 'reihe') {
+        if (z.art === 'reihe' && z.frei) {
+          // geschlossene Abdeckung, über NH-Sicherungen ein durchsichtiges Fenster; alles andere (z. B. PEN-Klemme) bleibt verdeckt
+          for (const { e, o: ort } of hier) {
+            const k = e.id ? ks.get(e.id) : undefined
+            if (!k || !istNh(k)) continue
+            const fx = rx + lageMm(e, ort), fw = eintragBreiteMm(e, ks), fh = Math.min(z.h - 60, 200), fy = zy0 + (z.h - fh) / 2
+            s.roh(`<rect x="${fx}" y="${fy}" width="${fw}" height="${fh}" rx="3" fill="#d9cfa6" fill-opacity="0.45" stroke="#b7a874" stroke-width="0.7"/>`)
+            const n = Math.max(1, Math.round(fw / (2 * TE)))
+            for (let i = 0; i < n; i++) s.rechteck(fx + (i + 0.25) * (fw / n), fy + fh * 0.25, (fw / n) * 0.5, fh * 0.5, { fuellung: '#3b3b3b', farbe: '#222', breite: 0.4 })
+            s.text(fx + fw / 2, fy + fh + 7, bmkVon(k.id), { groesse: 5, anker: 'middle', fett: true, farbe: '#333' })
+          }
+        } else if (z.art === 'reihe') {
           const no = z.npeOben ?? 0, nu = z.npeUnten ?? 0
           const yc = zy0 + no + (z.h - no - nu) / 2
           const ay = yc - AUSSCHNITT / 2 - (o.band + 4) / 2

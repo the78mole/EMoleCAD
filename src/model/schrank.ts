@@ -27,6 +27,8 @@ export interface Zeile {
   beginn?: boolean
   /** NAR: Sammelschienen statt Hutschiene */
   sammelschiene?: boolean
+  /** NAR ohne Tragschiene: Geräte frei auf der Montageplatte (z. B. NH-Sicherungsunterteile) */
+  frei?: boolean
   /** N/PE-Leiste oben/unten in dieser Zeile (Höhe in mm) */
   npeOben?: number
   npeUnten?: number
@@ -106,7 +108,10 @@ export function zeilen(f: Feld, s: Schrank, blockIds?: string[]): Zeile[] {
     z.push({ art: 'platz', bereich: 'zaehlerfeld', name: 'Zählerfeld', platz: 'dreipunkt', plaetze: 3, h: 375, schluessel: 'Z0', beginn: true })
     z.push({ art: 'platz', bereich: 'zaehlerfeld', name: 'Zählerfeld', platz: 'dreipunkt', plaetze: 3, h: 375, schluessel: 'Z1' })
   }
-  z.push({ ...reihe('nar', 'NAR · Sammelschienen', 300, 'N', true), sammelschiene: true })
+  const nar = f.nar ?? 'sammelschiene'
+  if (nar === 'hutschiene') z.push(reihe('nar', 'NAR · Hutschiene', 300, 'N', true))
+  else if (nar === 'frei') z.push({ ...reihe('nar', 'NAR · frei', 300, 'N', true), frei: true })
+  else z.push({ ...reihe('nar', 'NAR · Sammelschienen', 300, 'N', true), sammelschiene: true })
   return z
 }
 
@@ -177,6 +182,10 @@ export function bauform(k: Komponente): 'ehz' | 'dreipunkt' | 'hutschiene' {
 export const aufZaehlerplatz = (k: Komponente) => k.typ === 'zaehler' && bauform(k) !== 'hutschiene'
 /** Auf der Sammelschiene nur mit Adapter */
 export const mitAdapter = (k: Komponente) => ['ls', 'rcbo'].includes(k.typ)
+/** NH-Sicherungsunterteil bzw. -Lasttrennschalter (Schmelzsicherung mit Bauform NH…) */
+export const istNh = (k: Komponente) => k.typ === 'sicherung' && /^NH/i.test(String(k.params?.bauform ?? ''))
+/** Darf direkt (ohne Adapter) auf die Sammelschienen */
+const aufSammelschiene = (k: Komponente) => ['sls', 'spd'].includes(k.typ) || istNh(k)
 
 function polzahl(k: Komponente): number {
   if (k.pole) return k.pole
@@ -198,7 +207,7 @@ export function standardTe(k: Komponente): number {
     case 'trennschalter': return p >= 3 ? 4 : 2
     case 'lastumschalter': return 6
     case 'schuetz': return p >= 3 ? 3 : 2
-    case 'sicherung': return p
+    case 'sicherung': return istNh(k) ? 2 * p : p
     case 'stromwandler': return 3
     case 'fernwirk': return 6
     case 'stromstoss': case 'treppenlicht': return 1
@@ -376,7 +385,7 @@ export function pruefen(s: Schrank, ks: Komponenten, o: Ort, was: { id?: string;
     }
   } else {
     if (k && aufZaehlerplatz(k)) return 'Zähler gehört auf einen Zählerplatz'
-    if (z.sammelschiene && k && !['sls', 'spd'].includes(k.typ) && !mitAdapter(k)) return 'Auf die Sammelschienen nur SLS, SPD oder LS mit Adapter'
+    if (z.sammelschiene && k && !aufSammelschiene(k) && !mitAdapter(k)) return 'Auf die Sammelschienen nur SLS, SPD, NH-Sicherungen oder LS mit Adapter'
     const n = teJeReihe(s)
     if (x < -0.01 || x + w > n * TE + 0.01) return `Reihe hat nur ${n} TE`
   }

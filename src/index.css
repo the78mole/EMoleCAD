@@ -287,6 +287,7 @@ button.sg-loeschen { color: var(--fehler); border-color: #efc3c3; font-size: 12p
 .sg-zn { position: absolute; left: 2px; top: 2px; font-size: 9px; color: var(--leise); }
 .sg-bn { position: absolute; left: 24px; top: 1px; font-size: 9px; color: var(--leise); }
 .sg-schiene { position: absolute; height: 22px; background: #aab0b6; border-radius: 2px; opacity: .55; }
+.sg-platte { position: absolute; background: repeating-linear-gradient(45deg, #eef0f2 0 6px, #e4e7ea 6px 12px); border: 1px solid #c8ccd0; border-radius: 2px; }
 .sg-ss { position: absolute; height: 8px; background: #c27a3a; border-radius: 1px; }
 .sg-ssl { position: absolute; font-size: 9px; color: var(--leise); }
 .sg-raster { position: absolute; display: flex; height: 50px; pointer-events: none; }

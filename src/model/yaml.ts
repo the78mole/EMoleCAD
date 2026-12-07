@@ -1,7 +1,7 @@
 import YAML from 'yaml'
 import { TYPEN } from './library'
 import { brauchtAdapter, komponentenMap, sortierteBelegung } from './schrank'
-import { FELD_VORLAGEN, LEITUNGSTYPEN, NETZFORMEN, SCHRANK_ARTEN, type Belegung, type Feld, type FeldVorlage, type NpeLage, type Schrank, type SchrankArt, type Datenverbindung, type Komponente, type Leitungstyp, type PaVerbindung, type Projekt, type ParamWert } from './types'
+import { FELD_VORLAGEN, LEITUNGSTYPEN, NAR_ARTEN, NETZFORMEN, SCHRANK_ARTEN, type Belegung, type Feld, type FeldVorlage, type NarArt, type NpeLage, type Schrank, type SchrankArt, type Datenverbindung, type Komponente, type Leitungstyp, type PaVerbindung, type Projekt, type ParamWert } from './types'
 
 export class YamlFehler extends Error {
   zeile?: number
@@ -155,6 +155,12 @@ function schrankAus(s: unknown, i: number): Schrank {
       if (art !== 'zaehlerschrank') throw new YamlFehler(`${fw}: aufsatz gibt es nur im Zählerschrank`)
       if (f.aufsatz !== true && Number(f.aufsatz) !== 2) throw new YamlFehler(`${fw}: aufsatz hat 2 Reihen (aufsatz: 2)`)
       feld.aufsatz = true
+    }
+    if (f.nar !== undefined && f.nar !== null) {
+      if (!zaehlerfeld) throw new YamlFehler(`${fw}: nar gibt es nur bei Zählerfeldern (ehz, dreipunkt, dreipunkt-2)`)
+      const n = String(f.nar) as NarArt
+      if (!NAR_ARTEN.includes(n)) throw new YamlFehler(`${fw}: nar muss ${NAR_ARTEN.join(', ')} sein`)
+      if (n !== 'sammelschiene') feld.nar = n
     }
     if (f.apz !== undefined && f.apz !== null) {
       if (typeof f.apz !== 'boolean') throw new YamlFehler(`${fw}: apz muss true oder false sein`)
@@ -355,6 +361,7 @@ function schraenkeYaml(p: Projekt): string {
       const x: Record<string, unknown> = { vorlage: f.vorlage }
       if (f.vorlage !== 'verteiler' && f.vorlage !== 'leer' && f.aar === 1) x.aar = 1
       if (f.aufsatz && s.art === 'zaehlerschrank') x.aufsatz = 2
+      if (f.vorlage !== 'verteiler' && f.vorlage !== 'leer' && f.nar && f.nar !== 'sammelschiene') x.nar = f.nar
       if (f.vorlage === 'verteiler') {
         if (f.apz && s.art === 'zaehlerschrank') x.apz = true
         x.bloecke = (f.bloecke ?? []).map((b) => ({ reihen: b.reihen, npe: b.npe }))

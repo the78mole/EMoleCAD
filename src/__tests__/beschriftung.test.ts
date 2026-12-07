@@ -42,6 +42,16 @@ describe('Beschriftungsstreifen', () => {
     expect(beschriftungsReihen(s, ks, false).map((r) => r.wo)).toEqual(['1-2:1'])
     expect(beschriftungsReihen(s, ks, true).map((r) => r.wo)).toEqual(['1-1:1', '1-1:5', '1-2:1'])
   })
+  it('NAR frei: kein Streifen, Fenster nur über NH-Sicherungen', () => {
+    const p2 = parseYaml(YAML.replace('- { vorlage: ehz }', '- { vorlage: ehz, nar: frei }').replace('{ id: FC1, typ: sls, quelle: WD1 }', '{ id: FC1, typ: sicherung, quelle: WD1, params: { bauform: NH00 } }')
+      .replace('      - { ort: "1:5:1", id: FC1 }', '      - { ort: "1:5:1", id: FC1 }\n      - { ort: "1:5:9", id: XD2 }').replace('      - { ort: "1:1:1", id: XD2 }\n', ''))
+    const s2 = p2.schraenke![0], ks2 = komponentenMap(p2)
+    expect(beschriftungsReihen(s2, ks2, true).map((r) => r.wo)).toEqual(['1-2:1'])
+    const svg = abdeckungSvg(s2, ks2, STANDARD_BESCHRIFTUNG).svg
+    expect(svg).toContain('-FC1')
+    expect(svg).toContain('fill-opacity="0.45"')
+    expect(svg.match(/fill-opacity="0.45"/g)).toHaveLength(1)
+  })
   it('beschriftet nur mit Geräte-IDs an der Einbaulage', () => {
     const [r] = beschriftungsReihen(s, ks, false)
     expect(r.breite).toBe(216)
