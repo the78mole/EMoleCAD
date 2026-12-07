@@ -82,3 +82,45 @@ datenverbindungen:
     expect(zeichnePlan(analysiere(p2), { modus: 'einpolig', farbig: true, netz: p2.netz, daten: p2.datenverbindungen }).inhalt).toContain('Phoenix TS -14A ENWG')
   })
 })
+
+describe('Klingeltrafo und Schaltschranksteckdose', () => {
+  const Y = `
+netz: { form: TN-C-S }
+komponenten:
+  - { id: XD1, typ: hausanschluss }
+  - { id: FC1, typ: ls, quelle: XD1, phase: L1 }
+  - { id: TA1, typ: klingeltrafo, quelle: FC1 }
+  - { id: FC2, typ: ls, quelle: XD1, phase: L2 }
+  - { id: XD2, typ: schranksteckdose, quelle: FC2 }
+`
+  it('Kennbuchstaben, Einbau und Breite', () => {
+    expect(typDef('klingeltrafo').bmk).toBe('TA')
+    expect(typDef('schranksteckdose').bmk).toBe('XD')
+    expect(EINBAU_TYPEN.has('klingeltrafo')).toBe(true)
+    expect(EINBAU_TYPEN.has('schranksteckdose')).toBe(true)
+    expect(teBreite({ id: 'x', typ: 'klingeltrafo' })).toBe(2)
+    expect(teBreite({ id: 'x', typ: 'schranksteckdose' })).toBe(2.5)
+    // eigene Breite: halbe TE bleiben erhalten
+    expect(teBreite({ id: 'x', typ: 'schranksteckdose', params: { te: '2,5' } })).toBe(2.5)
+    expect(teBreite({ id: 'x', typ: 'ls', params: { te: 1.2 } })).toBe(1)
+    expect(typDef('klingeltrafo').kurz!({ sekundaer: '8/12 V', leistung: 8 })).toBe('8/12 V~, 8 VA')
+  })
+
+  it('zeichnet Trafo (zwei Kreise) und Steckdose einpolig und allpolig', () => {
+    const p = parseYaml(Y)
+    const a = analysiere(p)
+    expect(a.meldungen.filter((m) => m.stufe === 'fehler')).toEqual([])
+    for (const modus of ['einpolig', 'allpolig'] as const) {
+      const plan = zeichnePlan(a, { modus, farbig: true, netz: p.netz })
+      expect(plan.inhalt).toContain('-TA1')
+      expect(plan.inhalt).toContain('-XD2')
+      // zwei Wicklungen: gleiche x-Lage, senkrecht gegeneinander versetzt
+      const kreise = [...plan.inhalt.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="2.6"/g)].map((m) => [Number(m[1]), Number(m[2])])
+      expect(kreise).toHaveLength(2)
+      expect(kreise[0][0]).toBeCloseTo(kreise[1][0], 3)
+      expect(Math.abs(kreise[0][1] - kreise[1][1])).toBeGreaterThan(2)
+      // Steckdosenzeichen (Halbkreis)
+      expect(plan.inhalt).toMatch(/A 3 3 0 0 1/)
+    }
+  })
+})

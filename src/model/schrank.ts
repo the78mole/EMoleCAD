@@ -194,7 +194,7 @@ export const FELD_RAND = (250 - TE_ZAEHLERSCHRANK * TE) / 2
 // ---------- Geräte ----------
 
 /** Typen, die in einen Schrank eingebaut werden können */
-export const EINBAU_TYPEN = new Set(['hlak', 'zaehler', 'stromwandler', 'sls', 'trennschalter', 'lastumschalter', 'schuetz', 'sicherung', 'rcd', 'ls', 'rcbo', 'spd', 'steuerbox', 'smgw', 'messumformer', 'fernwirk', 'klemmleiste', 'stromstoss', 'treppenlicht', 'uebergabe14a', 'rj45_14a'])
+export const EINBAU_TYPEN = new Set(['hlak', 'zaehler', 'stromwandler', 'sls', 'trennschalter', 'lastumschalter', 'schuetz', 'sicherung', 'rcd', 'ls', 'rcbo', 'spd', 'steuerbox', 'smgw', 'messumformer', 'fernwirk', 'klemmleiste', 'stromstoss', 'treppenlicht', 'uebergabe14a', 'rj45_14a', 'klingeltrafo', 'schranksteckdose'])
 
 export const einbaubar = (k: Komponente) => EINBAU_TYPEN.has(k.typ)
 
@@ -243,6 +243,9 @@ export function standardTe(k: Komponente): number {
     case 'stromstoss': case 'treppenlicht': return 1
     // Phoenix TS -14A ENWG (6 Push-in-Klemmen) und RJ45-Kupplung (30,5 mm) je etwa 2 TE
     case 'uebergabe14a': case 'rj45_14a': return 2
+    // Klingeltrafo meist 2 TE, Hutschienen-Schutzkontaktsteckdose 2,5 TE
+    case 'klingeltrafo': return 2
+    case 'schranksteckdose': return 2.5
     default: return 4
   }
 }
@@ -293,7 +296,8 @@ export function klemmenMass(k: Komponente): KlemmenMass {
 export function teBreite(k: Komponente): number {
   if (k.typ === 'klemmleiste') return Math.ceil(klemmenMass(k).mm / TE - 1e-9)
   const te = k.params?.te
-  return te !== undefined && te !== '' ? Math.max(1, Math.round(zahl(te, 1))) : standardTe(k)
+  // auf halbe TE gerundet (z. B. Hutschienensteckdose 2,5 TE)
+  return te !== undefined && te !== '' ? Math.max(1, Math.round(zahl(te, 1) * 2) / 2) : standardTe(k)
 }
 
 /** Luft je Seite (mm) zwischen Rasterbreite und Gerätekörper; Reihenklemmen sitzen bündig */
