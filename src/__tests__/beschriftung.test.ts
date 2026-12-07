@@ -126,6 +126,9 @@ schraenke:
 `)
     const svg = abdeckungSvg(p3.schraenke![0], komponentenMap(p3), opt()).svg
     expect(svg).not.toContain('hinter Abdeckung')
+    // je Gerät im Bauch ein Ausschnitt (Blindfeld) und eine dunkle Front mit LEDs
+    expect(svg.match(/fill="#4a4f56"/g)).toHaveLength(2)
+    expect(svg.match(/fill="#3ad06a"/g)).toHaveLength(4)
     expect(svg).toContain('-KE1')
     expect(svg).toContain('-KE2')
     expect(svg).toContain('-PG1')

@@ -4,7 +4,7 @@ import { aktualisieren, entfernen } from '../model/ops'
 import { schrankMeldungen } from '../model/schrank'
 import { parseYaml, toYaml } from '../model/yaml'
 import { VORLAGEN } from '../schematic/blatt'
-import { alleMappen, mappe, mappenListen, type MappenOptionen } from '../schematic/mappe'
+import { abschnitt, alleMappen, mappe, mappenListen, umbrechen, type MappenOptionen, type MappenZeile } from '../schematic/mappe'
 
 const YAML = `
 projekt: { titel: Mappen }
@@ -94,6 +94,7 @@ describe('Dokumentationsmappe', () => {
     expect(liste).toContain('Reihe 1-2:1 · Block 1')
     expect(liste.indexOf('>-FB1<')).toBeLessThan(liste.indexOf('>-FC5<'))
     expect(liste).toContain('>TE 5<')
+    for (const bmk of ['-PG1', '-FC1', '-FA1']) expect(liste, bmk).toContain(`>${bmk}<`)
     // ganzer Plan: alle Stromkreise des Hauptblatts, die UV als Verweis
     for (const bmk of ['-FB1', '-FC5', '-XD5', '-FC20', '-UC1']) expect(z.blaetter[1].svg, bmk).toContain(`>${bmk}<`)
     expect(z.blaetter[2].svg).toContain('>-FC21<')
@@ -138,5 +139,28 @@ describe('Dokumentationsmappe', () => {
   it('zeigt einen Verteiler ohne Unterverteilung nur mit Liste', () => {
     const p = parseYaml(YAML.replace('    uv: UC1\n', ''))
     expect(mappe(p, 2, OPT)).toHaveLength(1)
+  })
+})
+
+describe('Umbruch der Geräteliste', () => {
+  const z = (reihe: string, i: number): MappenZeile => ({ ort: `${reihe}:${i}`, reihe, bereich: 'Block 1', platz: `TE ${i}`, bmk: `-FC${i}`, geraet: 'LS', kenndaten: 'B16', bezeichnung: '', fi: '' })
+  const titel = (seite: { art: string; text?: string }[]) => seite.filter((p) => p.art === 'titel' || p.art === 'gruppe').map((p) => p.text)
+  it('wiederholt Überschrift und Gruppe auf der Folgeseite genau einmal', () => {
+    const posten = abschnitt('Liste', Array.from({ length: 10 }, (_, i) => z('1-2:1', i + 1)), '')
+    // Titel 10 + Kopf 6 + Gruppe 6 + 5 Zeilen à 6 = 52
+    const seiten = umbrechen(posten, 52)
+    expect(seiten).toHaveLength(2)
+    expect(titel(seiten[1])).toEqual(['Liste (Fortsetzung)', 'Reihe 1-2:1 · Block 1 (Fortsetzung)'])
+    expect(seiten[1].filter((p) => p.art === 'kopf')).toHaveLength(1)
+  })
+  it('beginnt eine neue Gruppe oder einen neuen Abschnitt ohne doppelte Köpfe', () => {
+    const posten = [...abschnitt('A', [z('1-2:1', 1), z('1-2:1', 2), z('1-2:2', 1)], ''), { art: 'abstand' as const }, ...abschnitt('B', [z('1-1:1', 1)], '')]
+    const seiten = umbrechen(posten, 40)
+    for (const s of seiten) {
+      const t = titel(s)
+      expect(new Set(t).size, JSON.stringify(t)).toBe(t.length)
+      expect(s.filter((p) => p.art === 'kopf').length).toBeLessThanOrEqual(1)
+    }
+    expect(seiten.flatMap(titel)).toEqual(['A', 'Reihe 1-2:1 · Block 1', 'A (Fortsetzung)', 'Reihe 1-2:2 · Block 1', 'B', 'Reihe 1-1:1 · Block 1'])
   })
 })

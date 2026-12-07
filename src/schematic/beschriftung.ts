@@ -219,9 +219,13 @@ export function reiheSvg(r: BeschriftungsReihe, o: BeschriftungsOptionen): SvgBi
 }
 
 /** Front eines Hutschienengeräts im Ausschnitt einer Abdeckung */
-function geraetFront(s: Svg, k: Komponente | undefined, gx: number, ay: number, gw: number, ah: number) {
+function geraetFront(s: Svg, k: Komponente | undefined, gx: number, ay: number, gw: number, ah: number, text = '') {
   s.rechteck(gx + 0.3, ay, gw - 0.6, ah, { fuellung: k && KOMMUNIKATION.has(k.typ) ? '#4a4f56' : '#fbfbfa', farbe: '#7d838a', breite: 0.5 })
-  if (!k) return
+  if (!k) {
+    // freier Eintrag oder verwaiste ID: Text auf der Front
+    if (text) s.text(gx + gw / 2, ay + ah / 2 + 1, text, { groesse: Math.min(3, Math.max(1.6, (gw - 2) / (text.length * 0.55))), anker: 'middle', farbe: '#555' })
+    return
+  }
   if (SCHALTER.has(k.typ)) {
     const pole = Math.max(1, Math.round(gw / TE))
     const fi = k.typ === 'rcd' || k.typ === 'rcbo'
@@ -292,7 +296,7 @@ export function abdeckungSvg(sch: Schrank, ks: Komponenten, o: BeschriftungsOpti
           for (let i = 1; i < teN; i++) s.linie(rx + i * TE, ay, rx + i * TE, ay + AUSSCHNITT, { farbe: '#d2d2cc', breite: 0.4 })
           for (const { e, o: ort } of hier) {
             const k = e.id ? ks.get(e.id) : undefined
-            geraetFront(s, k, rx + lageMm(e, ort), ay, eintragBreiteMm(e, ks), AUSSCHNITT)
+            geraetFront(s, k, rx + lageMm(e, ort), ay, eintragBreiteMm(e, ks), AUSSCHNITT, e.text ?? e.id ?? '')
           }
           const r = reihen.get(`${sch.nr}-${si + 1}:${zi + 1}`)
           if (r) {
@@ -319,7 +323,7 @@ export function abdeckungSvg(sch: Schrank, ks: Komponenten, o: BeschriftungsOpti
               const nutz = platzNutzbreite(pl), ah = Math.min(AUSSCHNITT, pl.h - 10)
               const ax = px + PLATZ_RAND, ay = py + (pl.h - ah) / 2
               s.rechteck(ax, ay, nutz, ah, { fuellung: '#e4e4df', farbe: '#9aa0a6', breite: 0.6 })
-              geraetFront(s, k, ax, ay, Math.min(nutz, eintragBreiteMm(e, ks)), ah)
+              geraetFront(s, k, ax, ay, Math.min(nutz, eintragBreiteMm(e, ks)), ah, e.text ?? e.id ?? '')
             }
           }
         }

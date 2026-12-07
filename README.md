@@ -304,7 +304,7 @@ Im Reiter **Mappen** gibt es je Schrank eine Dokumentationsmappe; rechts steht i
 - Blatt 1 (DIN A4 hoch): die **bedienbaren Geräte im Verteilerfeld**, je Zeile im Schrank gruppiert (`Reihe 1-2:3 · Block 1`) und darin von links nach rechts, mit Lage (`TE 5`), BMK, Gerät, Kenndaten, Stromkreis bzw. Bezeichnung und vorgeschaltetem FI. Bedienbar ist ein Gerätetyp, wenn er in der Bibliothek `bedienbar` hat (derzeit LS, FI, FI/LS, SLS, Lasttrennschalter, Lastumschalter, Schmelzsicherung, Stromstoßschalter, Treppenlichtautomat).
 - Beim Zählerschrank darunter (bei Bedarf auf weiteren Blättern) **alle Geräte im Zählerfeld**, ebenso gruppiert (AAR, RfZ, Zählerplätze, Sammelschienen, APZ, Aufsatz).
 - Danach die Pläne: Der **Zählerschrank** bekommt den ganzen Plan, ein **Verteiler** nur den Teil ab seiner Unterverteilung samt untergeordneten Verteilungen. Die Unterverteilung wird am Verteiler gewählt (Reiter Schränke, im YAML `uv: UC1`); sie steht in den Mappen immer auf einem eigenen Blatt.
-- Querverweise auf Blätter außerhalb der Mappe nennen den Schrank und das Blatt in dessen Mappe, z. B. „von -UC1 +1 S.3-D3“.
+- Querverweise auf Blätter außerhalb der Mappe nennen den Schrank und das Blatt in dessen Mappe, z. B. „von -UC1 +1 S.2-D3“.
 - Die Mappen nutzen Blattvorlage, Stromkreise je Blatt, Tabelle und Farbe aus der Planansicht, immer mit der Anordnung „Einspeisung links“.
 
 ### Beschriftungen (P-Touch)

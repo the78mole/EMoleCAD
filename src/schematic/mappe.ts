@@ -117,7 +117,7 @@ function gekuerzt(t: string, g: number, w: number, fett = false): string {
 }
 
 /** Ein Element der Liste; die Höhe bestimmt den Seitenumbruch */
-type Posten =
+export type Posten =
   | { art: 'titel'; text: string }
   | { art: 'kopf' }
   | { art: 'gruppe'; text: string }
@@ -127,7 +127,7 @@ type Posten =
 const hoehe = (p: Posten) => (p.art === 'titel' ? TITEL_H : p.art === 'abstand' ? ABSTAND : ZEILE_H)
 
 /** Abschnitt: Überschrift, Spaltenkopf, je Zeile im Schrank eine Gruppe mit ihren Geräten von links nach rechts */
-function abschnitt(titel: string, zeilen: MappenZeile[], leer: string): Posten[] {
+export function abschnitt(titel: string, zeilen: MappenZeile[], leer: string): Posten[] {
   const out: Posten[] = [{ art: 'titel', text: titel }, { art: 'kopf' }]
   if (!zeilen.length) return [...out, { art: 'leer', text: leer }]
   let reihe = ''
@@ -142,7 +142,7 @@ function abschnitt(titel: string, zeilen: MappenZeile[], leer: string): Posten[]
 }
 
 /** Posten auf Seiten verteilen; auf Folgeseiten Überschrift, Spaltenkopf und Gruppe wiederholen */
-function umbrechen(posten: Posten[], hoeheSeite: number): Posten[][] {
+export function umbrechen(posten: Posten[], hoeheSeite: number): Posten[][] {
   const seiten: Posten[][] = [[]]
   let y = 0, titel = '', gruppe = ''
   const neu = () => {
@@ -160,7 +160,17 @@ function umbrechen(posten: Posten[], hoeheSeite: number): Posten[][] {
     for (let j = i; ['titel', 'kopf', 'gruppe'].includes(posten[j]?.art) && j + 1 < posten.length; j++) block += hoehe(posten[j + 1])
     if (p.art === 'abstand' && y + block > hoeheSeite) return
     if (y + block > hoeheSeite && y > 0) {
-      if (p.art === 'titel' || p.art === 'gruppe') { const g = gruppe; gruppe = ''; neu(); gruppe = g } else neu()
+      if (p.art === 'titel') {
+        // neuer Abschnitt: frische Seite, keine Fortsetzungsköpfe
+        seiten.push([])
+        y = 0
+      } else if (p.art === 'gruppe') {
+        // die Gruppe folgt selbst, daher nur Überschrift und Spaltenkopf wiederholen
+        const g = gruppe
+        gruppe = ''
+        neu()
+        gruppe = g
+      } else neu()
     }
     seiten[seiten.length - 1].push(p)
     y += hoehe(p)
