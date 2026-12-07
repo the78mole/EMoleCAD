@@ -273,7 +273,7 @@ schraenke:
     name: Zählerschrank
     art: zaehlerschrank        # oder verteiler (dann te: 12 für TE je Reihe, z. B. 6 bei Kleinverteilern)
     felder:
-      - { vorlage: ehz }       # ehz (2 Plätze), dreipunkt, dreipunkt-2, verteiler, leer; aar: 1 oder 0 (kein AAR) bei älteren Schränken, aufsatz: 2,
+      - { vorlage: ehz }       # ehz (2 Plätze), dreipunkt, dreipunkt-2, verteiler, leer; aar: 1 oder 0 (kein AAR) bzw. bloecke (Verteilerblöcke statt AAR) bei älteren Schränken, aufsatz: 2,
                                # nar: hutschiene | frei (Standard sammelschiene)
       - vorlage: verteiler
         apz: true              # APZ unten auf Höhe der Sammelschienen (2 Reihen)
@@ -289,7 +289,7 @@ schraenke:
       - { ort: "2:5:11", breite: 2, text: Reserve }
 ```
 
-- Zeilen werden je Segment von oben über alle Bereiche durchgezählt: Aufsatz, AAR (1 oder 2 Reihen), RfZ, Zählerfeld, NAR mit fünf Sammelschienen (L1–L3, N, PE; darauf SLS, SPD und LS mit Adapter) bzw. die Blöcke und das APZ im Verteilerfeld. Die N/PE-Leiste zählt nicht als Zeile, ein leerer Block zählt als eine Zeile. Ohne AAR (`aar: 0`) ist das Zählerfeld 300 mm niedriger; Verteiler- und Leerfelder im selben Schrank richten sich nach dem höchsten Zählerfeld.
+- Zeilen werden je Segment von oben über alle Bereiche durchgezählt: Aufsatz, AAR (1 oder 2 Reihen), RfZ, Zählerfeld, NAR mit fünf Sammelschienen (L1–L3, N, PE; darauf SLS, SPD und LS mit Adapter) bzw. die Blöcke und das APZ im Verteilerfeld. Die N/PE-Leiste zählt nicht als Zeile, ein leerer Block zählt als eine Zeile. Ohne AAR (`aar: 0`) ist das Zählerfeld 300 mm niedriger. Ältere Schränke mit Hutschienen und N/PE-Klemmen über dem Zählerplatz bekommen statt `aar` eigene `bloecke:` wie ein Verteilerfeld (Auswahl „Verteilerblöcke“); sie nehmen die 300 mm des AAR ein (2 Reihen + N/PE) und wachsen erst ab mehr Reihen (mind. 125 mm je Reihe); Verteiler- und Leerfelder im selben Schrank richten sich nach dem höchsten Zählerfeld.
 - Im Reiter **Schränke** liegen links alle einbaubaren Geräte des Plans, die noch nicht eingebaut sind. Geräte in den Schrank ziehen (oder antippen, dann den Platz antippen); sie rasten am TE-Raster oder an der Kante des Nachbargeräts ein. Zurück in die Liste ziehen baut aus. Doppelklick öffnet die Eigenschaften (Kennzeichen, Breite in TE, Zähler-Bauform, Klemmleisten mit Endklemmen und Abdeckplatten).
 - **NAR-Ausführung** je Zählerfeld (`nar`, im Reiter Schränke als Auswahl): `sammelschiene` (Standard, fünf Schienen), `hutschiene` (gleich hohes Feld mit einer Hutschiene mittig, darauf jedes Hutschienengerät ohne Adapter, z. B. SLS und SPD) oder `frei` (keine Tragschiene, Geräte frei auf der Montageplatte, üblicherweise NH-Sicherungsunterteile mit PEN-/TN-C-S-Klemme). NH-Sicherungen sind Schmelzsicherungen mit Bauform `NH00`, `NH1` oder `NH2` (Breite 2 TE je Pol) und dürfen auch direkt auf die Sammelschienen. In der Schrankansicht mit Abdeckungen hat der freie NAR eine geschlossene Abdeckung mit Sichtfenster über den NH-Sicherungen und keinen Beschriftungsstreifen.
 - Zählerplätze: Ein Dreipunkt-Platz hat Teilung 1 für den Zähler und 2, 3 für den **Zählerbauch** (kurze Hutschiene darunter, z. B. SMGW oder Steuerbox), Koordinate z. B. `1-2:3:2`. Bauch und freie Zählerplätze nehmen jedes Gerät auf, das in die Breite passt (z. B. einen Rundsteuerempfänger), auch ohne Zähler; Zähler mit Bauform eHZ/Dreipunkt bleiben auf ihren Zählerplatz beschränkt.

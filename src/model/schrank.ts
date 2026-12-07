@@ -61,14 +61,46 @@ export function neuerSchrank(nr: number, art: Schrank['art']): Schrank {
     : { nr, name: 'Zählerschrank', art, felder: [{ vorlage: 'ehz' }, { vorlage: 'verteiler', apz: true, bloecke: [{ reihen: 3, npe: 'oben' }, { reihen: 2, npe: 'oben' }] }] }
 }
 
-/** Höhe des anlagenseitigen Anschlussraums (mm); ohne AAR (ältere Schränke) entfällt er */
-const aarHoehe = (f: Feld) => (f.aar === 0 ? 0 : 300)
+/** Zählerfeld mit Verteilerblöcken statt AAR (ältere Schränke: Hutschienen und N/PE-Klemmen über dem Zählerplatz) */
+export const mitVerteilerbloecken = (f: Feld) => f.vorlage !== 'verteiler' && f.vorlage !== 'leer' && !!f.bloecke?.length
+/** Mindesthöhe einer Reihe in Verteilerblöcken über dem Zählerplatz (mm) */
+const BLOCK_REIHE_MIN = 125
+/** Höhe der Verteilerblöcke über dem Zählerplatz: mindestens so hoch wie ein AAR (300 mm), bei vielen Reihen höher */
+function blockbereichHoehe(bl: Block[]): number {
+  const n = bl.reduce((a, b) => a + b.reihen, 0)
+  const np = bl.filter((b) => !b.leer && b.npe !== 'keine').length
+  return Math.max(300, n * BLOCK_REIHE_MIN + np * NPE_HOEHE)
+}
+/** Höhe des anlagenseitigen Anschlussraums (mm); ohne AAR (ältere Schränke) entfällt er, Verteilerblöcke ersetzen ihn */
+const aarHoehe = (f: Feld) => (mitVerteilerbloecken(f) ? blockbereichHoehe(f.bloecke!) : f.aar === 0 ? 0 : 300)
 /** Grundhöhe eines Zählerfelds ohne Aufsatz (mm) */
 const feldHoehe = (f: Feld) => (f.vorlage === 'dreipunkt-2' ? 1050 : 750) + aarHoehe(f)
 /** Höhe von Verteiler- und Leerfeldern im Zählerschrank: so hoch wie das höchste Zählerfeld (Standard 1050 mm) */
 function schrankHoehe(s: Schrank): number {
   const hs = s.felder.filter((x) => x.vorlage !== 'verteiler' && x.vorlage !== 'leer').map(feldHoehe)
   return hs.length ? Math.max(...hs) : 1050
+}
+
+/** Zeilen der Blöcke (Verteilerfeld bzw. Verteilerblöcke über dem Zählerplatz) bei Gesamthöhe `hoch` */
+function blockZeilen(bl: Block[], hoch: number, blockIds: string[] | undefined, name: string): Zeile[] {
+  const z: Zeile[] = []
+  const n = bl.reduce((a, b) => a + b.reihen, 0)
+  const np = bl.filter((b) => !b.leer && b.npe !== 'keine').length
+  const rh = (hoch - np * NPE_HOEHE) / n
+  bl.forEach((b, bi) => {
+    const bid = blockIds?.[bi] ?? String(bi)
+    // leerer Block: eine Zeile ohne Hutschienen, so hoch wie seine Reihen
+    if (b.leer) { z.push({ art: 'leer', bereich: 'block', name: `${name} ${bi + 1} · leer`, h: rh * b.reihen, schluessel: `B${bid}:leer`, beginn: true }); return }
+    for (let j = 0; j < b.reihen; j++) {
+      const oben = b.npe === 'oben' && j === 0
+      const unten = b.npe === 'unten' && j === b.reihen - 1
+      const r: Zeile = { art: 'reihe', bereich: 'block', name: `${name} ${bi + 1}`, h: rh + (oben || unten ? NPE_HOEHE : 0), schluessel: `B${bid}:${j}`, beginn: j === 0 }
+      if (oben) r.npeOben = NPE_HOEHE
+      if (unten) r.npeUnten = NPE_HOEHE
+      z.push(r)
+    }
+  })
+  return z
 }
 
 /**
@@ -85,20 +117,7 @@ export function zeilen(f: Feld, s: Schrank, blockIds?: string[]): Zeile[] {
     const n = bl.reduce((a, b) => a + b.reihen, 0)
     const np = bl.filter((b) => !b.leer && b.npe !== 'keine').length
     const hoch = s.art === 'verteiler' ? n * 150 + np * NPE_HOEHE : schrankHoehe(s) - apz
-    const rh = (hoch - np * NPE_HOEHE) / n
-    bl.forEach((b, bi) => {
-      const bid = blockIds?.[bi] ?? String(bi)
-      // leerer Block: eine Zeile ohne Hutschienen, so hoch wie seine Reihen
-      if (b.leer) { z.push({ art: 'leer', bereich: 'block', name: `Block ${bi + 1} · leer`, h: rh * b.reihen, schluessel: `B${bid}:leer`, beginn: true }); return }
-      for (let j = 0; j < b.reihen; j++) {
-        const oben = b.npe === 'oben' && j === 0
-        const unten = b.npe === 'unten' && j === b.reihen - 1
-        const r = reihe('block', `Block ${bi + 1}`, rh + (oben || unten ? NPE_HOEHE : 0), `B${bid}:${j}`, j === 0)
-        if (oben) r.npeOben = NPE_HOEHE
-        if (unten) r.npeUnten = NPE_HOEHE
-        z.push(r)
-      }
-    })
+    z.push(...blockZeilen(bl, hoch, blockIds, 'Block'))
     if (apz) z.push(reihe('apz', 'APZ', 150, 'P0', true), reihe('apz', 'APZ', 150, 'P1'))
     return z
   }
@@ -106,7 +125,9 @@ export function zeilen(f: Feld, s: Schrank, blockIds?: string[]): Zeile[] {
     z.push({ art: 'leer', bereich: 'leer', name: 'Leerfeld', h: s.art === 'zaehlerschrank' ? schrankHoehe(s) : 1050, schluessel: 'L', beginn: true })
     return z
   }
-  const aar = f.aar ?? 2
+  // ältere Schränke: Verteilerblöcke (Hutschienen, N/PE-Klemmen) statt AAR über dem Zählerplatz
+  if (mitVerteilerbloecken(f)) z.push(...blockZeilen(f.bloecke!, aarHoehe(f), blockIds, 'Verteilerblock'))
+  const aar = mitVerteilerbloecken(f) ? 0 : f.aar ?? 2
   for (let i = 0; i < aar; i++) z.push(reihe('aar', 'AAR', aarHoehe(f) / aar, `R${i}`, i === 0))
   if (f.vorlage === 'ehz') {
     z.push(reihe('rfz', 'RfZ', 150, 'RfZ', true))

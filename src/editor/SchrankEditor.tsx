@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent a
 import { TYPEN, kennbuchstaben, typDef } from '../model/library'
 import { aktualisieren, neuNummerieren } from '../model/ops'
 import {
-  TE, aufZaehlerplatz, ausbauen, bauform, beschriftungEntfernen, beschriftungSetzen, bloecke, brauchtAdapter, breiteMm, einbauParams,
+  TE, aufZaehlerplatz, mitVerteilerbloecken, ausbauen, bauform, beschriftungEntfernen, beschriftungSetzen, bloecke, brauchtAdapter, breiteMm, einbauParams,
   einbauStandard, einbaubar, einbauen, einrasten, einbaureihenfolge, fundort, klemmenMass, komponentenMap, lageMm, mitAdapter,
   neuerSchrank, ortLesen, platzMass, platzNutzbreite, PLATZ_RAND, FELD_RAND, luftMm, PRAEFIX_STANDARD, praefixVon, ortText, ortVoll, pruefen, segmentVerschieben, teBreite, teJeReihe, teilVonMm, umbauen, zeilen, type Ort, type Zeile,
 } from '../model/schrank'
@@ -132,8 +132,10 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
     aendern(r.projekt, umbauMeldung(r.raus, `Segment ${i + 1} geändert, Koordinaten angepasst`))
   }
   const vorlageSetzen = (i: number, v: FeldVorlage) => feldAendern(i, (f) => {
+    const warZaehlerfeld = f.vorlage !== 'verteiler' && f.vorlage !== 'leer'
     f.vorlage = v
-    if (v === 'verteiler') { if (!f.bloecke?.length) f.bloecke = [{ reihen: 4, npe: 'oben' }] } else { delete f.bloecke; delete f.apz }
+    // Verteilerblöcke eines Zählerfelds bleiben beim Wechsel der Zählerplatz-Bauform erhalten
+    if (v === 'verteiler') { if (!f.bloecke?.length || warZaehlerfeld) f.bloecke = [{ reihen: 4, npe: 'oben' }] } else { if (v === 'leer' || !warZaehlerfeld) delete f.bloecke; delete f.apz }
     if (v === 'verteiler' || v === 'leer') { delete f.aar; delete f.nar }
   })
   const segmentNeu = () => {
@@ -390,8 +392,19 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
           {VORLAGEN[schrank.art].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
         {f.vorlage !== 'verteiler' && f.vorlage !== 'leer' && (
-          <select value={f.aar ?? 2} onChange={(ev) => feldAendern(i, (x) => { const a = Number(ev.target.value); if (a === 0 || a === 1) x.aar = a; else delete x.aar })} aria-label="Reihen im AAR">
-            <option value={2}>AAR 2 Reihen</option><option value={1}>AAR 1 Reihe</option><option value={0}>kein AAR</option>
+          <select value={mitVerteilerbloecken(f) ? 'bloecke' : f.aar ?? 2} aria-label="Reihen im AAR" onChange={(ev) => feldAendern(i, (x, ids) => {
+            const a = ev.target.value
+            if (a === 'bloecke') {
+              // ältere Schränke: Hutschienen mit N/PE-Klemmen über dem Zählerplatz statt AAR
+              delete x.aar
+              if (!x.bloecke?.length) { x.bloecke = [{ reihen: 2, npe: 'oben' }]; ids.splice(0, ids.length, `neu${++blockZaehler}`) }
+              return
+            }
+            delete x.bloecke
+            ids.splice(0, ids.length)
+            if (a === '0' || a === '1') x.aar = Number(a) as 0 | 1; else delete x.aar
+          })}>
+            <option value={2}>AAR 2 Reihen</option><option value={1}>AAR 1 Reihe</option><option value={0}>kein AAR</option><option value="bloecke">Verteilerblöcke</option>
           </select>
         )}
         {f.vorlage !== 'verteiler' && f.vorlage !== 'leer' && (
@@ -405,7 +418,7 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
         {f.vorlage === 'verteiler' && schrank.art === 'zaehlerschrank' && (
           <label className="check"><input type="checkbox" checked={!!f.apz} onChange={(ev) => feldAendern(i, (x) => { if (ev.target.checked) x.apz = true; else delete x.apz })} /> APZ</label>
         )}
-        {f.vorlage === 'verteiler' && bloecke(f).map((b, bi) => (
+        {(f.vorlage === 'verteiler' || mitVerteilerbloecken(f)) && bloecke(f).map((b, bi) => (
           <span key={bi} className="sg-block">
             Block {bi + 1}:
             <input type="number" min={1} max={12} value={b.reihen} aria-label={`Reihen in Block ${bi + 1}`}
@@ -421,7 +434,7 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
             {bloecke(f).length > 1 && <button aria-label={`Block ${bi + 1} entfernen`} onClick={() => feldAendern(i, (x, ids) => { x.bloecke = bloecke(x); x.bloecke.splice(bi, 1); ids.splice(bi, 1) })}>✕</button>}
           </span>
         ))}
-        {f.vorlage === 'verteiler' && <button onClick={() => feldAendern(i, (x, ids) => { x.bloecke = [...bloecke(x), { reihen: 2, npe: 'oben' }]; ids.push(`neu${++blockZaehler}`) })}>+ Block</button>}
+        {(f.vorlage === 'verteiler' || mitVerteilerbloecken(f)) && <button onClick={() => feldAendern(i, (x, ids) => { x.bloecke = [...bloecke(x), { reihen: 2, npe: 'oben' }]; ids.push(`neu${++blockZaehler}`) })}>+ Block</button>}
         <span className="spacer" />
         <button onClick={() => segmentLoeschen(i)} aria-label={`Segment ${i + 1} entfernen`} title="Segment entfernen">✕</button>
       </div>

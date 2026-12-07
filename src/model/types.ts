@@ -126,7 +126,7 @@ export interface Feld {
   nar?: NarArt
   /** Verteilerfeld im Zählerschrank: Raum für APZ unten auf Höhe der Sammelschienen (2 Reihen) */
   apz?: boolean
-  /** Verteilerfeld: Blöcke von oben nach unten */
+  /** Verteilerfeld: Blöcke von oben nach unten. Zählerfeld: Verteilerblöcke statt AAR über dem Zählerplatz (ältere Schränke) */
   bloecke?: Block[]
 }
 
