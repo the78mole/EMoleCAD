@@ -31,6 +31,8 @@ export interface MappenZeile {
   bezeichnung: string
   /** Vorgeschalteter FI (BMK) */
   fi: string
+  /** Gerät ist selbst ein FI (RCD, RCBO): in der Spalte FI ein grüner Haken */
+  selbstFi?: boolean
 }
 
 export interface MappenListen {
@@ -84,6 +86,7 @@ export function mappenListen(p: Projekt, a: Analyse, s: Schrank): MappenListen {
       kenndaten: def.kurz?.(k.params ?? {}) ?? '',
       bezeichnung: bezeichnung(n, k.name),
       fi,
+      selbstFi: FI_TYPEN.has(k.typ),
     }
     ;(imVerteiler ? out.verteiler : out.zaehler).push(zeile)
   }
@@ -92,7 +95,7 @@ export function mappenListen(p: Projekt, a: Analyse, s: Schrank): MappenListen {
 
 // ---------- Gerätelisten (Hochformat) ----------
 
-const SPALTEN: { titel: string; key: keyof MappenZeile; anteil: number }[] = [
+const SPALTEN: { titel: string; key: Exclude<keyof MappenZeile, 'selbstFi'>; anteil: number }[] = [
   { titel: 'Platz', key: 'platz', anteil: 0.08 },
   { titel: 'BMK', key: 'bmk', anteil: 0.09 },
   { titel: 'Gerät', key: 'geraet', anteil: 0.27 },
@@ -178,6 +181,11 @@ export function umbrechen(posten: Posten[], hoeheSeite: number): Posten[][] {
   return seiten
 }
 
+/** Grüner Haken (als Pfad, damit er auch im PDF ohne Sonderzeichen erscheint) */
+function haken(s: Svg, x: number, y: number) {
+  s.pfad(`M ${x + 0.3} ${y + 3.1} L ${x + 1.5} ${y + 4.4} L ${x + 3.8} ${y + 1.5}`, { farbe: '#16a34a', breite: 0.55 })
+}
+
 function zeichneListe(s: Svg, x: number, y: number, w: number, posten: Posten[]) {
   const breiten = SPALTEN.map((c) => c.anteil * w)
   let yy = y
@@ -202,7 +210,8 @@ function zeichneListe(s: Svg, x: number, y: number, w: number, posten: Posten[])
       s.rechteck(x, yy, w, ZEILE_H, { breite: 0.2, fuellung: 'none' })
       let xx = x
       SPALTEN.forEach((c, i) => {
-        s.text(xx + 1.5, yy + 4.1, gekuerzt(p.z[c.key], 2.5, breiten[i] - 3, c.key === 'bmk'), { groesse: 2.5, fett: c.key === 'bmk' })
+        if (c.key === 'fi' && p.z.selbstFi) haken(s, xx + 1.5, yy)
+        else s.text(xx + 1.5, yy + 4.1, gekuerzt(p.z[c.key], 2.5, breiten[i] - 3, c.key === 'bmk'), { groesse: 2.5, fett: c.key === 'bmk' })
         xx += breiten[i]
       })
       linien(yy + ZEILE_H)
