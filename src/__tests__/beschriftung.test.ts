@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { komponentenMap } from '../model/schrank'
 import { parseYaml } from '../model/yaml'
-import { STANDARD_BESCHRIFTUNG, abdeckungSvg, optionenPruefen, abschnitte, beschriftungsReihen, druckbaender, druckbandSvg, type BeschriftungsOptionen } from '../schematic/beschriftung'
+import { STANDARD_BESCHRIFTUNG, abdeckungSvg, optionenPruefen, passend, abschnitte, beschriftungsReihen, druckbaender, druckbandSvg, type BeschriftungsOptionen } from '../schematic/beschriftung'
 
 const YAML = `
 projekt: { titel: Beschriftung }
@@ -88,5 +88,19 @@ describe('Beschriftungsoptionen', () => {
     expect(optionenPruefen({ band: 18, farbe: 'gelb', rand: 0, leer: 'enden', halbschnitt: true })).toMatchObject({ band: 18, farbe: 'gelb', rand: 0, leer: 'enden', halbschnitt: true })
     expect(optionenPruefen({ band: '12"><script>', farbe: 'rot', rand: 7, leer: 1, ansicht: 'x', trennstriche: 'ja' })).toEqual(STANDARD_BESCHRIFTUNG)
     expect(optionenPruefen(null)).toEqual(STANDARD_BESCHRIFTUNG)
+  })
+})
+
+describe('Schilder', () => {
+  it('kürzt zu lange IDs mit …', () => {
+    expect(passend('-FC5', 17.5, 6)).toEqual({ t: '-FC5', g: 6 })
+    const lang = passend('-SEHRLANGEKENNZEICHNUNG123', 17.5, 6)
+    expect(lang.g).toBe(1.6)
+    expect(lang.t.endsWith('…')).toBe(true)
+  })
+  it('lässt freie Texte und unbekannte IDs weg', () => {
+    const p2 = parseYaml(YAML.replace('- { ort: "2:1:9", id: FC9 }', '- { ort: "2:1:9", id: FC9 }\n      - { ort: "2:1:11", text: Reserve }'))
+    const [r] = beschriftungsReihen(p2.schraenke![0], komponentenMap(p2), false)
+    expect(r.schilder.map((x) => x.text)).toEqual(['-FB1', '-FC5', '-FC6', '-FC9'])
   })
 })

@@ -93,6 +93,8 @@ function eintraege(s: Schrank): { e: Belegung; o: Ort }[] {
   return (s.belegung ?? []).map((e) => ({ e, o: ortLesen(e.ort) })).filter((x): x is { e: Belegung; o: Ort } => !!x.o && ortGueltig(s, x.o))
 }
 const schildText = (e: Belegung, ks: Komponenten) => (e.id && ks.has(e.id) ? bmkVon(e.id) : e.text ?? e.id ?? '')
+/** Auf die Streifen kommen nur Geräte aus dem Plan, keine freien Texte oder verwaisten IDs */
+const istGeraet = (e: Belegung, ks: Komponenten) => !!e.id && ks.has(e.id)
 
 /** Alle belegten Reihen eines Schranks in Einbaureihenfolge (Segmente, dann Zeilen von oben) */
 export function beschriftungsReihen(s: Schrank, ks: Komponenten, zaehlerfeld: boolean): BeschriftungsReihe[] {
@@ -102,8 +104,8 @@ export function beschriftungsReihen(s: Schrank, ks: Komponenten, zaehlerfeld: bo
   s.felder.forEach((f, si) => zeilen(f, s).forEach((z, zi) => {
     if (z.art !== 'reihe' || (!zaehlerfeld && !VERTEILERFELD.includes(z.bereich))) return
     const schilder = liste
-      .filter(({ o }) => o.seg === si + 1 && o.zeile === zi + 1)
-      .map(({ e, o }) => ({ x: lageMm(e, o), w: eintragBreiteMm(e, ks), text: schildText(e, ks) }))
+      .filter(({ e, o }) => o.seg === si + 1 && o.zeile === zi + 1 && istGeraet(e, ks))
+      .map(({ e, o }) => ({ x: lageMm(e, o), w: eintragBreiteMm(e, ks), text: bmkVon(e.id!) }))
       .sort((a, b) => a.x - b.x)
     if (schilder.length) out.push({ wo: `${s.nr}-${si + 1}:${zi + 1}`, seg: si + 1, zeile: zi + 1, bereich: z.bereich, name: z.name, breite, schilder })
   }))
@@ -148,9 +150,16 @@ export function druckbaender(s: Schrank, ks: Komponenten, o: BeschriftungsOption
 }
 
 /** Schriftgröße, mit der der Text in die Breite passt */
-function passend(text: string, w: number, max: number) {
-  const g = textBreite(text, max, true) <= w - 1.2 ? max : (w - 1.2) / (text.length * 0.6)
-  return Math.max(1.6, g)
+const MIN_SCHRIFT = 1.6
+/** Schriftgröße, mit der der Text in die Breite passt; passt er selbst klein nicht, wird er mit … gekürzt */
+export function passend(text: string, w: number, max: number): { t: string; g: number } {
+  const platz = w - 1.2
+  if (textBreite(text, max, true) <= platz) return { t: text, g: max }
+  const g = platz / (text.length * 0.6)
+  if (g >= MIN_SCHRIFT) return { t: text, g }
+  let t = text
+  while (t.length > 1 && textBreite(t + '…', MIN_SCHRIFT, true) > platz) t = t.slice(0, -1)
+  return { t: t + '…', g: MIN_SCHRIFT }
 }
 
 /** Schilder eines Abschnitts ab (x, y) mit der Bandhöhe h zeichnen */
@@ -162,8 +171,8 @@ function zeichneSchilder(s: Svg, ab: Abschnitt, x: number, y: number, h: number,
       s.linie(sx, y + 0.8, sx, y + h - 0.8, { breite: 0.3, farbe: '#111' })
       s.linie(sx + sc.w, y + 0.8, sx + sc.w, y + h - 0.8, { breite: 0.3, farbe: '#111' })
     }
-    const g = passend(sc.text, sc.w, max)
-    s.text(sx + sc.w / 2, y + h / 2 + g * 0.36, sc.text, { groesse: g, fett: true, anker: 'middle', farbe: '#111' })
+    const { t, g } = passend(sc.text, sc.w, max)
+    s.text(sx + sc.w / 2, y + h / 2 + g * 0.36, t, { groesse: g, fett: true, anker: 'middle', farbe: '#111' })
   }
 }
 

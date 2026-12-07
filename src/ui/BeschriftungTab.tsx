@@ -8,6 +8,7 @@ import {
 import { schrankTitel } from '../schematic/schrankBlatt'
 import { svgElement } from '../schematic/svg'
 import { dateiname, herunterladen } from './export'
+import { mitAufloesung } from './png'
 import { zip } from './zip'
 
 const SPEICHER = 'molecad.beschriftung'
@@ -53,7 +54,7 @@ async function png(bild: SvgBild, dpi: number): Promise<Uint8Array> {
     g.drawImage(img, 0, 0, c.width, c.height)
     const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/png'))
     if (!blob) throw new Error('PNG konnte nicht erzeugt werden')
-    return new Uint8Array(await blob.arrayBuffer())
+    return mitAufloesung(new Uint8Array(await blob.arrayBuffer()), dpi)
   } finally {
     URL.revokeObjectURL(url)
   }
@@ -65,6 +66,7 @@ interface Props { projekt: Projekt }
 export function BeschriftungTab({ projekt }: Props) {
   const [o, setO] = useState(ladeOptionen)
   const [status, setStatus] = useState<string>()
+  const [laeuft, setLaeuft] = useState(false)
   const setze = <K extends keyof BeschriftungsOptionen>(k: K, v: BeschriftungsOptionen[K]) => {
     const n = { ...o, [k]: v }
     setO(n)
@@ -76,6 +78,8 @@ export function BeschriftungTab({ projekt }: Props) {
   const anzahl = daten.reduce((a, d) => a + d.baender.length, 0)
 
   const pngZip = async () => {
+    if (laeuft) return
+    setLaeuft(true)
     setStatus('Erzeuge Bilder …')
     try {
       const dateien = []
@@ -94,6 +98,8 @@ export function BeschriftungTab({ projekt }: Props) {
       setStatus(`${dateien.length} Bilder (360 dpi) als ZIP gespeichert`)
     } catch (e) {
       setStatus(`Fehler: ${(e as Error).message}`)
+    } finally {
+      setLaeuft(false)
     }
   }
 
@@ -129,7 +135,7 @@ export function BeschriftungTab({ projekt }: Props) {
         <label><input type="checkbox" checked={o.trennstriche} onChange={(e) => setze('trennstriche', e.target.checked)} /> Trennstriche</label>
         <label><input type="checkbox" checked={o.zaehlerfeld} onChange={(e) => setze('zaehlerfeld', e.target.checked)} /> auch Zählerfeld (AAR, NAR …)</label>
         <span className="spacer" />
-        <button onClick={() => void pngZip()} disabled={!anzahl} title="Je Band bzw. Abschnitt ein Bild des bedruckbaren Bereichs (360 dpi) zum Einfügen in den P-touch Editor">Alle als PNG (ZIP)</button>
+        <button onClick={() => void pngZip()} disabled={!anzahl || laeuft} title="Je Band bzw. Abschnitt ein Bild des bedruckbaren Bereichs (360 dpi) zum Einfügen in den P-touch Editor">Alle als PNG (ZIP)</button>
         <DruckKnopf was="alle Bänder" />
         {status && <span className="bs-status">{status}</span>}
       </div>
