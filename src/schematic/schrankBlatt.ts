@@ -1,6 +1,6 @@
 import { typDef } from '../model/library'
 import {
-  FELD_RAND, PLATZ_RAND, TE, aufZaehlerplatz, platzNutzbreite, eintragBreiteMm, komponentenMap, lageMm, ortGueltig, ortLesen, platzMass, teJeReihe, zeilen, type Komponenten, type Ort,
+  FELD_RAND, PLATZ_RAND, TE, TE_GERAET, aufZaehlerplatz, platzNutzbreite, eintragBreiteMm, komponentenMap, lageMm, ortGueltig, ortLesen, platzMass, teJeReihe, zeilen, type Komponenten, type Ort,
 } from '../model/schrank'
 import type { Belegung, Komponente, Projekt, Schrank } from '../model/types'
 import { huelle, rahmen, zeichenflaeche, type Blatt, type BlattLogo, type Vorlage } from './blatt'
@@ -118,7 +118,8 @@ export function zeichneFront(sch: Schrank, ks: Komponenten, n: number): Front {
           const k = e.id ? ks.get(e.id) : undefined
           const gx = rx + lageMm(e, o) * m, gw = eintragBreiteMm(e, ks) * m
           if (k) {
-            s.rechteck(gx, yc - gh / 2, gw, gh, { breite: 0.25, fuellung: '#f7f8f9' })
+            const luft = k.typ !== 'klemmleiste' ? (gw * (TE - TE_GERAET)) / TE / 2 : 0
+            s.rechteck(gx + luft, yc - gh / 2, gw - 2 * luft, gh, { breite: 0.25, fuellung: '#f7f8f9' })
             feldText(s, gx, yc - gh / 2, gw, gh, k.id, kurzText(k), gText)
           } else {
             s.rechteck(gx, yc - gh / 2, gw, gh, { breite: 0.2, fuellung: '#fff', strich: '1 0.6' })
@@ -236,7 +237,7 @@ export function schrankSeiten(p: Projekt, v: Vorlage, logo?: BlattLogo): Seite[]
     seiten.push((nr, gesamt) => blatt(p, v, titelF, nr, gesamt, logo, front.breite, front.hoehe, (s) => s.roh(`<g transform="translate(${fl.x} ${fl.y})">${front.inhalt}</g>`)))
 
     const alle = streifen(sch, ks, fl.w)
-    const hinweis = 'Maßstab 1:1 - beim Drucken „Tatsächliche Größe“ wählen. Schnittlinien = Rahmen, Striche = TE-Raster (17,5 mm).'
+    const hinweis = 'Maßstab 1:1 - beim Drucken „Tatsächliche Größe“ wählen. Schnittlinien = Rahmen, Striche = TE-Raster (18 mm).'
     const sb = Math.max(0, ...alle.map((t) => t.breite))
     const spalten = frei ? 1 : Math.max(1, Math.floor((fl.w + SPALTEN_ABSTAND) / (sb + SPALTEN_ABSTAND)))
     const jeSpalte = frei ? alle.length : Math.max(1, Math.floor((fl.h - 6) / STREIFEN_ABSTAND))

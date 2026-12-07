@@ -4,8 +4,10 @@ import type { Belegung, Block, Feld, Komponente, NpeLage, Projekt, Schrank } fro
  *  Koordinate eines Platzes: "<Schrank>-<Segment>:<Zeile>:<Teilung>". Zeilen werden je Segment von oben
  *  über alle Bereiche (Aufsatz, AAR, Zählerplätze, NAR bzw. Blöcke und APZ) durchgezählt. Maße in mm. */
 
-/** Teilungseinheit in mm */
-export const TE = 17.5
+/** Teilungseinheit (Rastermaß) in mm; die Geräte selbst sind je TE 17,5 mm breit, der Rest ist Luft */
+export const TE = 18
+/** Tatsächliche Gerätebreite je TE (mm) */
+export const TE_GERAET = 17.5
 /** Höhe einer N/PE-Klemmleiste im Verteilerfeld (zählt nicht als Zeile) */
 export const NPE_HOEHE = 50
 /** Teilungseinheiten je Reihe im Zählerschrank (Feldbreite 250 mm) */
@@ -152,7 +154,7 @@ export function platzMass(z: Zeile, p: number): Platz {
 }
 
 /** Abstand der Hutschiene vom linken Feldrand (mm) */
-export const FELD_RAND = 20
+export const FELD_RAND = (250 - TE_ZAEHLERSCHRANK * TE) / 2
 
 // ---------- Geräte ----------
 
