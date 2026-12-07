@@ -74,6 +74,38 @@ describe('Schränke', () => {
     expect(v[4].npeUnten).toBeGreaterThan(0)
   })
 
+  it('kennt Felder ohne AAR und leere Blöcke', () => {
+    const y = `schraenke:
+  - nr: 1
+    felder:
+      - { vorlage: ehz, aar: 0 }
+      - vorlage: verteiler
+        bloecke:
+          - { reihen: 2, npe: oben }
+          - { reihen: 3, leer: true }
+          - { reihen: 1, npe: keine }
+    belegung:
+      - { ort: "2:4:1", breite: 2, text: Reserve }
+`
+    const p = parseYaml(y)
+    const s = p.schraenke![0]
+    expect(s.felder[0].aar).toBe(0)
+    expect(s.felder[1].bloecke![1]).toEqual({ reihen: 3, npe: 'keine', leer: true })
+    expect(zeilen(s.felder[0], s).map((z) => z.bereich)).toEqual(['rfz', 'zaehlerfeld', 'nar'])
+    const v = zeilen(s.felder[1], s)
+    expect(v.map((z) => z.art)).toEqual(['reihe', 'reihe', 'leer', 'reihe'])
+    // Verteilerfeld so hoch wie das Zählerfeld ohne AAR (750 mm); der leere Block hat die Höhe von 3 Reihen
+    expect(v.reduce((a, z) => a + z.h, 0)).toBeCloseTo(750)
+    expect(v[2].h).toBeCloseTo(v[3].h * 3)
+    const ks = komponentenMap(p)
+    expect(pruefen(s, ks, { seg: 2, zeile: 3, teil: 1 }, { breite: 1 })).toBe('Leerer Block')
+    const out = toYaml(p)
+    expect(out).toContain('aar: 0')
+    expect(out).toContain('leer: true')
+    expect(parseYaml(out).schraenke).toEqual(p.schraenke)
+    expect(() => parseYaml('schraenke: [{ nr: 1, felder: [{ vorlage: ehz, aar: 3 }] }]')).toThrow(/aar/)
+  })
+
   it('prüft Zählerplätze, Sammelschienen und Überlappung', () => {
     const p = parseYaml(YAML)
     const s = p.schraenke![0]

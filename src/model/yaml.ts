@@ -148,8 +148,8 @@ function schrankAus(s: unknown, i: number): Schrank {
     const zaehlerfeld = v !== 'verteiler' && v !== 'leer'
     if (f.aar !== undefined && f.aar !== null) {
       if (!zaehlerfeld) throw new YamlFehler(`${fw}: aar gibt es nur bei Zählerfeldern (ehz, dreipunkt, dreipunkt-2)`)
-      const a = ganzzahl(f.aar, `${fw}: aar`, 1, 2)
-      if (a === 1) feld.aar = 1
+      const a = ganzzahl(f.aar, `${fw}: aar`, 0, 2)
+      if (a !== 2) feld.aar = a as 0 | 1
     }
     if (f.aufsatz !== undefined && f.aufsatz !== null && f.aufsatz !== false && f.aufsatz !== 0) {
       if (art !== 'zaehlerschrank') throw new YamlFehler(`${fw}: aufsatz gibt es nur im Zählerschrank`)
@@ -172,9 +172,13 @@ function schrankAus(s: unknown, i: number): Schrank {
       if (!Array.isArray(f.bloecke) || !f.bloecke.length) throw new YamlFehler(`${fw}: bloecke muss eine Liste sein`)
       feld.bloecke = f.bloecke.map((b, k) => {
         if (!istObjekt(b)) throw new YamlFehler(`${fw}, Block ${k + 1} muss ein Objekt sein`)
+        const reihen = ganzzahl(b.reihen ?? 1, `${fw}, Block ${k + 1}: reihen`, 1, 12)
+        if (b.leer !== undefined && b.leer !== null && typeof b.leer !== 'boolean') throw new YamlFehler(`${fw}, Block ${k + 1}: leer muss true oder false sein`)
+        // leerer Block: nur Höhe (reihen), keine N/PE-Leiste
+        if (b.leer) return { reihen, npe: 'keine', leer: true }
         const npe = String(b.npe ?? 'oben') as NpeLage
         if (!['oben', 'unten', 'keine'].includes(npe)) throw new YamlFehler(`${fw}, Block ${k + 1}: npe muss oben, unten oder keine sein`)
-        return { reihen: ganzzahl(b.reihen ?? 1, `${fw}, Block ${k + 1}: reihen`, 1, 12), npe }
+        return { reihen, npe }
       })
     } else if (v === 'verteiler') feld.bloecke = [{ reihen: 4, npe: 'oben' }]
     return feld
@@ -359,12 +363,12 @@ function schraenkeYaml(p: Projekt): string {
     if (s.art === 'verteiler' && s.uv) o.uv = s.uv
     o.felder = s.felder.map((f) => {
       const x: Record<string, unknown> = { vorlage: f.vorlage }
-      if (f.vorlage !== 'verteiler' && f.vorlage !== 'leer' && f.aar === 1) x.aar = 1
+      if (f.vorlage !== 'verteiler' && f.vorlage !== 'leer' && (f.aar === 0 || f.aar === 1)) x.aar = f.aar
       if (f.aufsatz && s.art === 'zaehlerschrank') x.aufsatz = 2
       if (f.vorlage !== 'verteiler' && f.vorlage !== 'leer' && f.nar && f.nar !== 'sammelschiene') x.nar = f.nar
       if (f.vorlage === 'verteiler') {
         if (f.apz && s.art === 'zaehlerschrank') x.apz = true
-        x.bloecke = (f.bloecke ?? []).map((b) => ({ reihen: b.reihen, npe: b.npe }))
+        x.bloecke = (f.bloecke ?? []).map((b) => (b.leer ? { reihen: b.reihen, leer: true } : { reihen: b.reihen, npe: b.npe }))
       }
       return x
     })
