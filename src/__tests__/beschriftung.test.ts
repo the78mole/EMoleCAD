@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest'
+import { komponentenMap } from '../model/schrank'
+import { parseYaml } from '../model/yaml'
+import { STANDARD_BESCHRIFTUNG, abdeckungSvg, optionenPruefen, passend, abschnitte, beschriftungsReihen, druckbaender, druckbandSvg, type BeschriftungsOptionen } from '../schematic/beschriftung'
+
+const YAML = `
+projekt: { titel: Beschriftung }
+netz: { form: TN-C-S, spannung: 400, frequenz: 50 }
+komponenten:
+  - { id: XD1, typ: hausanschluss }
+  - { id: WD1, typ: sammelschiene, quelle: XD1 }
+  - { id: FC1, typ: sls, quelle: WD1 }
+  - { id: PG1, typ: zaehler, quelle: FC1 }
+  - { id: XD2, typ: hlak, quelle: PG1 }
+  - { id: FB1, typ: rcd, quelle: XD2 }
+  - { id: FC5, typ: ls, quelle: FB1, phase: L1 }
+  - { id: FC6, typ: ls, quelle: FB1, phase: L2 }
+  - { id: FC9, typ: ls, quelle: FB1, phase: L3 }
+schraenke:
+  - nr: 1
+    name: Zählerschrank
+    art: zaehlerschrank
+    felder:
+      - { vorlage: ehz }
+      - { vorlage: verteiler, bloecke: [{ reihen: 4, npe: oben }] }
+    belegung:
+      - { ort: "1:1:1", id: XD2 }
+      - { ort: "1:4:1", id: PG1 }
+      - { ort: "1:5:1", id: FC1 }
+      - { ort: "2:1:1", id: FB1 }
+      - { ort: "2:1:5", id: FC5 }
+      - { ort: "2:1:6", id: FC6 }
+      - { ort: "2:1:9", id: FC9 }
+`
+const p = parseYaml(YAML)
+const s = p.schraenke![0]
+const ks = komponentenMap(p)
+const opt = (o: Partial<BeschriftungsOptionen> = {}) => ({ ...STANDARD_BESCHRIFTUNG, ...o })
+
+describe('Beschriftungsstreifen', () => {
+  it('zeigt nur das Verteilerfeld, mit Option auch AAR und NAR', () => {
+    expect(beschriftungsReihen(s, ks, false).map((r) => r.wo)).toEqual(['1-2:1'])
+    expect(beschriftungsReihen(s, ks, true).map((r) => r.wo)).toEqual(['1-1:1', '1-1:5', '1-2:1'])
+  })
+  it('beschriftet nur mit Geräte-IDs an der Einbaulage', () => {
+    const [r] = beschriftungsReihen(s, ks, false)
+    expect(r.breite).toBe(210)
+    expect(r.schilder).toEqual([
+      { x: 0, w: 35, text: '-FB1' },
+      { x: 70, w: 17.5, text: '-FC5' },
+      { x: 87.5, w: 17.5, text: '-FC6' },
+      { x: 140, w: 17.5, text: '-FC9' },
+    ])
+  })
+  it('teilt leere TE je nach Einstellung', () => {
+    const [r] = beschriftungsReihen(s, ks, false)
+    expect(abschnitte(r, 'mitdrucken').map((a) => [a.x, a.w])).toEqual([[0, 210]])
+    expect(abschnitte(r, 'enden').map((a) => [a.x, a.w])).toEqual([[0, 157.5]])
+    expect(abschnitte(r, 'stuecke').map((a) => [a.x, a.w])).toEqual([[0, 35], [70, 35], [140, 17.5]])
+  })
+  it('legt mit Halbschnitt alle Abschnitte eines Schranks auf ein Band', () => {
+    const einzeln = druckbaender(s, ks, opt({ leer: 'stuecke', zaehlerfeld: true }))
+    expect(einzeln.map((b) => b.name)).toEqual(['1-1:1', '1-1:5', '1-2:1 (1)', '1-2:1 (2)', '1-2:1 (3)'])
+    const kette = druckbaender(s, ks, opt({ leer: 'stuecke', halbschnitt: true, rand: 4 }))
+    expect(kette).toHaveLength(1)
+    expect(kette[0].laenge).toBe(35 + 35 + 17.5 + 8)
+    const svg = druckbandSvg(kette[0], opt({ leer: 'stuecke', halbschnitt: true })).svg
+    expect(svg.match(/#e02020/g)).toHaveLength(2)
+    expect(svg).toContain('-FC9')
+  })
+  it('druckt ohne Rand und ohne Markierungen für die PNG-Ausgabe', () => {
+    const [b] = druckbaender(s, ks, opt({ rand: 12 }))
+    const voll = druckbandSvg(b, opt({ rand: 12 }))
+    const druck = druckbandSvg(b, opt({ rand: 12 }), true)
+    expect(voll.breite).toBe(234)
+    expect(druck.breite).toBe(210)
+    expect(druck.hoehe).toBe(9)
+  })
+  it('zeigt die Streifen in der Schrankansicht unter den Geräten', () => {
+    const svg = abdeckungSvg(s, ks, opt()).svg
+    for (const t of ['-FB1', '-FC5', '-FC9', '-PG1']) expect(svg).toContain(t)
+    expect(svg).toContain('plombiert')
+  })
+})
+
+describe('Beschriftungsoptionen', () => {
+  it('übernimmt nur erlaubte Werte', () => {
+    expect(optionenPruefen({ band: 18, farbe: 'gelb', rand: 0, leer: 'enden', halbschnitt: true })).toMatchObject({ band: 18, farbe: 'gelb', rand: 0, leer: 'enden', halbschnitt: true })
+    expect(optionenPruefen({ band: '12"><script>', farbe: 'rot', rand: 7, leer: 1, ansicht: 'x', trennstriche: 'ja' })).toEqual(STANDARD_BESCHRIFTUNG)
+    expect(optionenPruefen(null)).toEqual(STANDARD_BESCHRIFTUNG)
+  })
+})
+
+describe('Schilder', () => {
+  it('kürzt zu lange IDs mit …', () => {
+    expect(passend('-FC5', 17.5, 6)).toEqual({ t: '-FC5', g: 6 })
+    const lang = passend('-SEHRLANGEKENNZEICHNUNG123', 17.5, 6)
+    expect(lang.g).toBe(1.6)
+    expect(lang.t.endsWith('…')).toBe(true)
+  })
+  it('lässt freie Texte und unbekannte IDs weg', () => {
+    const p2 = parseYaml(YAML.replace('- { ort: "2:1:9", id: FC9 }', '- { ort: "2:1:9", id: FC9 }\n      - { ort: "2:1:11", text: Reserve }'))
+    const [r] = beschriftungsReihen(p2.schraenke![0], komponentenMap(p2), false)
+    expect(r.schilder.map((x) => x.text)).toEqual(['-FB1', '-FC5', '-FC6', '-FC9'])
+  })
+})

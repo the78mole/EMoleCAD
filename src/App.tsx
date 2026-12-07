@@ -7,6 +7,7 @@ import { leeresProjekt, parseYaml, toYaml, YamlFehler, yamlLogoSetzen } from './
 import { NodeEditor } from './editor/NodeEditor'
 import { SchrankEditor } from './editor/SchrankEditor'
 import { MappenTab } from './ui/MappenTab'
+import { BeschriftungTab } from './ui/BeschriftungTab'
 import { PlanAnsicht } from './ui/PlanAnsicht'
 import { YamlEditor } from './ui/YamlEditor'
 import { dateiname } from './ui/export'
@@ -64,7 +65,7 @@ function sicherParsen(t: string): Projekt {
   }
 }
 
-type Tab = 'grafisch' | 'yaml' | 'schraenke' | 'mappen'
+type Tab = 'grafisch' | 'yaml' | 'schraenke' | 'mappen' | 'beschriftung'
 
 export default function App() {
   const [yamlText, setYamlText] = useState(startText)
@@ -402,6 +403,7 @@ export default function App() {
               <button className={tab === 'grafisch' ? 'aktiv' : ''} onClick={() => tabWechsel('grafisch')}>Grafischer Editor</button>
               <button className={tab === 'schraenke' ? 'aktiv' : ''} onClick={() => tabWechsel('schraenke')} title="Zähler- und Verteilerschränke belegen">Schränke</button>
               <button className={tab === 'mappen' ? 'aktiv' : ''} onClick={() => tabWechsel('mappen')} title="Dokumentationsmappe je Schrank: Gerätelisten und Pläne">Mappen</button>
+              <button className={tab === 'beschriftung' ? 'aktiv' : ''} onClick={() => tabWechsel('beschriftung')} title="Beschriftungsstreifen für die Abdeckungen (z. B. Brother P-Touch)">Beschriftungen</button>
               <button className={tab === 'yaml' ? 'aktiv' : ''} onClick={() => tabWechsel('yaml')}>YAML{fehler ? ' ⚠' : ''}</button>
               <span className="spacer" />
               <button className={`meldungen-knopf ${zaehl.fehler ? 'fehler' : zaehl.warnung ? 'warnung' : 'ok'}`} onClick={() => setMeldungenOffen((o) => !o)}>
@@ -412,6 +414,7 @@ export default function App() {
               {tab === 'grafisch' ? <NodeEditor projekt={projekt} analyse={analyse} onChange={vonEditor} />
                 : tab === 'schraenke' ? <SchrankEditor projekt={projekt} onChange={vonEditor} />
                 : tab === 'mappen' ? <MappenTab projekt={projekt} analyse={analyse} gewaehlt={mappeNr} onWahl={mappeWaehlen} />
+                : tab === 'beschriftung' ? <BeschriftungTab projekt={projekt} />
                   : <YamlEditor text={yamlText} onChange={vonYaml} fehler={fehler} />}
             </div>
             {meldungenOffen && analyse.meldungen.length > 0 && (
