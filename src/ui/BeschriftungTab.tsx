@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { komponentenMap } from '../model/schrank'
+import { TE, komponentenMap } from '../model/schrank'
 import type { Projekt, Schrank } from '../model/types'
 import {
   ANSICHTEN, BANDBREITEN, BANDFARBEN, FARBEN, LEERE_TE, RAENDER, STANDARD_BESCHRIFTUNG, optionenPruefen, abdeckungSvg, abschnitte, beschriftungsReihen, druckbaender, druckbandSvg, reiheSvg,
@@ -140,7 +140,7 @@ export function BeschriftungTab({ projekt }: Props) {
         {status && <span className="bs-status">{status}</span>}
       </div>
       <p className="bs-hinweis">
-        Je belegter Reihe ein Streifen mit den Geräte-IDs, maßstäblich 1:1; die Länge entspricht der Reihe (TE × 17,5 mm) plus Rand des Druckers.
+        Je belegter Reihe ein Streifen mit den Geräte-IDs, maßstäblich 1:1; die Länge entspricht der Reihe (TE × 18 mm) plus Rand des Druckers.
         {o.leer === 'enden' && ' Der Streifen beginnt am ersten und endet am letzten Gerät.'}
         {o.leer === 'stuecke' && ' Jede Gruppe direkt nebeneinander sitzender Geräte wird ein eigenes Stück; die gestrichelte Linie zeigt die Reihe.'}
       </p>
@@ -157,7 +157,7 @@ export function BeschriftungTab({ projekt }: Props) {
                 : `${ab.length === 1 ? 'Länge' : `${ab.length} Stücke:`} ${ab.map((a) => mm(a.w + 2 * o.rand)).join(' / ')} mm${o.rand ? ` (inkl. je 2 × ${o.rand} mm Rand)` : ''}`
               return (
                 <div key={r.wo} className="bs-reihe">
-                  <div className="bs-info"><b>Reihe {r.wo}</b><span>{r.name} · {Math.round(r.breite / 17.5)} TE</span></div>
+                  <div className="bs-info"><b>Reihe {r.wo}</b><span>{r.name} · {Math.round(r.breite / TE)} TE</span></div>
                   <div className="bs-bahn">
                     {o.leer === 'mitdrucken'
                       ? <Bild bild={druckbandSvg({ name: r.wo, teile: [{ wo: r.wo, abschnitt: ab[0] }], laenge: 0 }, o)} breite={`${r.breite + 2 * o.rand}mm`} />

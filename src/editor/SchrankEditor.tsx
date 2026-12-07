@@ -4,7 +4,7 @@ import { aktualisieren, neuNummerieren } from '../model/ops'
 import {
   TE, aufZaehlerplatz, ausbauen, bauform, beschriftungEntfernen, beschriftungSetzen, bloecke, brauchtAdapter, breiteMm, einbauParams,
   einbauStandard, einbaubar, einbauen, einrasten, einbaureihenfolge, fundort, klemmenMass, komponentenMap, lageMm, mitAdapter,
-  neuerSchrank, ortLesen, platzMass, platzNutzbreite, PLATZ_RAND, PRAEFIX_STANDARD, praefixVon, ortText, ortVoll, pruefen, segmentVerschieben, teBreite, teJeReihe, teilVonMm, umbauen, zeilen, type Ort, type Zeile,
+  neuerSchrank, ortLesen, platzMass, platzNutzbreite, PLATZ_RAND, FELD_RAND, luftMm, PRAEFIX_STANDARD, praefixVon, ortText, ortVoll, pruefen, segmentVerschieben, teBreite, teJeReihe, teilVonMm, umbauen, zeilen, type Ort, type Zeile,
 } from '../model/schrank'
 import { NAR_ARTEN, type NarArt } from '../model/types'
 import type { Belegung, Feld, FeldVorlage, Komponente, NpeLage, ParamWert, Projekt, Schrank } from '../model/types'
@@ -15,7 +15,7 @@ const VORLAGEN: Record<Schrank['art'], [FeldVorlage, string][]> = {
 }
 const NPE: [NpeLage, string][] = [['oben', 'N/PE oben'], ['unten', 'N/PE unten'], ['keine', 'ohne N/PE']]
 /** Abstand der Hutschiene vom linken Feldrand (mm) */
-const RAND = 20
+const RAND = FELD_RAND
 const NAR_TEXT: Record<NarArt, string> = { sammelschiene: 'NAR Sammelschienen', hutschiene: 'NAR Hutschiene', frei: 'NAR frei (NH)' }
 const ZOOM = 'molecad.schrankZoom'
 const MAX_NR = 999
@@ -265,7 +265,7 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
     }
     const b = k ? teBreite(k) : Math.max(1, e.breite ?? 1)
     return (
-      <div key={e.id ?? e.ort} {...gemeinsam} className={`sg-geraet${sel && sel === e.id ? ' sel' : ''}${k ? '' : ' frei'}`} style={{ left: links, top: oben - 24, width: b * TE * s, height: 70 }}>
+      <div key={e.id ?? e.ort} {...gemeinsam} className={`sg-geraet${sel && sel === e.id ? ' sel' : ''}${k ? '' : ' frei'}`} style={{ left: links + luftMm(k, b * TE) * s, top: oben - 24, width: (b * TE - 2 * luftMm(k, b * TE)) * s, height: 70 }}>
         <i style={{ background: farbeVon(k) }} />
         <span>{e.id ?? e.text}</span>
         {z.sammelschiene && k && mitAdapter(k) && <b title="mit Sammelschienenadapter">A</b>}
@@ -295,7 +295,7 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
       {reihenfolge.map((si) => {
         const f = schrank.felder[si]
         return (
-          <div key={si} className="sg-seg" style={{ width: (teN * TE + 40) * s }}>
+          <div key={si} className="sg-seg" style={{ width: (teN * TE + 2 * RAND) * s }}>
             <div className="sg-seg-kopf">Segment {si + 1}</div>
             {zeilen(f, schrank).map((z, zi) => {
               const hoch = z.h * s
@@ -338,7 +338,7 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
                           onDragStart={e.id ? (ev) => ziehStart(ev, e.id!) : undefined} onDragEnd={ziehEnde} onClick={(ev) => geraetKlick(ev, e)}
                           style={zaehler
                             ? { left: p.l * s + 4, top: p.t * s + 4, width: p.w * s - 8, height: p.h * s - 8 }
-                            : { left: (p.l + PLATZ_RAND) * s, top: (p.t + (p.h - gh) / 2) * s, width: gw * s, height: gh * s }}>
+                            : { left: (p.l + PLATZ_RAND + luftMm(k, gw)) * s, top: (p.t + (p.h - gh) / 2) * s, width: (gw - 2 * luftMm(k, gw)) * s, height: gh * s }}>
                           <i style={{ background: farbeVon(k) }} /><span>{zaehler ? <>{k!.id}<br />{kurzVon(k!)}</> : e.id ?? e.text}</span>
                         </div>
                       ) : null,
