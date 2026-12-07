@@ -257,6 +257,11 @@ export function teBreite(k: Komponente): number {
   return te !== undefined && te !== '' ? Math.max(1, Math.round(zahl(te, 1))) : standardTe(k)
 }
 
+/** Luft je Seite (mm) zwischen Rasterbreite und Gerätekörper; Reihenklemmen sitzen bündig */
+export function luftMm(k: Komponente | undefined, breite: number): number {
+  return k && k.typ !== 'klemmleiste' ? (breite * (TE - TE_GERAET)) / TE / 2 : 0
+}
+
 /** Breite eines Geräts in mm (Klemmleisten genau) */
 export function breiteMm(k: Komponente): number {
   return k.typ === 'klemmleiste' ? klemmenMass(k).mm : teBreite(k) * TE

@@ -1,6 +1,6 @@
 import { typDef } from '../model/library'
 import {
-  FELD_RAND, PLATZ_RAND, TE, TE_GERAET, aufZaehlerplatz, platzNutzbreite, eintragBreiteMm, komponentenMap, lageMm, ortGueltig, ortLesen, platzMass, teJeReihe, zeilen, type Komponenten, type Ort,
+  FELD_RAND, PLATZ_RAND, TE, aufZaehlerplatz, luftMm, platzNutzbreite, eintragBreiteMm, komponentenMap, lageMm, ortGueltig, ortLesen, platzMass, teJeReihe, zeilen, type Komponenten, type Ort,
 } from '../model/schrank'
 import type { Belegung, Komponente, Projekt, Schrank } from '../model/types'
 import { huelle, rahmen, zeichenflaeche, type Blatt, type BlattLogo, type Vorlage } from './blatt'
@@ -118,7 +118,7 @@ export function zeichneFront(sch: Schrank, ks: Komponenten, n: number): Front {
           const k = e.id ? ks.get(e.id) : undefined
           const gx = rx + lageMm(e, o) * m, gw = eintragBreiteMm(e, ks) * m
           if (k) {
-            const luft = k.typ !== 'klemmleiste' ? (gw * (TE - TE_GERAET)) / TE / 2 : 0
+            const luft = luftMm(k, gw)
             s.rechteck(gx + luft, yc - gh / 2, gw - 2 * luft, gh, { breite: 0.25, fuellung: '#f7f8f9' })
             feldText(s, gx, yc - gh / 2, gw, gh, k.id, kurzText(k), gText)
           } else {
@@ -147,7 +147,8 @@ export function zeichneFront(sch: Schrank, ks: Komponenten, n: number): Front {
           const yc = py + ph / 2
           s.rechteck(px + PLATZ_RAND * m, yc - 17.5 * m, platzNutzbreite(pm) * m, 35 * m, { breite: 0.15, fuellung: '#e6e8ea' })
           const gw = Math.min(platzNutzbreite(pm) * m, eintragBreiteMm(e, ks) * m), gh = Math.min(GERAET_HOEHE * m, ph - 2 * m)
-          s.rechteck(px + PLATZ_RAND * m, yc - gh / 2, gw, gh, { breite: k ? 0.25 : 0.2, fuellung: k ? '#f7f8f9' : '#fff', strich: k ? undefined : '1 0.6' })
+          const luft = luftMm(k, gw)
+          s.rechteck(px + PLATZ_RAND * m + luft, yc - gh / 2, gw - 2 * luft, gh, { breite: k ? 0.25 : 0.2, fuellung: k ? '#f7f8f9' : '#fff', strich: k ? undefined : '1 0.6' })
           feldText(s, px + PLATZ_RAND * m, yc - gh / 2, gw, gh, k ? k.id : e.text ?? e.id ?? '', k ? kurzText(k) : '', gText)
         }
       }

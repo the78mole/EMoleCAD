@@ -1,6 +1,6 @@
 import { bmkVon } from '../model/analyse'
 import {
-  FELD_RAND, PLATZ_RAND, TE, TE_GERAET, aufZaehlerplatz, platzNutzbreite, eintragBreiteMm, lageMm, ortGueltig, ortLesen, plaetze, teJeReihe, zeilen, type Bereich, type Komponenten, type Ort,
+  FELD_RAND, PLATZ_RAND, TE, aufZaehlerplatz, luftMm, platzNutzbreite, eintragBreiteMm, lageMm, ortGueltig, ortLesen, plaetze, teJeReihe, zeilen, type Bereich, type Komponenten, type Ort,
 } from '../model/schrank'
 import type { Belegung, Komponente, Schrank } from '../model/types'
 import { Svg, textBreite } from './svg'
@@ -221,7 +221,7 @@ export function reiheSvg(r: BeschriftungsReihe, o: BeschriftungsOptionen): SvgBi
 /** Front eines Hutschienengeräts im Ausschnitt einer Abdeckung */
 function geraetFront(s: Svg, k: Komponente | undefined, gx: number, ay: number, gw: number, ah: number, text = '') {
   // Platz im Raster (18 mm je TE), das Gerät selbst ist je TE 17,5 mm breit und sitzt mittig
-  const luft = k && k.typ !== 'klemmleiste' ? (gw * (TE - TE_GERAET)) / TE / 2 : 0.3
+  const luft = k && k.typ !== 'klemmleiste' ? luftMm(k, gw) : 0.3
   s.rechteck(gx + luft, ay, gw - 2 * luft, ah, { fuellung: k && KOMMUNIKATION.has(k.typ) ? '#4a4f56' : '#fbfbfa', farbe: '#7d838a', breite: 0.5 })
   if (!k) {
     // freier Eintrag oder verwaiste ID: Text auf der Front
