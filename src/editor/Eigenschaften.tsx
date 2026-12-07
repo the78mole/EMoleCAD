@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Analyse } from '../model/analyse'
-import { anschluesse, paramOptionen, standardParams, typDef } from '../model/library'
+import { anschluesse, paramOptionen, standardParams, standardPole, typDef } from '../model/library'
 import type { Komponente, ParamWert, Projekt } from '../model/types'
 import { KABEL_STANDARD, kabelOptionen } from '../model/kabel'
 import { kabelWertMerken, useKabelWerte } from '../einstellungen/kabelwerte'
@@ -101,7 +101,13 @@ export function Eigenschaften({ projekt, analyse, id, onAendern, onProjekt, onLo
       {!def.dc && !def.potential && !def.hilfs && (
         <div className="reihe">
           <label>Polzahl
-            {def.nSchaltbar ? (
+            {def.nImmer ? (
+              <select value={k.pole ?? ''} onChange={(e) => setze({ pole: e.target.value ? (Number(e.target.value) as 2 | 4) : undefined, voreilend: undefined })}>
+                <option value="">Standard ({standardPole(def)}-polig)</option>
+                <option value="2">2-polig (L, N)</option>
+                <option value="4">4-polig (L1, L2, L3, N)</option>
+              </select>
+            ) : def.nSchaltbar ? (
               <select
                 value={k.pole ? `${k.pole}${k.voreilend && (k.pole === 2 || k.pole === 4) ? 'v' : ''}` : ''}
                 onChange={(e) => {

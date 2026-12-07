@@ -111,7 +111,7 @@ editor:             # optional: Positionen im grafischen Editor
   XD1: [0, 0]
 ```
 
-Felder je Komponente: `id`, `fest` (ID festschreiben), `typ`, `name`, `quelle`, `ersatzquelle` (nur Lastumschalter: Eingang II, Ersatzversorgung; `quelle` ist Eingang I), `pole` (1|3, beim Lasttrennschalter und Lastumschalter auch 2|4 mit geschaltetem N), `voreilend` (N-Kontakt voreilend, nur bei 2|4), `phase` (L1|L2|L3), `kabel`, `produkt` (`hersteller`, `artikel`), `params`.
+Felder je Komponente: `id`, `fest` (ID festschreiben), `typ`, `name`, `quelle`, `ersatzquelle` (nur Lastumschalter: Eingang II, Ersatzversorgung; `quelle` ist Eingang I), `pole` (1|3, beim Lasttrennschalter und Lastumschalter auch 2|4 mit geschaltetem N; FI und FI/LS nur 2|4, ältere Angaben 1|3 werden beim Laden zu 2|4), `voreilend` (N-Kontakt voreilend, nur bei 2|4), `phase` (L1|L2|L3), `kabel`, `produkt` (`hersteller`, `artikel`), `params`.
 Ohne `pole` gilt der Standard des Typs; unter einer einphasigen Zuleitung wird automatisch einphasig angeschlossen.
 
 ### Typen (Bibliothek)
@@ -125,9 +125,9 @@ Ohne `pole` gilt der Standard des Typs; unter einer einphasigen Zuleitung wird a
 | `trennschalter` | Lasttrennschalter | QB | nennstrom; Datenanschluss (z. B. Steuerung durch Hybrid-Wechselrichter); Polzahl 1/2/3/4, auch 4-polig voreilend (z. B. Netztrennung für Ersatzstrom) |
 | `lastumschalter` | Lastumschalter Netz/Ersatzversorgung (I-0-II): Eingang I = `quelle`, Eingang II = `ersatzquelle` | QB (Hand), QA (motorisch) | nennstrom, stellungen (I-0-II / I-II), antrieb (Hand/Motor), eingang1, eingang2; Polzahl 3 oder 4 (N mitschalten), auch voreilend |
 | `sicherung` | Schmelzsicherung | FC | nennstrom, bauform |
-| `rcd` | FI-Schutzschalter | FB | nennstrom, fehlerstrom, rcdtyp |
+| `rcd` | FI-Schutzschalter | FB | nennstrom, fehlerstrom, rcdtyp; 4-polig (L1–L3, N, Standard) oder 2-polig (L, N), im Schrank 4 bzw. 2 TE |
 | `ls` | Leitungsschutzschalter | FC | charakteristik, nennstrom |
-| `rcbo` | FI/LS | FB | charakteristik, nennstrom, fehlerstrom, rcdtyp |
+| `rcbo` | FI/LS | FB | charakteristik, nennstrom, fehlerstrom, rcdtyp; 2-polig (L, N, Standard) oder 4-polig, im Schrank 2 bzw. 4 TE (kompakte Geräte über „Breite (TE)“ auf 1 TE) |
 | `spd` | Überspannungsschutz | FA | spdtyp (1, 1+2, 1+2+3, 2, 2+3, 3 oder eigener Text) |
 | `stromstoss` | Stromstoßschalter (z. B. Eltako ES12): Strompfad wie beim LS, Antrieb mit Impulszeichen; Tastereingänge noch nicht dargestellt | QA | nennstrom, steuerspannung |
 | `treppenlicht` | Treppenlichtautomat (z. B. Eltako TLZ12): Strompfad wie beim LS, Antrieb mit Zeitglied t | QA | nennstrom, zeit (min), steuerspannung |

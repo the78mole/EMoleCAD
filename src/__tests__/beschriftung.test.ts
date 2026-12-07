@@ -12,7 +12,7 @@ komponenten:
   - { id: FC1, typ: sls, quelle: WD1 }
   - { id: PG1, typ: zaehler, quelle: FC1 }
   - { id: XD2, typ: hlak, quelle: PG1 }
-  - { id: FB1, typ: rcd, quelle: XD2 }
+  - { id: FB1, typ: rcd, quelle: XD2, pole: 2 }
   - { id: FC5, typ: ls, quelle: FB1, phase: L1 }
   - { id: FC6, typ: ls, quelle: FB1, phase: L2 }
   - { id: FC9, typ: ls, quelle: FB1, phase: L3 }

@@ -218,6 +218,8 @@ export const istNh = (k: Komponente) => k.typ === 'sicherung' && /^NH/i.test(Str
 const aufSammelschiene = (k: Komponente) => ['sls', 'spd'].includes(k.typ) || istNh(k)
 
 function polzahl(k: Komponente): number {
+  // FI/FI-LS: N immer geschaltet, 2- oder 4-polig (RCD standardmäßig 4-, RCBO 2-polig)
+  if (k.typ === 'rcd' || k.typ === 'rcbo') return k.pole === 3 || k.pole === 4 || (!k.pole && k.typ === 'rcd') ? 4 : 2
   if (k.pole) return k.pole
   if (k.params?.pole !== undefined) return zahl(k.params.pole, 1)
   return ['sls', 'spd', 'trennschalter', 'sicherung', 'stromwandler', 'schuetz'].includes(k.typ) ? 3 : 1
@@ -228,6 +230,7 @@ export function standardTe(k: Komponente): number {
   const p = polzahl(k)
   switch (k.typ) {
     case 'ls': return p
+    // 4-polig regelmäßig 4 TE, 2-polig 2 TE (kompakte 1-TE-Geräte über „Breite (TE)“)
     case 'rcd': return p >= 3 ? 4 : 2
     case 'rcbo': return p >= 3 ? 4 : 2
     case 'sls': return 3

@@ -209,13 +209,17 @@ export function analysiere(p: Projekt): Analyse {
       const elternPhasen = elternLeiter.filter((l) => l.startsWith('L') && l.length === 2) as Phase[]
       // 2-/4-polig = 1-/3-phasig mit geschaltetem N
       const kPole = n.k.pole === 2 ? 1 : n.k.pole === 4 ? 3 : n.k.pole
-      const mitN = n.k.pole === 2 || n.k.pole === 4
-      if (mitN && !n.def.nSchaltbar) meldungen.push({ stufe: 'warnung', text: `${n.bmk}: ${n.def.label} kann den N nicht schalten`, id: n.k.id })
+      // FI/FI-LS: N immer geschaltet; 1/3 (nur im Speicher, YAML migriert) gilt als 2/4
+      const mitN = !!n.def.nImmer || n.k.pole === 2 || n.k.pole === 4
+      if (n.def.nImmer) n.nGeschaltet = true
+      else if (mitN && !n.def.nSchaltbar) meldungen.push({ stufe: 'warnung', text: `${n.bmk}: ${n.def.label} kann den N nicht schalten`, id: n.k.id })
       else if (mitN) {
         n.nGeschaltet = true
         n.voreilend = !!n.k.voreilend
       }
-      if (n.k.voreilend && !mitN)
+      if (n.k.voreilend && n.def.nImmer)
+        meldungen.push({ stufe: 'warnung', text: `${n.bmk}: ${n.def.label} kann keinen voreilenden N haben`, id: n.k.id })
+      else if (n.k.voreilend && !mitN)
         meldungen.push({ stufe: 'warnung', text: n.def.nSchaltbar ? `${n.bmk}: "voreilend" ohne geschalteten N – Polzahl auf 2 oder 4 setzen` : `${n.bmk}: ${n.def.label} kann keinen voreilenden N haben`, id: n.k.id })
       let pole: 1 | 3 = kPole ?? n.def.pole
       if (!n.def.poleWaehlbar && kPole && kPole !== n.def.pole) {
@@ -223,7 +227,8 @@ export function analysiere(p: Projekt): Analyse {
         pole = n.def.pole
       }
       if (pole === 3 && elternPhasen.length < 3) {
-        if (kPole === 3 || !n.def.poleWaehlbar)
+        // 4-poliger FI an einphasiger Zuleitung ist zulässig (nur L und N belegt)
+        if ((kPole === 3 && !n.def.nImmer) || !n.def.poleWaehlbar)
           meldungen.push({ stufe: 'warnung', text: `${n.bmk}: dreiphasig, aber Zuleitung nur einphasig`, id: n.k.id })
         else meldungen.push({ stufe: 'info', text: `${n.bmk}: wird einphasig angeschlossen (Zuleitung einphasig)`, id: n.k.id })
         pole = 1

@@ -1,5 +1,5 @@
 import YAML from 'yaml'
-import { TYPEN } from './library'
+import { TYPEN, poleMitN } from './library'
 import { brauchtAdapter, komponentenMap, sortierteBelegung } from './schrank'
 import { FELD_VORLAGEN, LEITUNGSTYPEN, NAR_ARTEN, NETZFORMEN, SCHRANK_ARTEN, type Belegung, type Feld, type FeldVorlage, type NarArt, type NpeLage, type Schrank, type SchrankArt, type Datenverbindung, type Komponente, type Leitungstyp, type PaVerbindung, type Projekt, type ParamWert } from './types'
 
@@ -233,7 +233,8 @@ function komponenteAus(k: unknown, i: number): Komponente {
   if (k.pole !== undefined) {
     const pole = Number(k.pole)
     if (pole !== 1 && pole !== 2 && pole !== 3 && pole !== 4) throw new YamlFehler(`Komponente "${k.id}": pole muss 1, 2, 3 oder 4 sein`)
-    out.pole = pole
+    // FI/FI-LS schalten N immer mit: ältere Dateien mit 1/3-polig -> 2/4-polig
+    out.pole = poleMitN(out.typ, pole)
   }
   if (k.voreilend !== undefined) {
     if (typeof k.voreilend !== 'boolean') throw new YamlFehler(`Komponente "${k.id}": voreilend muss true oder false sein`)
