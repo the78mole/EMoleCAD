@@ -1,13 +1,13 @@
 ---
 name: emolecad-plan
-description: EMoleCAD-Projekte (YAML) für Hausanschluss, Zählerschrank, PV, Speicher, Wallbox, WP und Stromkreise anlegen, prüfen und ändern, inkl. Schränke, Datenleitungen und Potentialausgleich.
+description: Create, edit and check EMoleCAD projects (YAML) - service connection, meter cabinet, PV, storage, wallbox, heat pump, circuits, cabinets, data lines and equipotential bonding - for single-line and multi-line schematics.
 ---
 
 # EMoleCAD-Pläne als YAML erstellen und bearbeiten
 
 EMoleCAD (Repo `the78mole/EMoleCAD`, Web-App unter https://the78mole.github.io/EMoleCAD/) erzeugt aus **einem** YAML-Modell einen einpoligen und einen allpoligen Schaltplan, Schrank-Frontansichten, Beschriftungsstreifen und Dokumentationsmappen. Der Node-Editor und der YAML-Reiter sind zwei Ansichten desselben Modells.
 
-Nutze diesen Skill, wenn ein Plan neu angelegt, aus einer Beschreibung (Kundenangaben, Foto, Messkonzept) übertragen, erweitert oder geprüft werden soll. Antworte und kommentiere auf Deutsch.
+Nutze diesen Skill, wenn ein Plan neu angelegt, aus einer Beschreibung (Kundenangaben, Foto, Messkonzept) übertragen, erweitert oder geprüft werden soll. Antworte in der Sprache des Nutzers. YAML-Schlüssel, Typen und Parameter bleiben deutsch, wie sie im Modell stehen; Kommentare im YAML in der Sprache des Nutzers.
 
 ## Vorgehen
 

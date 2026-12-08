@@ -1,18 +1,19 @@
-# Datenschutz
+# Privacy
 
-Das EMoleCAD-Plugin besteht nur aus einem Skill, also aus Text-Anweisungen für Claude. Es enthält
-keine Programme, Skripte, MCP-Server oder Webhooks.
+The EMoleCAD plugin consists of a single skill, i.e. text instructions for Claude. It contains no
+programs, scripts, MCP servers or webhooks.
 
-- Das Plugin erhebt, speichert und überträgt selbst keine Daten.
-- Angaben, die Du in einen Plan schreibst (z. B. Kunde, Adresse), verarbeitet Claude nur in Deiner
-  Unterhaltung. Dafür gelten die Datenschutzbestimmungen von Anthropic.
-- Die EMoleCAD-Web-App läuft ohne Backend vollständig im Browser; Pläne bleiben auf Deinem Gerät,
-  solange Du sie nicht selbst teilst.
+- The plugin itself does not collect, store or transmit any data.
+- Anything you put into a plan (e.g. customer name, address) is processed by Claude only within your
+  conversation, under Anthropic's privacy policy.
+- The EMoleCAD web app runs entirely in the browser without a backend; plans stay on your device
+  unless you share them yourself.
 
-Fragen: https://github.com/the78mole/EMoleCAD/issues
+Questions: https://github.com/the78mole/EMoleCAD/issues
 
-## Privacy (English)
+## Datenschutz (Deutsch)
 
-This plugin is a single skill (instructions for Claude) with no code, scripts, MCP servers or
-webhooks. It does not collect, store or transmit any data itself. Content you put into a plan is
-processed by Claude within your conversation under Anthropic's privacy policy.
+Das Plugin besteht nur aus einem Skill (Text-Anweisungen für Claude), ohne Programme, Skripte,
+MCP-Server oder Webhooks. Es erhebt, speichert und überträgt selbst keine Daten. Was Du in einen
+Plan schreibst, verarbeitet Claude nur in Deiner Unterhaltung nach den Datenschutzbestimmungen von
+Anthropic.
