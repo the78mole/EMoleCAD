@@ -1,9 +1,15 @@
 {
   "name": "emolecad",
+  "displayName": "EMoleCAD",
   "version": "1.0.0",
   "description": "EMoleCAD-Pläne als YAML anlegen, ändern und prüfen (Hausanschluss, Zählerschrank, PV, Wallbox, Schränke)",
   "author": { "name": "the78mole", "url": "https://github.com/the78mole" },
   "homepage": "https://github.com/the78mole/EMoleCAD",
   "repository": "https://github.com/the78mole/EMoleCAD",
-  "license": "MIT"
+  "license": "MIT",
+  "keywords": ["elektroinstallation", "schaltplan", "einpolig", "allpolig", "zählerschrank", "photovoltaik", "wallbox", "yaml", "vde", "electrical", "schematic"],
+  "documentationUrl": "https://github.com/the78mole/EMoleCAD/blob/main/plugins/emolecad/README.md",
+  "supportUrl": "https://github.com/the78mole/EMoleCAD/issues",
+  "privacyPolicyUrl": "https://github.com/the78mole/EMoleCAD/blob/main/plugins/emolecad/PRIVACY.md",
+  "termsOfServiceUrl": "https://github.com/the78mole/EMoleCAD/blob/main/LICENSE"
 }
