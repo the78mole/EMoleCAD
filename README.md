@@ -322,6 +322,26 @@ Der Reiter **Beschriftungen** zeigt je Schrank alle Streifen, die unter die Ger�
 - **Ansicht „Schrank mit Abdeckungen“**: der Schrank von vorne mit Abdeckungen, Geräten in den Ausschnitten und den Streifen darunter; Geräte im Zählerbauch (z. B. SMGW, Steuerbox) schauen wie Hutschienengeräte durch einen Ausschnitt.
 - **Alle als PNG (ZIP)**: je Band bzw. Abschnitt ein Bild des bedruckbaren Bereichs mit 360 dpi zum Einfügen in den P-touch Editor; mit Halbschnitt in Druckreihenfolge nummeriert.
 
+## Claude-Skill
+
+Im Repo liegt ein Skill für [Claude](https://claude.ai), mit dem Claude EMoleCAD-Pläne als YAML
+anlegen, ändern und prüfen kann (Typen, Kennbuchstaben, Einspeisereihenfolge, Schränke,
+Datenleitungen, Potentialausgleich). Er liegt unter
+[`plugins/emolecad/skills/emolecad-plan/SKILL.md`](plugins/emolecad/skills/emolecad-plan/SKILL.md).
+
+**Claude Code:** Das Repo ist zugleich ein Plugin-Marketplace. In einer Claude-Code-Sitzung:
+
+```text
+/plugin marketplace add the78mole/EMoleCAD
+/plugin install emolecad@emolecad
+```
+
+Der Skill heißt dann `/emolecad:emolecad-plan` und wird auch von selbst genutzt, wenn es um
+EMoleCAD-Pläne geht. Updates holt `/plugin marketplace update emolecad`.
+
+**claude.ai / Claude-App:** Den Ordner `plugins/emolecad/skills/emolecad-plan` als ZIP packen und
+unter *Einstellungen → Fähigkeiten (Skills)* hochladen.
+
 ## Architektur
 
 ```
