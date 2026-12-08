@@ -1,0 +1,15 @@
+{
+  "name": "emolecad",
+  "description": "Claude-Skills für EMoleCAD (Schaltpläne aus YAML)",
+  "owner": {
+    "name": "the78mole",
+    "url": "https://github.com/the78mole"
+  },
+  "plugins": [
+    {
+      "name": "emolecad",
+      "source": "./plugins/emolecad",
+      "description": "EMoleCAD-Pläne als YAML anlegen, ändern und prüfen (Hausanschluss, Zählerschrank, PV, Wallbox, Schränke)"
+    }
+  ]
+}
