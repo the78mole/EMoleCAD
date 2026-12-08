@@ -351,7 +351,7 @@ export const BIBLIOTHEK: TypDef[] = [
       { key: 'anzahl', label: 'Anzahl Leuchten', art: 'zahl', standard: '' },
       { key: 'leistung', label: 'Leistung', art: 'zahl', einheit: 'kW', standard: '' },
     ],
-    kurz: (p) => [p.anzahl ? `${p.anzahl} Leuchten` : '', p.leistung ? `${p.leistung} kW` : ''].filter(Boolean).join(', '),
+    kurz: (p) => [p.anzahl ? `${p.anzahl} ${Number(p.anzahl) === 1 ? 'Leuchte' : 'Leuchten'}` : '', p.leistung ? `${p.leistung} kW` : ''].filter(Boolean).join(', '),
   },
   {
     typ: 'steckdose', label: 'Steckdosen', kategorie: 'Verbraucher', bmk: 'XD', farbe: '#7c3aed',

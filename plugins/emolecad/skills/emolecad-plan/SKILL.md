@@ -11,11 +11,12 @@ Nutze diesen Skill, wenn ein Plan neu angelegt, aus einer Beschreibung (Kundenan
 
 ## Vorgehen
 
-1. Angaben sammeln: Netzform, Vorsicherung HAK, Zähler/Messkonzept, Erzeugung (PV, Speicher), steuerbare Verbraucher (§ 14a: Wallbox, WP), FI-Gruppen und Stromkreise, Unterverteilungen, Schrankaufbau. Fehlt etwas Wesentliches, sinnvoll annehmen und die Annahme als YAML-Kommentar (`# Annahme: …`) vermerken.
-2. Komponenten als Baum über `quelle` aufbauen (Reihenfolge siehe unten), IDs nach Kennbuchstaben vergeben.
-3. Datenverbindungen und Potentialausgleich ergänzen.
-4. Optional `schraenke` mit Belegung.
-5. Prüfen (Abschnitt „Prüfen“) und erst dann ausliefern.
+1. Passendes Grundbeispiel (Abschnitt „Grundbeispiele“) als Ausgangspunkt wählen.
+2. Angaben sammeln: Netzform, Vorsicherung HAK, Zähler/Messkonzept, Erzeugung (PV, Speicher), steuerbare Verbraucher (§ 14a: Wallbox, WP), FI-Gruppen und Stromkreise, Unterverteilungen, Schrankaufbau. Fehlt etwas Wesentliches, sinnvoll annehmen und die Annahme als YAML-Kommentar (`# Annahme: …`) vermerken.
+3. Komponenten als Baum über `quelle` aufbauen (Reihenfolge siehe unten), IDs nach Kennbuchstaben vergeben.
+4. Datenverbindungen und Potentialausgleich ergänzen.
+5. Optional `schraenke` mit Belegung.
+6. Prüfen (Abschnitt „Prüfen“) und erst dann ausliefern.
 
 Beim Ändern einer bestehenden Datei: nur die betroffenen Stellen ändern, Kommentare, IDs (`fest: true`), `editor:`-Positionen, `logo` und `schraenke`-Belegung erhalten. Wird eine ID umbenannt, alle Verweise mitziehen (`quelle`, `ersatzquelle`, `datenverbindungen`, `potentialausgleich`, `editor`, `schraenke[].belegung[].id`, `schraenke[].uv`).
 
@@ -68,18 +69,19 @@ Kurzform in einer Zeile ist üblich: `- { id: FC5, typ: ls, quelle: FB1, params:
 HAK (hausanschluss) → Sammelschiene ungezählt (sammelschiene)
    ├─ SPD (spd)                         parallel auf der Sammelschiene
    ├─ LS 6 A → SMGW (smgw) + Steuerbox (steuerbox)   Vorzählerbereich
-   └─ SLS (sls) → Zähler (zaehler) → HLAK (hlak) → Verteilung (FI, LS, …)
+   └─ SLS (sls) → Zähler (zaehler) → Lasttrennschalter (trennschalter) → [Smart Meter WR] → HLAK (hlak) → Verteilung (FI, LS, …)
 ```
 
-- HLAK kommt **direkt nach** dem Zähler, nicht davor.
+- HLAK kommt **nach** dem Zähler, nicht davor. Dazwischen sitzt heute ein Lasttrennschalter (`trennschalter`, im AAR), besonders wenn PV und/oder Speicher dahinter hängen.
+- Bei Speichern sitzt meist direkt nach dem Lasttrennschalter ein Smart Meter des Speicher-/WR-Herstellers: `zaehler` mit `bauform: hutschiene` und Datenverbindung (z. B. `Modbus RTU`) zum Wechselrichter.
 - Weitere Zähler (z. B. § 14a Modul 2, Unterzähler) hängen ebenfalls hinter einem SLS bzw. an der Sammelschiene; sie kommen im Plan auf ein eigenes Blatt.
 - Abgänge immer nach unten: Schutzorgan oben, Endverbraucher unten.
 - PV: `ls`/`sicherung` → `wechselrichter` → `pv_generator` (DC) und ggf. `speicher` (am Hybrid-WR, `hybrid: true`).
 - Wallbox/WP: eigener FI (Wallbox: `rcdtyp: A EV` oder `B`) bzw. LS, `steuerbar: true` bei § 14a.
-- Unterverteilung: `unterverteilung` hinter einem Schutzorgan; ihre Abgänge laufen standardmäßig auf einem eigenen Blatt (`eigenesBlatt: true`).
+- Unterverteilung: `unterverteilung` hinter einem Schutzorgan; ihre Abgänge laufen standardmäßig auf einem eigenen Blatt (`eigenesBlatt: true`). Als eigenständiger Plan (Zuleitung aus einem nicht gezeichneten Schrank) bekommt die `unterverteilung` keine `quelle` und `eigenesBlatt: false`.
 - Ersatzstrom: `lastumschalter` mit `quelle` = Netz (z. B. Zähler) und `ersatzquelle` = `ersatzstromerzeuger` (der hat keine `quelle`).
 
-Ohne `quelle` dürfen nur sein: `hausanschluss` (Wurzel), `ersatzstromerzeuger`, `pas`, Klemmleisten (`klemmleiste`, `uebergabe14a`, `rj45_14a`). Alles andere ohne Quelle gilt als „nicht angeschlossen“.
+Ohne `quelle` dürfen nur sein: `hausanschluss` (Wurzel), `unterverteilung` (eigenständiger UV-Plan), `ersatzstromerzeuger`, `pas`, Klemmleisten (`klemmleiste`, `uebergabe14a`, `rj45_14a`). Alles andere ohne Quelle gilt als „nicht angeschlossen“.
 
 ## Typen, Kennbuchstaben und Parameter
 
@@ -200,16 +202,26 @@ Im Repo-Checkout (`npm ci` einmalig):
 npm run render-datei -- plan.yaml ausgabe/       # gibt Meldungen aus, schreibt einpolig.svg / allpolig.svg
 npm run render-blaetter -- plan.yaml ausgabe/    # mit Folgeblättern
 npm run render-schraenke -- plan.yaml ausgabe/   # Frontansichten
+npm run render-mappen -- plan.yaml ausgabe/      # Dokumentationsmappen je Schrank
 ```
 
 Die ausgegebene Meldungsliste muss frei von `fehler` sein; jede `warnung` begründen oder beheben (z. B. „hat keine Quelle“, „Quelle existiert nicht“, „kann den N nicht schalten“, „Klemmleiste hat 1 Verbindung“). SVG bei Bedarf in PNG umwandeln und ansehen. Ohne Repo: Datei in der Web-App in den YAML-Reiter einfügen; Fehler und Warnungen erscheinen dort.
 
 Checkliste vor der Abgabe:
 - Jede `quelle`/`ersatzquelle`/Verbindungs-ID existiert, keine doppelten IDs, kein Kreis.
-- Einspeisereihenfolge HAK → Sammelschiene → SLS → Zähler → HLAK eingehalten; SPD und Vorzähler-LS (SMGW/Steuerbox) an der Sammelschiene.
+- Einspeisereihenfolge HAK → Sammelschiene → SLS → Zähler → Lasttrennschalter → HLAK eingehalten; SPD und Vorzähler-LS (SMGW/Steuerbox) an der Sammelschiene.
 - FI 2- oder 4-polig, Wallbox mit `A EV` oder `B`, einphasige Kreise sinnvoll verteilt.
 - Kabelangaben (`typ`, `querschnitt`) bei Endstromkreisen vorhanden, Querschnitt passend zum LS.
 - `params`-Schlüssel exakt wie in der Tabelle (z. B. `rcdtyp`, nicht `typ`).
+
+## Grundbeispiele
+
+Für den Einstieg zuerst das passende Grundbeispiel lesen und als Vorlage nehmen (alle mit Schrank, 0 Fehler, 0 Warnungen):
+
+- [beispiele/hausanschluss.md](beispiele/hausanschluss.md) – Hausanschluss mit eHZ, SMGW, Steuerbox, Lasttrennschalter, ein FI
+- [beispiele/modul2.md](beispiele/modul2.md) – § 14a Modul 2: Wärmepumpe mit eigenem Zähler
+- [beispiele/pv-speicher.md](beispiele/pv-speicher.md) – PV mit Hybrid-WR, Speicher und Smart Meter
+- [beispiele/unterverteilung.md](beispiele/unterverteilung.md) – Kleinverteiler als eigenständiger Plan
 
 ## Beispiele im Repo
 

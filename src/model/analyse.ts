@@ -49,6 +49,9 @@ export function bmkVon(id: string): string {
   return /^[-=+]/.test(id) ? id : `-${id}`
 }
 
+/** Unterverteilung ohne Quelle: eigenständiger Plan einer UV, deren Zuleitung aus einem nicht gezeichneten Schrank kommt */
+export const eigenstaendigeUv = (n: Knoten): boolean => n.k.typ === 'unterverteilung' && !n.k.quelle
+
 export function analysiere(p: Projekt): Analyse {
   const meldungen: Meldung[] = []
   const knoten = new Map<string, Knoten>()
@@ -84,7 +87,8 @@ export function analysiere(p: Projekt): Analyse {
     if (n.def.eigenversorgt && q) meldungen.push({ stufe: 'warnung', text: `${n.bmk}: ein ${n.def.label} hat keinen Eingang; Quelle "${q}" wird ignoriert`, id: n.k.id })
     if (!q || n.def.eigenversorgt) {
       wurzeln.push(n)
-      if (!n.def.wurzel && !n.def.eigenversorgt) meldungen.push({ stufe: 'warnung', text: `${n.bmk} hat keine Quelle (nicht angeschlossen)`, id: n.k.id })
+      // Eine Unterverteilung ohne Quelle ist ein eigenständiger Plan (Einspeisung aus einem nicht gezeichneten Zählerschrank)
+      if (!n.def.wurzel && !n.def.eigenversorgt && !eigenstaendigeUv(n)) meldungen.push({ stufe: 'warnung', text: `${n.bmk} hat keine Quelle (nicht angeschlossen)`, id: n.k.id })
       continue
     }
     const e = knoten.get(q)
@@ -194,7 +198,7 @@ export function analysiere(p: Projekt): Analyse {
   }
 
   const hak = wurzeln.filter((w) => w.def.wurzel)
-  if (knoten.size && !hak.length) meldungen.push({ stufe: 'warnung', text: 'Kein Hausanschluss vorhanden' })
+  if (knoten.size && !hak.length && !wurzeln.some(eigenstaendigeUv)) meldungen.push({ stufe: 'warnung', text: 'Kein Hausanschluss vorhanden' })
 
   // Leiter ableiten
   const phasenlast: Record<Phase, number> = { L1: 0, L2: 0, L3: 0 }

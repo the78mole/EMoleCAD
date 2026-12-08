@@ -420,6 +420,9 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
       if (erster) { erster.slotX0 = b.x; erster.slotW! += b.breite }
     }
   }
+  // Ohne Einspeisekette (z. B. eigenständige Unterverteilung) steht der erste Stromkreis ganz links:
+  // Platz für die Zeilentitel der Stromkreistabelle lassen
+  if (!kette.length && hager && o.tabelle !== false) x = Math.max(x, 6 + TABELLE_KOPF)
   for (const w of a.wurzeln) if (!lagen.has(w)) x += platziere(w, x) + 6
   let breite = Math.max(x, kopfBreite + 60)
   // Verweise auf andere Blätter sind keine echten Anschlusspunkte für Hilfsleitungen
@@ -678,6 +681,8 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
 }
 
 const RAHMEN_STRICH = '2 0.8 0.4 0.8'
+/** Breite der Zeilentitel der Stromkreistabelle („Artikelnummer“) in mm */
+const TABELLE_KOPF = 16
 
 /** Hüllrechtecke [x0, x1, y0, y1] des bereits Gezeichneten, die das Rechteck b berühren
  *  (Linien, Pfade, Kreise, Kästen, Texte; Schrankrahmen selbst zählen nicht) */

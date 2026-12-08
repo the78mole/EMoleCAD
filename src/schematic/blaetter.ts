@@ -1,4 +1,4 @@
-import type { Analyse, Knoten } from '../model/analyse'
+import { eigenstaendigeUv, type Analyse, type Knoten } from '../model/analyse'
 import { standardParams } from '../model/library'
 import { planquadrat, type Vorlage } from './blatt'
 import { einspeiseKette, hatZaehler, VERWEIS_MUSTER, zeichnePlan, type BlattBezug, type Plan, type PlanOptionen } from './render'
@@ -201,7 +201,7 @@ export function blattTeilung(a: Analyse, o: Pick<PlanOptionen, 'anordnung' | 'ma
   const umbrechenTeil = (t: Teil): Teil[] => {
     if (max <= 0) return []
     if (t.uv) return umbrechen(t, t.zu!, 0, max, teilVon)
-    const haupt = t.start ?? t.wurzeln.find((w) => w.def.wurzel)
+    const haupt = t.start ?? t.wurzeln.find((w) => w.def.wurzel) ?? t.wurzeln.find(eigenstaendigeUv)
     if (!haupt) return []
     const kette = einspeiseKette(haupt)
     const kopf = kette[kette.length - 1]
