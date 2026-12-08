@@ -201,7 +201,7 @@ export function blattTeilung(a: Analyse, o: Pick<PlanOptionen, 'anordnung' | 'ma
   const umbrechenTeil = (t: Teil): Teil[] => {
     if (max <= 0) return []
     if (t.uv) return umbrechen(t, t.zu!, 0, max, teilVon)
-    const haupt = t.start ?? t.wurzeln.find((w) => w.def.wurzel) ?? t.wurzeln.find(eigenstaendigeUv)
+    const haupt = t.start ?? t.wurzeln.find((w) => w.def.wurzel) ?? eigenstaendigeUv(t.wurzeln)
     if (!haupt) return []
     const kette = einspeiseKette(haupt)
     const kopf = kette[kette.length - 1]

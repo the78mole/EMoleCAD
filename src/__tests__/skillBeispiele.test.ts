@@ -21,4 +21,11 @@ describe('Skill-Grundbeispiele', () => {
     const a = analysiere(parseYaml(yamlAus('unterverteilung.md')))
     expect(blattTeilung(a, { anordnung: 'hager', maxAbgaenge: 16 }).length).toBe(2)
   })
+  it('Unterverteilung ohne Quelle neben einem HAK oder einer zweiten UV bleibt eine Warnung', () => {
+    const uv = (id: string) => ({ id, typ: 'unterverteilung' })
+    const mitHak = analysiere({ projekt: { titel: 't' }, komponenten: [{ id: 'XD1', typ: 'hausanschluss' }, uv('UC1')] } as never)
+    expect(mitHak.meldungen.map((m) => m.text)).toContain('-UC1 hat keine Quelle (nicht angeschlossen)')
+    const zwei = analysiere({ projekt: { titel: 't' }, komponenten: [uv('UC1'), uv('UC2')] } as never)
+    expect(zwei.meldungen.map((m) => m.text)).toEqual(expect.arrayContaining(['-UC1 hat keine Quelle (nicht angeschlossen)', '-UC2 hat keine Quelle (nicht angeschlossen)', 'Kein Hausanschluss vorhanden']))
+  })
 })

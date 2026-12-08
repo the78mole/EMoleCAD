@@ -81,7 +81,7 @@ HAK (hausanschluss) → Sammelschiene ungezählt (sammelschiene)
 - Unterverteilung: `unterverteilung` hinter einem Schutzorgan; ihre Abgänge laufen standardmäßig auf einem eigenen Blatt (`eigenesBlatt: true`). Als eigenständiger Plan (Zuleitung aus einem nicht gezeichneten Schrank) bekommt die `unterverteilung` keine `quelle` und `eigenesBlatt: false`.
 - Ersatzstrom: `lastumschalter` mit `quelle` = Netz (z. B. Zähler) und `ersatzquelle` = `ersatzstromerzeuger` (der hat keine `quelle`).
 
-Ohne `quelle` dürfen nur sein: `hausanschluss` (Wurzel), `unterverteilung` (eigenständiger UV-Plan), `ersatzstromerzeuger`, `pas`, Klemmleisten (`klemmleiste`, `uebergabe14a`, `rj45_14a`). Alles andere ohne Quelle gilt als „nicht angeschlossen“.
+Ohne `quelle` dürfen nur sein: `hausanschluss` (Wurzel), `unterverteilung` (eigenständiger UV-Plan: genau eine, ohne HAK), `ersatzstromerzeuger`, `pas`, Klemmleisten (`klemmleiste`, `uebergabe14a`, `rj45_14a`). Alles andere ohne Quelle gilt als „nicht angeschlossen“.
 
 ## Typen, Kennbuchstaben und Parameter
 
