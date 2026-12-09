@@ -197,3 +197,6 @@ schraenke:
       - { ort: "2:3:1", id: FC3 }
       - { ort: "2:3:4", id: FC4 }
 `
+
+/** Beispiel bis PR #83 (ohne Schrank): ein unverändert gespeichertes altes Beispiel gilt beim Start als aktuelles Beispiel */
+export const BEISPIEL_YAML_OHNE_SCHRANK = BEISPIEL_YAML.slice(0, BEISPIEL_YAML.indexOf('# Zählerschrank: eHZ-Feld'))

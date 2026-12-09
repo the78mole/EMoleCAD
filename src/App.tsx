@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { analysiere } from './model/analyse'
-import { BEISPIEL_YAML } from './model/beispiel'
+import { BEISPIEL_YAML, BEISPIEL_YAML_OHNE_SCHRANK } from './model/beispiel'
 import { BEISPIEL_WANDLER_YAML } from './model/beispielWandler'
 import type { Projekt } from './model/types'
 import { leeresProjekt, parseYaml, toYaml, YamlFehler, yamlLogoSetzen } from './model/yaml'
@@ -44,6 +44,11 @@ function startText(): string {
     text = localStorage.getItem(SPEICHER) ?? BEISPIEL_YAML
   } catch {
     return BEISPIEL_YAML
+  }
+  // Unverändertes altes Beispiel (ohne Schrank) durch das aktuelle ersetzen, sonst gälte es als geändert
+  if (text === BEISPIEL_YAML_OHNE_SCHRANK) {
+    try { localStorage.setItem(SPEICHER, BEISPIEL_YAML) } catch { /* egal */ }
+    text = BEISPIEL_YAML
   }
   // Umzug: ein früher getrennt gemerktes Logo des Entwurfs wandert ins YAML
   try {

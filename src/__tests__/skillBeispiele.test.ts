@@ -3,7 +3,7 @@ import { parseYaml } from '../model/yaml'
 import { analysiere } from '../model/analyse'
 import { schrankMeldungen } from '../model/schrank'
 import { blattTeilung } from '../schematic/blaetter'
-import { BEISPIEL_YAML } from '../model/beispiel'
+import { BEISPIEL_YAML, BEISPIEL_YAML_OHNE_SCHRANK } from '../model/beispiel'
 import { BEISPIEL_WANDLER_YAML } from '../model/beispielWandler'
 
 // Grundbeispiele des Claude-Skills: müssen ohne Fehler und Warnungen laden
@@ -34,5 +34,10 @@ describe('Skill-Grundbeispiele', () => {
     const p = parseYaml(y)
     expect(p.schraenke?.length).toBeGreaterThan(0)
     expect(schrankMeldungen(p)).toEqual([])
+  })
+  it('altes App-Beispiel ohne Schrank ist der Anfang des neuen', () => {
+    expect(BEISPIEL_YAML_OHNE_SCHRANK.length).toBeGreaterThan(100)
+    expect(BEISPIEL_YAML_OHNE_SCHRANK.trimEnd().endsWith('- { von: PAS1, nach: FA1, querschnitt: 16 }')).toBe(true)
+    expect(parseYaml(BEISPIEL_YAML_OHNE_SCHRANK).schraenke).toBeUndefined()
   })
 })
