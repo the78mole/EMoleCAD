@@ -49,6 +49,15 @@ export function bmkVon(id: string): string {
   return /^[-=+]/.test(id) ? id : `-${id}`
 }
 
+const uvOhneQuelle = (n: Knoten): boolean => n.k.typ === 'unterverteilung' && !n.k.quelle
+
+/** Eigenständiger UV-Plan: kein Hausanschluss und genau eine Unterverteilung ohne Quelle (Zuleitung aus einem nicht gezeichneten Schrank) */
+export function eigenstaendigeUv(wurzeln: Knoten[]): Knoten | undefined {
+  if (wurzeln.some((w) => w.def.wurzel)) return undefined
+  const uv = wurzeln.filter(uvOhneQuelle)
+  return uv.length === 1 ? uv[0] : undefined
+}
+
 export function analysiere(p: Projekt): Analyse {
   const meldungen: Meldung[] = []
   const knoten = new Map<string, Knoten>()
@@ -84,7 +93,7 @@ export function analysiere(p: Projekt): Analyse {
     if (n.def.eigenversorgt && q) meldungen.push({ stufe: 'warnung', text: `${n.bmk}: ein ${n.def.label} hat keinen Eingang; Quelle "${q}" wird ignoriert`, id: n.k.id })
     if (!q || n.def.eigenversorgt) {
       wurzeln.push(n)
-      if (!n.def.wurzel && !n.def.eigenversorgt) meldungen.push({ stufe: 'warnung', text: `${n.bmk} hat keine Quelle (nicht angeschlossen)`, id: n.k.id })
+      if (!n.def.wurzel && !n.def.eigenversorgt && !uvOhneQuelle(n)) meldungen.push({ stufe: 'warnung', text: `${n.bmk} hat keine Quelle (nicht angeschlossen)`, id: n.k.id })
       continue
     }
     const e = knoten.get(q)
@@ -194,7 +203,10 @@ export function analysiere(p: Projekt): Analyse {
   }
 
   const hak = wurzeln.filter((w) => w.def.wurzel)
-  if (knoten.size && !hak.length) meldungen.push({ stufe: 'warnung', text: 'Kein Hausanschluss vorhanden' })
+  // Eine einzelne Unterverteilung ohne Quelle in einem Plan ohne HAK ist ein eigenständiger UV-Plan, sonst gilt sie als nicht angeschlossen
+  const uvPlan = eigenstaendigeUv(wurzeln)
+  for (const n of wurzeln) if (uvOhneQuelle(n) && n !== uvPlan) meldungen.push({ stufe: 'warnung', text: `${n.bmk} hat keine Quelle (nicht angeschlossen)`, id: n.k.id })
+  if (knoten.size && !hak.length && !uvPlan) meldungen.push({ stufe: 'warnung', text: 'Kein Hausanschluss vorhanden' })
 
   // Leiter ableiten
   const phasenlast: Record<Phase, number> = { L1: 0, L2: 0, L3: 0 }
