@@ -3,6 +3,8 @@ import { parseYaml } from '../model/yaml'
 import { analysiere } from '../model/analyse'
 import { schrankMeldungen } from '../model/schrank'
 import { blattTeilung } from '../schematic/blaetter'
+import { BEISPIEL_YAML } from '../model/beispiel'
+import { BEISPIEL_WANDLER_YAML } from '../model/beispielWandler'
 
 // Grundbeispiele des Claude-Skills: müssen ohne Fehler und Warnungen laden
 const DATEIEN = import.meta.glob<string>('../../plugins/emolecad/skills/emolecad-plan/beispiele/*.md', { query: '?raw', import: 'default', eager: true })
@@ -27,5 +29,10 @@ describe('Skill-Grundbeispiele', () => {
     expect(mitHak.meldungen.map((m) => m.text)).toContain('-UC1 hat keine Quelle (nicht angeschlossen)')
     const zwei = analysiere({ projekt: { titel: 't' }, komponenten: [uv('UC1'), uv('UC2')] } as never)
     expect(zwei.meldungen.map((m) => m.text)).toEqual(expect.arrayContaining(['-UC1 hat keine Quelle (nicht angeschlossen)', '-UC2 hat keine Quelle (nicht angeschlossen)', 'Kein Hausanschluss vorhanden']))
+  })
+  it.each([['Einfamilienhaus', BEISPIEL_YAML], ['Wandlermessung', BEISPIEL_WANDLER_YAML]])('App-Beispiel %s hat einen Schrank ohne Meldungen', (_, y) => {
+    const p = parseYaml(y)
+    expect(p.schraenke?.length).toBeGreaterThan(0)
+    expect(schrankMeldungen(p)).toEqual([])
   })
 })

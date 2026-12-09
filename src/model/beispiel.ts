@@ -169,4 +169,31 @@ potentialausgleich:
   - { von: PAS1, nach: XD1, querschnitt: 16 }
   - { von: PAS1, nach: WD1, querschnitt: 16 }
   - { von: PAS1, nach: FA1, querschnitt: 16 }
+# Zählerschrank: eHZ-Feld (AAR, RfZ, Zählerplatz, NAR) und Verteilerfeld; Ort = "<Segment>:<Zeile>:<Teilung>"
+schraenke:
+  - nr: 1
+    name: Zählerschrank
+    art: zaehlerschrank
+    felder:
+      - { vorlage: ehz }
+      - vorlage: verteiler
+        bloecke:
+          - { reihen: 3, npe: oben }
+    belegung:
+      - { ort: "1:1:1", id: XD2 }
+      - { ort: "1:3:1", id: KE1 }
+      - { ort: "1:3:5", id: KE2 }
+      - { ort: "1:4:1", id: PG1 }
+      - { ort: "1:5:1", id: FC1 }
+      - { ort: "1:5:4", id: FA1 }
+      - { ort: "1:5:9", id: FC2 }
+      - { ort: "2:1:1", id: FB1 }
+      - { ort: "2:1:5", id: FC5 }
+      - { ort: "2:1:6", id: FC6 }
+      - { ort: "2:1:7", id: FC7 }
+      - { ort: "2:1:8", id: FC8 }
+      - { ort: "2:2:1", id: FB2 }
+      - { ort: "2:2:5", id: FC9 }
+      - { ort: "2:3:1", id: FC3 }
+      - { ort: "2:3:4", id: FC4 }
 `
