@@ -5,7 +5,11 @@ import { paramOptionen, typDef, VERWENDUNG } from '../model/library'
 import { analysiere } from '../model/analyse'
 import { datenVerbinden, hinzufuegen, aktualisieren, entfernen, istVorfahr, neuNummerieren, paTrennen, paVerbinden } from '../model/ops'
 import { zeichnePlan } from '../schematic/render'
+import type { Projekt } from '../model/types'
 
+
+// Beispiel ohne Schrank: Neu nummerieren ohne Präfixe der Schrankbereiche (NAR, Zählerplatz)
+const ohneSchrank = (): Projekt => ({ ...parseYaml(BEISPIEL_YAML), schraenke: undefined })
 describe('YAML', () => {
   it('Beispiel lässt sich parsen und ohne Verlust zurückschreiben', () => {
     const p = parseYaml(BEISPIEL_YAML)
@@ -99,7 +103,7 @@ describe('Neu nummerieren', () => {
     expect(ids.length).toBeGreaterThan(1)
   })
   it('nummeriert zeilenweise von oben nach unten, dann von links nach rechts', () => {
-    const p = parseYaml(BEISPIEL_YAML)
+    const p = ohneSchrank()
     const n = neuNummerieren({ ...p, editor: undefined })
     const typ = (id: string) => n.komponenten.find((k) => k.id === id)!.typ
     expect(typ('FA1')).toBe('spd')
@@ -115,7 +119,7 @@ describe('Neu nummerieren', () => {
 
 describe('Festgeschriebene IDs', () => {
   it('bleiben beim Neu nummerieren erhalten und werden mitgezählt', () => {
-    const p = parseYaml(BEISPIEL_YAML)
+    const p = ohneSchrank()
     // LS 6 A im Vorzählerbereich als FC001 festschreiben
     const komponenten = p.komponenten.map((k) =>
       k.id === 'FC2' ? { ...k, id: 'FC001', fest: true } : k.quelle === 'FC2' ? { ...k, quelle: 'FC001' } : k)
@@ -214,7 +218,7 @@ describe('Potentialausgleich', () => {
     expect(a.meldungen.filter((m) => m.id === 'PAS1')).toEqual([])
   })
   it('Verbindungen folgen Umbenennen, Löschen und Neu nummerieren', () => {
-    let p = parseYaml(BEISPIEL_YAML)
+    let p = ohneSchrank()
     expect(p.potentialausgleich).toHaveLength(3)
     p = aktualisieren(p, 'PAS1', { ...p.komponenten.find((k) => k.id === 'PAS1')!, id: 'PAS9' })
     expect(p.potentialausgleich!.every((d) => d.von === 'PAS9')).toBe(true)

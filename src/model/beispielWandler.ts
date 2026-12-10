@@ -17,7 +17,7 @@ komponenten:
   - { id: XD1, typ: hausanschluss, name: Netzanschluss, params: { sicherung: 500, sicherungstyp: NH3 gG, netzbetreiber: Netzbetreiber } }
   # Abrechnungsmessung: Wandlersatz und Wandlerzähler (halbindirekt)
   - { id: BE2, typ: stromwandler, name: Wandler Abrechnung, quelle: XD1, params: { uebersetzung: 500/5 A, klasse: "0,5S", buerde: "5", zweck: Abrechnung } }
-  - { id: PG1, typ: zaehler, name: Wandlerzähler, quelle: BE2, params: { art: Zweirichtung, messart: halbindirekt, spannungspfad: 3x 10 A } }
+  - { id: PG1, typ: zaehler, name: Wandlerzähler, quelle: BE2, params: { art: Zweirichtung, messart: halbindirekt, spannungspfad: 3x 10 A, bauform: dreipunkt } }
   - { id: QB1, typ: trennschalter, name: Handschalter, quelle: PG1, params: { nennstrom: 630 } }
   # Messung für die Fernwirktechnik: eigener Wandlersatz zwischen Handschalter und Motorschütz
   - { id: BE1, typ: stromwandler, name: Wandler Fernwirk, quelle: QB1, params: { uebersetzung: 500/5 A, klasse: "1", buerde: "5", zweck: Fernwirktechnik } }
@@ -59,4 +59,27 @@ datenverbindungen:
   # Analogausgang 4...20 mA zur Fernwirktechnik des Netzbetreibers
   - { von: TF1, nach: KE1, typ: analog, art: 4...20 mA, klemmeVon: out1 }
   - { von: KE1, nach: QA1, art: Steuersignal }
+# Schränke: Wandlerzähler auf Dreipunktplatz, Fernwirktechnik und Klemmen im Verteilerfeld; Messumformer im eigenen Kleinverteiler.
+# Wandler, Handschalter, Motorschütz und NH-Sammelschiene sitzen im Wandlerschrank (nicht gezeichnet).
+schraenke:
+  - nr: 1
+    name: Zählerschrank
+    art: zaehlerschrank
+    felder:
+      - { vorlage: dreipunkt }
+      - { vorlage: verteiler, bloecke: [{ reihen: 2, npe: oben }] }
+    belegung:
+      - { ort: "1:3:1", id: PG1 }
+      - { ort: "2:1:1", id: FC3 }
+      - { ort: "2:1:2", id: XT1 }
+      - { ort: "2:2:1", id: KE1 }
+      - { ort: "2:2:7", id: XD2 }
+  - nr: 2
+    name: Messumformerschrank
+    art: verteiler
+    te: 12
+    felder: [{ vorlage: verteiler, bloecke: [{ reihen: 1, npe: keine }] }]
+    belegung:
+      - { ort: "1:1:1", id: TF1 }
+      - { ort: "1:1:7", id: XD3 }
 `
