@@ -15,9 +15,11 @@ export function qrModule(text: string): boolean[][] {
 /** Ruhezone um den Code in Modulen (Norm: 4) */
 export const RUHEZONE = 4
 
-/** QR-Code in ein Quadrat der Kantenlänge `groesse` zeichnen; die weiße Ruhezone liegt außen herum */
-export function zeichneQr(s: Svg, x: number, y: number, groesse: number, text: string) {
-  const m = qrModule(text)
+/** QR-Code in ein Quadrat der Kantenlänge `groesse` zeichnen; die weiße Ruhezone liegt außen herum.
+ *  Passt der Text nicht in einen QR-Code, bleibt die Fläche leer (false). */
+export function zeichneQr(s: Svg, x: number, y: number, groesse: number, text: string): boolean {
+  let m: boolean[][]
+  try { m = qrModule(text) } catch { return false }
   const n = m.length
   const z = groesse / n
   const r = (v: number) => Math.round(v * 1000) / 1000
@@ -34,6 +36,7 @@ export function zeichneQr(s: Svg, x: number, y: number, groesse: number, text: s
     }
   }
   s.roh(`<path d="${d.join('')}" fill="#000" stroke="none"/>`)
+  return true
 }
 
 /** Verweis auf `href`, klickbar im Bereich x, y, w, h (mm). `data-bereich` trägt den Bereich für den

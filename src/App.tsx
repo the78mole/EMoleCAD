@@ -17,7 +17,7 @@ import { Einstellungen } from './ui/Einstellungen'
 import { TeilenDialog } from './ui/TeilenDialog'
 import { GistListe } from './ui/GistListe'
 import { type GeteilterPlan } from './teilen/link'
-import { geteiltLaden, gistLaden, gistLeseLink, istGeteilt, istGistLink, type GistEintrag } from './teilen/gist'
+import { geteiltLaden, gistIdAusLink, gistLaden, gistLeseLink, gistLinkLesen, istGeteilt, istGistLink, type GistEintrag } from './teilen/gist'
 import { gistMerken, gistZugangHolen, planSchluessel } from './einstellungen/gist'
 import { useLogo } from './einstellungen/logo'
 
@@ -199,8 +199,8 @@ export default function App() {
     try {
       let g = logoEinbetten(await gistLaden({ id: e.id, modus: 'bearbeiten' }, z?.token))
       let p = parseYaml(g.yaml)
-      // ältere Gists ohne `gist:`: Link nachtragen (für den QR-Code in der Mappe)
-      if (!p.gist) { g = { ...g, yaml: yamlGistSetzen(g.yaml, gistLeseLink(e.id)) }; p = parseYaml(g.yaml) }
+      // ältere Gists ohne `gist:` oder mit dem Link eines anderen Gists: Link auf dieses Gist setzen (QR-Code in der Mappe)
+      if (gistIdAusLink(p.gist) !== e.id) { g = { ...g, yaml: yamlGistSetzen(g.yaml, gistLeseLink(e.id)) }; p = parseYaml(g.yaml) }
       uebernehmen(g)
       setGistListeOffen(false)
       if (z) await gistMerken(planSchluessel(z.login, p.projekt.titel || 'Unbenannter Plan'), { id: e.id, url: e.url, version: 0 })
@@ -259,7 +259,9 @@ export default function App() {
     }
     setLinkLaedt(true)
     try {
-      const g = logoEinbetten(await geteiltLaden(hash, gistZugangHolen()?.token))
+      let g = logoEinbetten(await geteiltLaden(hash, gistZugangHolen()?.token))
+      // ältere Gists ohne `gist:`: Link aus der Adresse nachtragen (QR-Code in der Mappe)
+      if (istGistLink(hash) && !parseYaml(g.yaml).gist) g = { ...g, yaml: yamlGistSetzen(g.yaml, gistLeseLink(gistLinkLesen(hash).id)) }
       // vorab prüfen: ein kaputtes YAML darf weder angezeigt noch über den Entwurf geschrieben werden
       const projekt = parseYaml(g.yaml)
       if (!aktuell()) return

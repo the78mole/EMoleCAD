@@ -30,8 +30,14 @@ export function istLogoWert(v: string): boolean {
 
 /** Erlaubte Werte für `gist`: Web-Adresse ohne Leerzeichen (http nur für die lokale Entwicklung) */
 export function istGistWert(v: string): boolean {
-  try { return ['https:', 'http:'].includes(new URL(v).protocol) && !/\s/.test(v) } catch { return false }
+  try {
+    const u = new URL(v)
+    // nur EMoleCAD-Links auf ein Gist (#gist=<hex-id>), keine beliebigen Seiten
+    return ['https:', 'http:'].includes(u.protocol) && !/\s/.test(v) && v.length <= GIST_MAX_ZEICHEN && /^#gist=[0-9a-f]{20,40}(&(lesen|bearbeiten))?$/i.test(u.hash)
+  } catch { return false }
 }
+/** Obergrenze für `gist:`, damit der QR-Code (Version ≤ 10) lesbar bleibt */
+export const GIST_MAX_ZEICHEN = 200
 
 export function parseYaml(text: string): Projekt {
   const doc = YAML.parseDocument(text, { prettyErrors: false })
@@ -59,7 +65,7 @@ export function parseYaml(text: string): Projekt {
     p.logo = roh.logo.trim()
   }
   if (roh.gist !== undefined && roh.gist !== null && roh.gist !== '') {
-    if (typeof roh.gist !== 'string' || !istGistWert(roh.gist.trim())) throw new YamlFehler('"gist" muss eine Web-Adresse sein (Link auf den geteilten Plan)')
+    if (typeof roh.gist !== 'string' || !istGistWert(roh.gist.trim())) throw new YamlFehler('"gist" muss ein EMoleCAD-Link auf ein Gist sein (https://…/#gist=<id>&lesen)')
     p.gist = roh.gist.trim()
   }
   const ks = roh.komponenten ?? []
@@ -446,6 +452,9 @@ export function yamlGistSetzen(text: string, wert: string | undefined): string {
   }
   if (doc.has('gist')) {
     if (doc.get('gist') === wert) return text
+    // einzeilig: nur die Zeile ersetzen, der übrige Text bleibt Zeichen für Zeichen erhalten
+    const zeile = /^gist:[ \t]*\S[^\n]*$/m
+    if (zeile.test(text)) return text.replace(zeile, new YAML.Document({ gist: wert }).toString({ lineWidth: 0 }).trimEnd())
     doc.set('gist', wert)
     return doc.toString({ lineWidth: 0 })
   }

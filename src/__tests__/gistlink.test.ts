@@ -36,7 +36,10 @@ describe('Gist-Link im YAML', () => {
     expect(p.gist).toBe(LINK)
     expect(parseYaml(toYaml(p)).gist).toBe(LINK)
     expect(parseYaml(`${YAML}gist: http://localhost:5173/#gist=${ID}\n`).gist).toContain('localhost')
-    expect(() => parseYaml(`${YAML}gist: javascript:alert(1)\n`)).toThrow(/Web-Adresse/)
+    expect(() => parseYaml(`${YAML}gist: javascript:alert(1)\n`)).toThrow(/EMoleCAD-Link/)
+    // nur Links auf ein Gist, keine beliebigen Seiten, nicht übermäßig lang
+    expect(() => parseYaml(`${YAML}gist: https://boese.example/phish\n`)).toThrow(/EMoleCAD-Link/)
+    expect(() => parseYaml(`${YAML}gist: https://x.example/${'a'.repeat(300)}#gist=${ID}\n`)).toThrow(/EMoleCAD-Link/)
     expect(() => parseYaml(`${YAML}gist: 5\n`)).toThrow(/gist/)
   })
 
@@ -46,7 +49,10 @@ describe('Gist-Link im YAML', () => {
     expect(parseYaml(mit).gist).toBe(LINK)
     expect(yamlGistSetzen(mit, LINK)).toBe(mit)
     const neu = LINK.replace(ID, 'a'.repeat(32))
-    expect(parseYaml(yamlGistSetzen(mit, neu)).gist).toBe(neu)
+    // Ersetzen ändert nur die eine Zeile
+    const ersetzt = yamlGistSetzen(mit, neu)
+    expect(ersetzt).toBe(mit.replace(LINK, neu))
+    expect(parseYaml(ersetzt).gist).toBe(neu)
     expect(parseYaml(yamlGistSetzen(mit, undefined)).gist).toBeUndefined()
 
     const logo = yamlLogoSetzen(YAML, 'https://example.com/logo.svg')

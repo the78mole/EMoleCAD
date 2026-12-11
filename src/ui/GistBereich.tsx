@@ -32,6 +32,9 @@ export function GistBereich({ titel, datei, yaml, bereit, modus, planGist, onEin
   const [laeuft, setLaeuft] = useState(false)
   const [meldung, setMeldung] = useState<{ text: string; fehler?: boolean }>()
   const nr = useRef(0)
+  /** Dialog noch offen? Ein spät fertiges Hochladen schreibt sonst in einen inzwischen anderen Plan */
+  const montiert = useRef(true)
+  useEffect(() => { montiert.current = true; return () => { montiert.current = false } }, [])
 
   useEffect(() => {
     if (!schluessel) return
@@ -61,22 +64,25 @@ export function GistBereich({ titel, datei, yaml, bereit, modus, planGist, onEin
     setMeldung(undefined)
     // der Link steht auch im geteilten YAML, damit der Empfänger ihn in seiner Mappe hat
     const mitLink = (id: string) => ({ titel, yaml: yamlGistSetzen(yaml, gistLeseLink(id)) })
+    // ohne gemerkte Zuordnung (z. B. nach Titeländerung) das Gist aus `gist:` im Plan weiterverwenden
+    const ziel = stand?.id ?? gistIdAusLink(planGist)
     try {
-      let s = !neu && stand ? await gistAktualisieren(zugang.token, stand.id, mitLink(stand.id)) : undefined
-      const weg = !neu && stand && !s
+      let s = !neu && ziel ? await gistAktualisieren(zugang.token, ziel, mitLink(ziel)) : undefined
+      const weg = !neu && !!stand && !s
       if (!s) {
-        // die ID gibt es erst nach dem Anlegen: Link gleich nachtragen
+        // die ID gibt es erst nach dem Anlegen: Link gleich nachtragen. Scheitert das, bleibt das Gist
+        // trotzdem gemerkt (sonst legte der nächste Versuch ein weiteres an); der Link kommt beim nächsten Aktualisieren hinein.
         const angelegt = await gistAnlegen(zugang.token, { titel, yaml })
-        s = (await gistAktualisieren(zugang.token, angelegt.id, mitLink(angelegt.id))) ?? angelegt
+        s = (await gistAktualisieren(zugang.token, angelegt.id, mitLink(angelegt.id)).catch(() => undefined)) ?? angelegt
       }
       await gistMerken(schluessel, s)
+      if (n !== nr.current || !montiert.current) return
       onGistLink?.(gistLeseLink(s.id))
-      if (n !== nr.current) return
       setGemerkt({ schluessel, stand: s })
       setMeldung({
         text: weg
           ? '✓ Das bisherige Gist gab es nicht mehr, deshalb wurde ein neues angelegt. Der alte Link funktioniert nicht mehr.'
-          : neu || !stand
+          : neu || !stand && s.id !== ziel
             ? '✓ Gist angelegt. Link kopieren und verschicken.'
             : '✓ Gist aktualisiert. Der bisherige Link zeigt jetzt den neuen Stand.',
       })
