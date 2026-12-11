@@ -179,6 +179,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   o = { ...o, daten: zuege(o.daten ?? [], a) }
   klemmOrte = []
   zugStrecken = []
+  zugSenkrechte = []
   const svg = new Svg()
   const vw = new Verweise()
   const allp = o.modus === 'allpolig'
@@ -1151,7 +1152,9 @@ function beschriftungsEnde(l: Lage, lagen: Map<Knoten, Lage>, allp: boolean, cx:
     return n.k.name && kurz ? Math.max(ende, x0 + 40 + kurz.length * 1.1) : ende
   }
   const r = (allp ? Math.max(...n.leiter.map((le) => cx(l, le))) + 3.5 : l.x + 5.5) + textVersatz(n, allp)
-  const zeilen = [...umbrechen(kurzText(n), 12), ...(n.k.name ? umbrechen(n.k.name, 14) : [])]
+  // Zusatzzeilen Ersatzstrom (Lastumschalter); mit Blattverweis bis zu 7 Zeichen länger
+  const ersatz = ersatzZeilen(n).map((z) => z + '       ')
+  const zeilen = [...umbrechen(kurzText(n), 12), ...(n.k.name ? umbrechen(n.k.name, 14) : []), ...ersatz]
   return r + Math.max(n.bmk.length * 1.5, ...zeilen.map((z) => z.length * 1.0))
 }
 
@@ -1203,9 +1206,17 @@ function potentialausgleich(svg: Svg, a: Analyse, lagen: Map<Knoten, Lage>, o: P
     const textEnde = Math.max(...ketteDarunter.map((k) => beschriftungsEnde(k, lagen, allp, cx)))
     const abgaenge = l.n.kinder.map((k) => lagen.get(k)).filter((k): k is Lage => !!k && !k.kette)
     const links = Math.min(Infinity, ...abgaenge.map((k) => (allp ? Math.min(k.x - 6, ...k.n.leiter.map((le) => cx(k, le))) - 3 : k.x - 7)))
-    // etwas Luft zur Beschriftung (Zeichenbreite ist nur geschätzt), höchstens bis zur Mitte der Lücke
-    const x = Math.min(textEnde + 6, (textEnde + links) / 2)
-    return x >= textEnde + 2 ? x : undefined
+    // etwas Luft zur Beschriftung (Zeichenbreite ist nur geschätzt), am liebsten 6 mm daneben,
+    // höchstens bis zur Mitte der Lücke
+    const frei = textEnde + 2
+    const wunsch = Math.min(textEnde + 6, (frei + links) / 2)
+    // Steuerleitungen, die neben den Beschriftungen der Kette senkrecht unter die Schiene laufen:
+    // nicht auf sie legen, sondern rechts daneben
+    const y = l.busY.PE ?? l.busY.L1 ?? l.symTop
+    const belegt = zugSenkrechte.filter((z) => z.y1 > y + 0.5).map((z) => z.x)
+    const kandidaten = [wunsch, ...belegt.map((bx) => bx + 1.6)].filter((x) => x >= frei && x <= links).sort((p, q) => p - q)
+    return kandidaten.find((x) => x >= wunsch - 0.01 && belegt.every((bx) => Math.abs(bx - x) >= 1.2))
+      ?? kandidaten.find((x) => belegt.every((bx) => Math.abs(bx - x) >= 1.2))
   }
   const leitung = (q: { p: number[]; x: number; pe?: boolean; links?: boolean }, y: number, text?: string) => {
     const [px, py] = q.p
@@ -2169,6 +2180,8 @@ function klemmPos(pkt: number[][], vomEnde: boolean, L: number): number | undefi
 let klemmOrte: { n: Knoten; x0: number; y0: number; x1: number; y1: number }[] = []
 /** Waagerechte Abschnitte der in diesem Plan gezeichneten Mess-/Signalleitungen (Hindernisse für die PA-Schiene) */
 let zugStrecken: Rechteck[] = []
+/** Senkrechte Abschnitte der Mess-/Signalleitungen (die Erdung einer Sammelschiene weicht ihnen aus) */
+let zugSenkrechte: { x: number; y0: number; y1: number }[] = []
 
 /** Punkt im Abstand s entlang eines Linienzugs; `senk`: Abschnitt verläuft senkrecht */
 function aufPfad(pkt: number[][], s: number): { x: number; y: number; senk: boolean } {
@@ -2198,6 +2211,7 @@ function zeichneZug(svg: Svg, pkt: number[][], d: Zug, st: Stil, lv?: Lage, ln?:
   for (let i = 1; i < pkt.length; i++) {
     const [x0, y0] = pkt[i - 1], [x1, y1] = pkt[i]
     if (Math.abs(y1 - y0) < 0.01 && Math.abs(x1 - x0) > 0.01) zugStrecken.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0: y0 - 0.5, y1: y0 + 0.5 })
+    if (Math.abs(x1 - x0) < 0.01 && Math.abs(y1 - y0) > 0.01) zugSenkrechte.push({ x: x0, y0: Math.min(y0, y1), y1: Math.max(y0, y1) })
   }
   svg.pfad('M ' + pkt.map((pp) => `${pp[0].toFixed(2)} ${pp[1].toFixed(2)}`).join(' L '), { farbe, breite: st.breite, strich: st.strich })
   for (const e of [pkt[0], pkt[pkt.length - 1]]) svg.kreis(e[0], e[1], 0.45, { farbe, fuellung: farbe, breite: 0.1 })
