@@ -19,13 +19,22 @@ describe('Verwendung Lüftung', () => {
   })
 
   it('zeichnet das Lüfter-Schaltzeichen in beiden Plänen', () => {
-    const p = parseYaml(YAML)
-    const a = analysiere(p)
-    const n = a.knoten.get('GQ1')!
-    expect(verbraucherArt(n)).toBe('lueftung')
+    const plan = (verwendung: string, modus: 'einpolig' | 'allpolig') => {
+      const p = parseYaml(YAML.replace('verwendung: Lüftung', `verwendung: ${verwendung}`))
+      const a = analysiere(p)
+      return { a, svg: zeichnePlan(a, { modus, farbig: true, netz: p.netz }).inhalt }
+    }
+    const zahl = (svg: string, tag: string) => (svg.match(new RegExp(`<${tag}\\b`, 'g')) ?? []).length
+    expect(verbraucherArt(plan('Lüftung', 'einpolig').a.knoten.get('GQ1')!)).toBe('lueftung')
     for (const modus of ['einpolig', 'allpolig'] as const) {
-      const svg = zeichnePlan(a, { modus, farbig: true, netz: p.netz }).inhalt
-      expect(svg).toContain('Lüftung Bad')
+      const lueft = plan('Lüftung', modus).svg
+      const motor = plan('Motor/Antrieb', modus).svg
+      expect(lueft).toContain('Lüftung Bad')
+      // gleicher Kreis wie beim Motor, aber zwei Sehnen statt „M“
+      expect(zahl(lueft, 'circle')).toBe(zahl(motor, 'circle'))
+      expect(zahl(lueft, 'line')).toBe(zahl(motor, 'line') + 2)
+      expect(motor).toMatch(/>M<\/text>/)
+      expect(lueft).not.toMatch(/>M<\/text>/)
     }
   })
 })
