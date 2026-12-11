@@ -181,6 +181,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   o = { ...o, daten: zuege(o.daten ?? [], a).map((z) => (ist14a(z, (id) => a.knoten.get(id)) ? { ...z, p14a: true } : z)) }
   klemmOrte = []
   zugStrecken = []
+  zugSenkrechte = []
   const svg = new Svg()
   const vw = new Verweise()
   const allp = o.modus === 'allpolig'
@@ -940,22 +941,8 @@ function datenLinien(svg: Svg, lagen: Map<Knoten, Lage>, o: PlanOptionen, allp: 
     const ziel = fern ? o.blatt?.ort.get(fern) : undefined
     return (a || b) && ziel ? { l: (a ?? b)!, ziel, id: fern! } : undefined
   }
-  // Rechtes Ende der Beschriftungen in der Einspeisekette (Schätzung über die Zeichenzahl)
-  /** Sammelschiene als Kopf der Kette: Beschriftung oben an der Schiene, nicht neben den Geräten */
-  const istKopf = (l: Lage) => l.kette && l.n.def.symbol === 'schiene' && !l.n.kinder.some((k) => lagen.get(k)?.kette)
-  const textEnde = (l: Lage) => {
-    const n = l.n
-    if (istKopf(l)) {
-      // Sammelschiene als Kopf der Kette: einzeilige Beschriftung „BMK  Name“ (2.3) und ggf. Kenndaten 40 mm weiter
-      const kurz = kurzText(n)
-      const x0 = l.x + (allp ? 12 : 4)
-      const ende = x0 + `${n.bmk}  ${n.k.name ?? kurz}`.length * 1.3
-      return n.k.name && kurz ? Math.max(ende, x0 + 40 + kurz.length * 1.1) : ende
-    }
-    const r = (allp ? Math.max(...n.leiter.map((le) => cx(l, le))) + 3.5 : l.x + 5.5) + textVersatz(n, allp)
-    const zeilen = [...umbrechen(kurzText(n), 12), ...(n.k.name ? umbrechen(n.k.name, 14) : [])]
-    return r + Math.max(n.bmk.length * 1.5, ...zeilen.map((z) => z.length * 1.0))
-  }
+  const istKopf = (l: Lage) => istKettenKopf(l, lagen)
+  const textEnde = (l: Lage) => beschriftungsEnde(l, lagen, allp, cx)
   const kettenLagen = [...lagen.values()].filter((l) => l.kette)
   const ketteTextEnde = Math.max(0, ...kettenLagen.map(textEnde))
   // Leitungen zwischen Geräten unterhalb des Kopfs laufen links an dessen Beschriftung vorbei
@@ -1169,6 +1156,28 @@ function datenKanal(svg: Svg, verb: { d: Datenverbindung; a: Lage; b: Lage }[], 
 
 const PA_FARBE = '#2e9e3e'
 
+/** Sammelschiene als Kopf der Kette: Beschriftung oben an der Schiene, nicht neben den Geräten */
+function istKettenKopf(l: Lage, lagen: Map<Knoten, Lage>): boolean {
+  return l.kette && l.n.def.symbol === 'schiene' && !l.n.kinder.some((k) => lagen.get(k)?.kette)
+}
+
+/** Rechtes Ende der Beschriftung eines Geräts der Einspeisekette (Schätzung über die Zeichenzahl) */
+function beschriftungsEnde(l: Lage, lagen: Map<Knoten, Lage>, allp: boolean, cx: Cx): number {
+  const n = l.n
+  if (istKettenKopf(l, lagen)) {
+    // Sammelschiene als Kopf der Kette: einzeilige Beschriftung „BMK  Name“ (2.3) und ggf. Kenndaten 40 mm weiter
+    const kurz = kurzText(n)
+    const x0 = l.x + (allp ? 12 : 4)
+    const ende = x0 + `${n.bmk}  ${n.k.name ?? kurz}`.length * 1.3
+    return n.k.name && kurz ? Math.max(ende, x0 + 40 + kurz.length * 1.1) : ende
+  }
+  const r = (allp ? Math.max(...n.leiter.map((le) => cx(l, le))) + 3.5 : l.x + 5.5) + textVersatz(n, allp)
+  // Zusatzzeilen Ersatzstrom (Lastumschalter); mit Blattverweis bis zu 7 Zeichen länger
+  const ersatz = ersatzZeilen(n).map((z) => z + '       ')
+  const zeilen = [...umbrechen(kurzText(n), 12), ...(n.k.name ? umbrechen(n.k.name, 14) : []), ...ersatz]
+  return r + Math.max(n.bmk.length * 1.5, ...zeilen.map((z) => z.length * 1.0))
+}
+
 /** Zeichnet Potentialausgleichsschienen und ihre Verbindungen (eigene Verkabelung, getrennt vom Strompfad).
  *  Gibt die unterste belegte y-Position zurück. */
 interface Rechteck { x0: number; y0: number; x1: number; y1: number }
@@ -1196,7 +1205,12 @@ function potentialausgleich(svg: Svg, a: Analyse, lagen: Map<Knoten, Lage>, o: P
     if (n.def.symbol === 'spd') return l.aufwaerts ? { p: [l.x, l.symTop + (allp ? 1.5 : 2)], x: l.x } : { p: [l.x, l.symTop + (allp ? 12.5 : 12)], x: l.x }
     if (n.def.symbol === 'schiene' && l.busMax !== undefined) {
       const y = l.busY.PE ?? l.busY.L1
-      if (y !== undefined) return { p: [l.busMax, y], x: l.busMax, pe: !allp }
+      if (y !== undefined) {
+        // Schiene der Einspeisekette: Erdung rechts neben der Beschriftung senkrecht nach unten,
+        // nicht am Schienenende (dort hängt oft ein Gerät, z. B. der SPD, durch das sie liefe)
+        const x = l.kette ? schienenErdungX(l) : undefined
+        return { p: [x ?? l.busMax, y], x: x ?? l.busMax, pe: !allp }
+      }
     }
     const xs = n.leiter.map((le) => cx(l, le))
     const rechts = allp ? Math.max(...xs) + (n.def.durchgang ? 3.5 : 6) : l.x + (n.def.durchgang ? 4.5 : 5)
@@ -1205,6 +1219,24 @@ function potentialausgleich(svg: Svg, a: Analyse, lagen: Map<Knoten, Lage>, o: P
     // (Gasse rechts daneben: Beschriftung links der Leitung, dort liegt keine Steuerleitung)
     if (l.paX !== undefined) return { p: [rechts, l.symBot - 0.6], x: l.paX, links: true }
     return { p: [rechts, l.symBot - 2], x: rechts + 3 }
+  }
+  /** Freie Senkrechte zwischen den Beschriftungen der Kette (ab der Schiene abwärts) und dem ersten Abgang */
+  const schienenErdungX = (l: Lage): number | undefined => {
+    const ketteDarunter = [...lagen.values()].filter((k) => k.kette && k.symTop >= l.symTop - 0.01)
+    const textEnde = Math.max(...ketteDarunter.map((k) => beschriftungsEnde(k, lagen, allp, cx)))
+    const abgaenge = l.n.kinder.map((k) => lagen.get(k)).filter((k): k is Lage => !!k && !k.kette)
+    const links = Math.min(Infinity, ...abgaenge.map((k) => (allp ? Math.min(k.x - 6, ...k.n.leiter.map((le) => cx(k, le))) - 3 : k.x - 7)))
+    // etwas Luft zur Beschriftung (Zeichenbreite ist nur geschätzt), am liebsten 6 mm daneben,
+    // höchstens bis zur Mitte der Lücke
+    const frei = textEnde + 2
+    const wunsch = Math.min(textEnde + 6, (frei + links) / 2)
+    // Steuerleitungen, die neben den Beschriftungen der Kette senkrecht unter die Schiene laufen:
+    // nicht auf sie legen, sondern rechts daneben
+    const y = l.busY.PE ?? l.busY.L1 ?? l.symTop
+    const belegt = zugSenkrechte.filter((z) => z.y1 > y + 0.5).map((z) => z.x)
+    const kandidaten = [wunsch, ...belegt.map((bx) => bx + 1.6)].filter((x) => x >= frei && x <= links).sort((p, q) => p - q)
+    return kandidaten.find((x) => x >= wunsch - 0.01 && belegt.every((bx) => Math.abs(bx - x) >= 1.2))
+      ?? kandidaten.find((x) => belegt.every((bx) => Math.abs(bx - x) >= 1.2))
   }
   const leitung = (q: { p: number[]; x: number; pe?: boolean; links?: boolean }, y: number, text?: string) => {
     const [px, py] = q.p
@@ -2224,6 +2256,8 @@ function pfadStelle(pkt: number[][], x: number, y: number): number | undefined {
 let klemmOrte: { n: Knoten; x0: number; y0: number; x1: number; y1: number }[] = []
 /** Waagerechte Abschnitte der in diesem Plan gezeichneten Mess-/Signalleitungen (Hindernisse für die PA-Schiene) */
 let zugStrecken: Rechteck[] = []
+/** Senkrechte Abschnitte der Mess-/Signalleitungen (die Erdung einer Sammelschiene weicht ihnen aus) */
+let zugSenkrechte: { x: number; y0: number; y1: number }[] = []
 
 /** Punkt im Abstand s entlang eines Linienzugs; `senk`: Abschnitt verläuft senkrecht */
 function aufPfad(pkt: number[][], s: number): { x: number; y: number; senk: boolean } {
@@ -2253,6 +2287,7 @@ function zeichneZug(svg: Svg, pkt: number[][], d: Zug, st: Stil, lv?: Lage, ln?:
   for (let i = 1; i < pkt.length; i++) {
     const [x0, y0] = pkt[i - 1], [x1, y1] = pkt[i]
     if (Math.abs(y1 - y0) < 0.01 && Math.abs(x1 - x0) > 0.01) zugStrecken.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0: y0 - 0.5, y1: y0 + 0.5 })
+    if (Math.abs(x1 - x0) < 0.01 && Math.abs(y1 - y0) > 0.01) zugSenkrechte.push({ x: x0, y0: Math.min(y0, y1), y1: Math.max(y0, y1) })
   }
   svg.pfad('M ' + pkt.map((pp) => `${pp[0].toFixed(2)} ${pp[1].toFixed(2)}`).join(' L '), { farbe, breite: st.breite, strich: st.strich })
   for (const e of [pkt[0], pkt[pkt.length - 1]]) svg.kreis(e[0], e[1], 0.45, { farbe, fuellung: farbe, breite: 0.1 })
