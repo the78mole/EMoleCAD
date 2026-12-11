@@ -1,6 +1,6 @@
 import { analysiere, type Analyse, type Knoten } from '../model/analyse'
 import { standardParams, typDef } from '../model/library'
-import { fundort, komponentenMap, ortLesen, ortGueltig, ortVoll, sortierteBelegung, zeilen } from '../model/schrank'
+import { fundort, komponentenMap, planId, ortLesen, ortGueltig, ortVoll, sortierteBelegung, zeilen } from '../model/schrank'
 import type { Projekt, Schrank } from '../model/types'
 import { blattTeilung, zeichnePlaene, type VerweisText } from './blaetter'
 import { erzeugeBlatt, zeichenflaeche, type Blatt, type BlattLogo, type Vorlage } from './blatt'
@@ -73,7 +73,8 @@ export function mappenListen(p: Projekt, a: Analyse, s: Schrank): MappenListen {
     const def = typDef(k.typ)
     const imVerteiler = z?.bereich === 'block'
     if (imVerteiler && !def.bedienbar) continue
-    const n = a.knoten.get(k.id)
+    // Einzelpol (FC2.1): Stromkreis und FI vom Einzel-LS FC2
+    const n = a.knoten.get(planId(ks, k.id))
     let fi = ''
     if (!FI_TYPEN.has(k.typ)) for (let v = n?.eltern; v; v = v.eltern) if (FI_TYPEN.has(v.k.typ)) { fi = v.bmk; break }
     const zeile: MappenZeile = {
@@ -81,7 +82,7 @@ export function mappenListen(p: Projekt, a: Analyse, s: Schrank): MappenListen {
       reihe: `${s.nr}-${o.seg}:${o.zeile}`,
       bereich: z?.name ?? '',
       platz: z?.art === 'platz' ? `Platz ${o.teil}` : `TE ${o.teil}`,
-      bmk: n?.bmk ?? `-${k.id}`,
+      bmk: n && n.k.id === k.id ? n.bmk : `-${k.id}`,
       geraet: def.label,
       kenndaten: def.kurz?.({ ...standardParams(k.typ), ...(k.params ?? {}) }) ?? '',
       bezeichnung: bezeichnung(n, k.name),

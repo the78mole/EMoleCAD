@@ -18,7 +18,7 @@ Nutze diesen Skill, wenn ein Plan neu angelegt, aus einer Beschreibung (Kundenan
 5. Optional `schraenke` mit Belegung.
 6. Prüfen (Abschnitt „Prüfen“) und erst dann ausliefern.
 
-Beim Ändern einer bestehenden Datei: nur die betroffenen Stellen ändern, Kommentare, IDs (`fest: true`), `editor:`-Positionen, `logo` und `schraenke`-Belegung erhalten. Wird eine ID umbenannt, alle Verweise mitziehen (`quelle`, `ersatzquelle`, `datenverbindungen`, `potentialausgleich`, `editor`, `schraenke[].belegung[].id`, `schraenke[].uv`).
+Beim Ändern einer bestehenden Datei: nur die betroffenen Stellen ändern, Kommentare, IDs (`fest: true`), `editor:`-Positionen, `logo` und `schraenke`-Belegung erhalten. Wird eine ID umbenannt, alle Verweise mitziehen (`quelle`, `ersatzquelle`, `datenverbindungen`, `potentialausgleich`, `editor`, `schraenke[].belegung[].id` samt Einzelpolen wie `FC2.1`, `schraenke[].uv`).
 
 ## Dateiaufbau
 
@@ -98,7 +98,7 @@ Kennbuchstaben nach DIN EN IEC 81346-2:2019 (zweistellig). Die ID = Kennbuchstab
 | spd | Überspannungsschutz | FA | spdtyp (1, 1+2, 1+2+3, 2, …) |
 | rcd | FI | FB | nennstrom, fehlerstrom (mA), rcdtyp (A/F/B/A EV) |
 | rcbo | FI/LS | FB | charakteristik, nennstrom, fehlerstrom, rcdtyp |
-| ls | Leitungsschutzschalter | FC | charakteristik (B/C/D), nennstrom |
+| ls | Leitungsschutzschalter | FC | charakteristik (B/C/D), nennstrom, einzeln (nur pole 3: drei 1-polige Einzel-LS) |
 | sicherung | Schmelzsicherung | FC | nennstrom, bauform (D02, D01, NH00, NH1, NH2, D0-Trenner) |
 | trennschalter | Lasttrennschalter | QB | nennstrom (N schaltbar: pole 2/4, voreilend) |
 | lastumschalter | Netz/Ersatz-Umschalter | QB (Hand) / QA (Motor) | nennstrom, stellungen (I-0-II/I-II), antrieb, eingang1, eingang2 |
@@ -176,6 +176,7 @@ schraenke:
       - { ort: "1:5:1", id: FC1 }        # "<Segment>:<Zeile>:<Teilung>"
       - { ort: "2:1:1", id: FB1 }
       - { ort: "2:1:5", text: Reserve, breite: 2 }
+      - { ort: "2:2:1", id: FC2.1 }    # Einzel-LS (params.einzeln): Pole FC2.1–FC2.3 einzeln, auch getrennt
   - nr: 2
     name: UV Obergeschoss
     art: verteiler
