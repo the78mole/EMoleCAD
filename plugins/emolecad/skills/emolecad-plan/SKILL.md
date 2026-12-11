@@ -110,7 +110,7 @@ Kennbuchstaben nach DIN EN IEC 81346-2:2019 (zweistellig). Die ID = Kennbuchstab
 | ersatzstromerzeuger | Aggregat | GA | leistung (kVA), art, antrieb |
 | wallbox | Wallbox | XD | leistung (kW), steuerbar |
 | waermepumpe | Wärmepumpe | EG | leistung, steuerbar |
-| verbraucher | Stromkreis allgemein | nach verwendung | verwendung (Steckdosen XD, Beleuchtung EA, Heizung/Herd EB, Motor/Antrieb MA, Kühlgerät EC, Waschmaschine EB, Reserve XD …), leistung |
+| verbraucher | Stromkreis allgemein | nach verwendung | verwendung (Steckdosen XD, Beleuchtung EA, Heizung/Herd EB, Motor/Antrieb MA, Lüftung GQ, Kühlgerät EC, Waschmaschine EB, Reserve XD …), leistung |
 | leuchte / steckdose | Beleuchtung / Steckdosen | EA / XD | anzahl, leistung |
 | schranksteckdose | Schaltschranksteckdose | XD | bauform, nennstrom |
 | klingeltrafo | Klingeltrafo | TA | sekundaer, leistung (VA), kurzschlussfest, modell |

@@ -97,6 +97,7 @@ export const VERWENDUNG: Record<string, string> = {
   Beleuchtung: 'EA',  // Licht erzeugen
   'Heizung/Herd': 'EB', // elektrisch heizen
   'Motor/Antrieb': 'MA', // elektrischer Antrieb
+  'Lüftung': 'GQ',     // Gasstrom erzeugen (Lüfter, Ventilator)
   Herd: 'EB',
   Backofen: 'EB',
   'Kühlgerät': 'EC',     // Kühlen

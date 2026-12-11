@@ -1613,7 +1613,7 @@ function trafoZeichen(svg: Svg, x: number, my: number, r: number) {
 }
 
 /** Schaltzeichen der Verbraucher nach DIN EN 60617 je Verwendung */
-export function verbraucherArt(n: Knoten): 'steckdose' | 'leuchte' | 'herd' | 'backofen' | 'kuehl' | 'gefrier' | 'wasch' | 'trockner' | 'spuel' | 'motor' | 'reserve' | 'geraet' {
+export function verbraucherArt(n: Knoten): 'steckdose' | 'leuchte' | 'herd' | 'backofen' | 'kuehl' | 'gefrier' | 'wasch' | 'trockner' | 'spuel' | 'motor' | 'lueftung' | 'reserve' | 'geraet' {
   if (n.k.typ === 'steckdose' || n.k.typ === 'schranksteckdose') return 'steckdose'
   if (n.k.typ === 'leuchte') return 'leuchte'
   const v = String(n.k.params?.verwendung ?? '').toLowerCase()
@@ -1627,6 +1627,7 @@ export function verbraucherArt(n: Knoten): 'steckdose' | 'leuchte' | 'herd' | 'b
   if (v.startsWith('wäschetrockner') || v.startsWith('trockner')) return 'trockner'
   if (v.startsWith('spül')) return 'spuel'
   if (v.startsWith('motor')) return 'motor'
+  if (v.startsWith('lüft') || v.startsWith('ventil')) return 'lueftung'
   if (v.startsWith('reserve')) return 'reserve'
   return 'geraet'
 }
@@ -1669,6 +1670,18 @@ function verbraucherZeichen(n: Knoten, svg?: Svg, x = 0, y0 = 0, innen = false):
       zul(3)
       svg?.kreis(x, m, 4, { fuellung: '#fff' })
       svg?.text(x, m + 1.1, 'M', { groesse: 3.2, anker: 'middle', fett: true })
+      return { unten: 11 }
+    }
+    case 'lueftung': {
+      // Lüfter nach IEC 60617: Kreis mit zwei Sehnen, die nach unten auseinanderlaufen
+      const r = 4
+      const m = y0 + 3 + r
+      zul(3)
+      if (svg) {
+        svg.kreis(x, m, r, { fuellung: '#fff' })
+        svg.linie(x - 0.42 * r, m - 0.91 * r, x - 0.88 * r, m + 0.47 * r)
+        svg.linie(x + 0.42 * r, m - 0.91 * r, x + 0.88 * r, m + 0.47 * r)
+      }
       return { unten: 11 }
     }
     default: {
