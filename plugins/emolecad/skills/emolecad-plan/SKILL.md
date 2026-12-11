@@ -54,7 +54,7 @@ logo: https://…/logo.png   # optional, https oder data:image/(png|jpeg|svg+xml
   pole: 3            # 1 | 2 | 3 | 4 (siehe Pole)
   phase: L2          # nur einphasig: L1 | L2 | L3; weglassen = automatisch verteilt
   voreilend: true    # nur 2-/4-polige Trenn-/Umschalter: N voreilend
-  fest: true         # ID beim „Neu nummerieren“ nicht ändern
+  fest: true         # ID beim „Neu nummerieren“ nicht ändern (Zählung fährt danach fort; `fest: aussparen` überspringt sie nur)
   kabel: { typ: NYM-J, querschnitt: "3x1,5", laenge: 15 }   # Zuleitung von der Quelle her
   produkt: { hersteller: Hager, artikel: MBN116 }
   params: { charakteristik: B, nennstrom: 10 }

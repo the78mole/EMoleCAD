@@ -22,8 +22,10 @@ export interface Kabel {
  * Lastumschalter haben zusätzlich eine `ersatzquelle` (Eingang II), eine Kante außerhalb des Baums. */
 export interface Komponente {
   id: string
-  /** ID festgeschrieben: „Neu nummerieren“ lässt sie unverändert */
-  fest?: boolean
+  /** ID festgeschrieben: „Neu nummerieren“ lässt sie unverändert. `true`: in Einbaureihenfolge setzt die Zählung
+   *  danach mit der nächsten Nummer fort (FC101 → FC102). `'aussparen'`: die Nummer wird nur übersprungen,
+   *  die übrigen zählen unbeeinflusst weiter (FC100 fest, die anderen FC1, FC2 …). */
+  fest?: boolean | 'aussparen'
   typ: string
   name?: string
   quelle?: string

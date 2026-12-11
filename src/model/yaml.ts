@@ -256,8 +256,9 @@ function komponenteAus(k: unknown, i: number): Komponente {
     if (k.voreilend) out.voreilend = true
   }
   if (k.fest !== undefined) {
-    if (typeof k.fest !== 'boolean') throw new YamlFehler(`Komponente "${k.id}": fest muss true oder false sein`)
-    if (k.fest) out.fest = true
+    if (k.fest === 'aussparen') out.fest = 'aussparen'
+    else if (typeof k.fest !== 'boolean') throw new YamlFehler(`Komponente "${k.id}": fest muss true, false oder aussparen sein`)
+    else if (k.fest) out.fest = true
   }
   if (k.phase !== undefined) {
     const ph = String(k.phase).toUpperCase()
@@ -327,7 +328,7 @@ export function toYaml(p: Projekt): string {
     netz: p.netz.spannung ? p.netz : { form: p.netz.form },
     komponenten: p.komponenten.map((k) => {
       const o: Record<string, unknown> = { id: k.id, typ: k.typ }
-      if (k.fest) o.fest = true
+      if (k.fest) o.fest = k.fest
       if (k.name) o.name = k.name
       if (k.quelle) o.quelle = k.quelle
       if (k.ersatzquelle) o.ersatzquelle = k.ersatzquelle

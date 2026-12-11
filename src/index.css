@@ -321,6 +321,8 @@ button.sg-loeschen { color: var(--fehler); border-color: #efc3c3; font-size: 12p
 .sg-dialog h3 { margin: 0; font-size: 17px; }
 .sg-dialog label { display: grid; grid-template-columns: 11em 1fr; gap: 8px; align-items: center; font-size: 13px; }
 .sg-dialog label.check { display: flex; }
+.sg-dialog .fest-zeile { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sg-dialog .fest-zeile select { width: auto; flex: 1; min-width: 0; }
 .sg-dialog .fehler { color: var(--fehler); font-size: 12px; min-height: 1em; }
 .sg-dialog .knoepfe { display: flex; gap: 8px; }
 .sg-hilfe { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #9aa5ad; color: #fff; font-size: 11px; font-weight: 700; cursor: help; margin-left: 4px; vertical-align: middle; }

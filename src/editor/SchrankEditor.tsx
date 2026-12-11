@@ -558,7 +558,7 @@ function SchrankDialog({ projekt, dialog, schrank, onSchliessen, onAendern }: {
   const k = kid ? projekt.komponenten.find((x) => x.id === kid) : undefined
   const [id, setId] = useState(k?.id ?? '')
   const [name, setName] = useState(k?.name ?? '')
-  const [fest, setFest] = useState(!!k?.fest)
+  const [fest, setFest] = useState<Komponente['fest']>(k?.fest)
   const [pole, setPole] = useState(k?.pole ? `${k.pole}${k.voreilend ? 'v' : ''}` : '')
   const [params, setParams] = useState<Record<string, ParamWert>>({ ...(k?.params ?? {}) })
   const [text, setText] = useState(dialog.art === 'text' ? dialog.e.text ?? '' : '')
@@ -587,7 +587,7 @@ function SchrankDialog({ projekt, dialog, schrank, onSchliessen, onAendern }: {
     const neuId = id.trim()
     if (!/^[A-Za-z]+[0-9]+$/.test(neuId) && neuId !== k.id) { setFehler('Kennzeichen wie FC12 (Buchstaben + Zahl)'); return }
     if (neuId !== k.id && projekt.komponenten.some((x) => x.id === neuId)) { setFehler(`${neuId} gibt es schon`); return }
-    const neu: Komponente = { ...k, id: neuId, fest: fest || undefined, name: name.trim() || undefined, params: Object.keys(params).length ? params : undefined }
+    const neu: Komponente = { ...k, id: neuId, fest, name: name.trim() || undefined, params: Object.keys(params).length ? params : undefined }
     if (!neu.fest) delete neu.fest
     delete neu.pole
     delete neu.voreilend
@@ -619,8 +619,15 @@ function SchrankDialog({ projekt, dialog, schrank, onSchliessen, onAendern }: {
         </> : k && vorschau && <>
           <h3>{pol ? `${pol} · Einzelpol von ${k.id}` : `${k.id} · ${typDef(k.typ).label}`}</h3>
           <div className="leise">{fund ? `Einbauort ${ortVoll(fund.schrank, fund.ort)}${brauchtAdapter(fund.schrank, fund.eintrag, komponentenMap(projekt)) ? ' · mit Sammelschienenadapter' : ''}` : 'nicht eingebaut'}</div>
-          <label><span>Kennzeichen</span><input autoFocus value={id} onChange={(e) => { setId(e.target.value); if (e.target.value.trim() !== k.id) setFest(true) }} placeholder={kennbuchstaben(k.typ, k.params) + '1'} /></label>
-          <label className="check" title="Neu nummerieren lässt das Kennzeichen stehen; die Zählung läuft danach mit der nächsten Nummer weiter (z. B. FC101 → FC102)"><input type="checkbox" checked={fest} onChange={(e) => setFest(e.target.checked)} /> Kennzeichen festschreiben (Nummerierung fährt danach fort)</label>
+          <label><span>Kennzeichen</span><input autoFocus value={id} onChange={(e) => { setId(e.target.value); if (e.target.value.trim() !== k.id && !fest) setFest(true) }} placeholder={kennbuchstaben(k.typ, k.params) + '1'} /></label>
+          <div className="fest-zeile">
+            <label className="check" title="Neu nummerieren lässt das Kennzeichen stehen und vergibt es an kein anderes Gerät"><input type="checkbox" checked={!!fest} onChange={(e) => setFest(e.target.checked ? true : undefined)} /> Kennzeichen festschreiben</label>
+            <select value={fest === 'aussparen' ? 'aussparen' : 'fort'} disabled={!fest} onChange={(e) => setFest(e.target.value === 'aussparen' ? 'aussparen' : true)}
+              title="Fortfahren: die Zählung läuft danach mit der nächsten Nummer weiter (FC101 → FC102). Nur aussparen: die übrigen zählen normal (FC1, FC2 …), nur diese Nummer wird übersprungen.">
+              <option value="fort">Nummerierung fährt danach fort</option>
+              <option value="aussparen">nur aussparen</option>
+            </select>
+          </div>
           <label><span>Name</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
           {vorschau.typ === 'klemmleiste' && <div className="leise">Belegt {klemmenMass(vorschau).mm.toFixed(1).replace('.', ',')} mm inkl. Endklemmen und Abdeckplatten = {teBreite(vorschau)} TE</div>}
           {(typDef(k.typ).poleWaehlbar || typDef(k.typ).nSchaltbar) && (
