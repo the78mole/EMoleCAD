@@ -81,7 +81,7 @@ describe('QR-Code in der Mappe', () => {
     const b = mappe(parseYaml(`${YAML}gist: ${LINK}\n`), 1, opt)
     const erste = b[0].svg
     expect(erste).toContain('Shared Link')
-    expect(erste).toContain(`<a href="${LINK.replace('&', '&amp;')}"`)
+    expect(erste).toContain(`<a href="${LINK.replaceAll('&', '&amp;')}"`)
     // Knopf so breit wie der QR-Code (30 mm)
     expect(erste).toMatch(/<a [^>]*data-bereich="\S+ \S+ 30 37.5"/)
     expect(erste).toMatch(/<rect [^>]*width="30" height="5.5"[^>]*fill="#e8f0fe"/)
