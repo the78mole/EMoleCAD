@@ -625,21 +625,29 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   const gruppen: { ort: string; kette: boolean; r: Box }[] = []
   let rahmenRechts = 0
   // Geräte, die nicht in Schränke gehören (Verbraucher, Erzeuger …), unterbrechen eine Gruppe nicht
+  // Unterverteiler bilden keinen Rahmen, sind aber Hindernis für fremde Rahmen
   const folge: { ort?: string; kette: boolean; einbau: boolean; b: Box }[] = []
   for (const l of eigene.values()) {
-    if (l.n.def.symbol === 'verteiler') continue
-    const ort = ortVon(l)
+    const verteiler = l.n.def.symbol === 'verteiler'
+    const ort = verteiler ? undefined : ortVon(l)
     const g = geometrie(l, allp, cx)
-    folge.push({ ort, kette: l.kette, einbau: EINBAU_TYPEN.has(l.n.k.typ), b: { x0: l.x - g.hb - 1.5, y0: g.oben - 1.5, x1: Math.max(l.x + g.hb + 1.5, beschriftungsEnde(l)), y1: g.unten + 1.5 } })
+    folge.push({ ort, kette: l.kette, einbau: !verteiler && EINBAU_TYPEN.has(l.n.k.typ), b: { x0: l.x - g.hb - 1.5, y0: g.oben - 1.5, x1: Math.max(l.x + g.hb + 1.5, beschriftungsEnde(l)), y1: g.unten + 1.5 } })
   }
   for (const kette of [true, false]) {
-    let akt: { ort: string; kette: boolean; r: Box } | undefined
+    // offene Gruppen seit dem letzten Einbaugerät ohne Ort: ein Gerät kommt in die erste, deren
+    // vergrößerter Rahmen nichts Fremdes einschließt, sonst bekommt es einen eigenen Rahmen.
+    // So bleibt z. B. ein Klingeltrafo unten zwischen den Verbrauchern ein eigener Rahmen und zieht
+    // den Rahmen um die LS-Reihe nicht über die Verbraucher.
+    let offen: { ort: string; kette: boolean; r: Box }[] = []
     for (const f of folge.filter((x) => x.kette === kette).sort((p, q) => (kette ? p.b.y0 - q.b.y0 : p.b.x0 - q.b.x0 || p.b.y0 - q.b.y0))) {
-      if (!f.ort) { if (f.einbau) akt = undefined; continue }
-      // nur zusammenfassen, wenn der vergrößerte Rahmen kein Gerät eines anderen Orts einschließt
-      const neu = akt && akt.ort === f.ort ? vereinige(akt.r, f.b) : undefined
-      if (akt && neu && !folge.some((x) => x.einbau && x.ort !== f.ort && x.kette === kette && schneidet(neu, x.b))) akt.r = neu
-      else gruppen.push(akt = { ort: f.ort, kette, r: { ...f.b } })
+      if (!f.ort) { if (f.einbau) offen = []; continue }
+      // fremd: Gerät (auch Unterverteiler, auch der anderen Kette) mit anderem oder ohne Ort, also
+      // anderer Schrank oder Verbraucher …, das der bisherige Rahmen noch nicht berührt hat
+      const fremd = (g: Box, neu: Box) => folge.some((x) => x !== f && x.ort !== f.ort
+        && schneidet(neu, x.b) && !schneidet(g, x.b) && !schneidet(f.b, x.b))
+      const ziel = offen.find((g) => g.ort === f.ort && !fremd(g.r, vereinige(g.r, f.b)))
+      if (ziel) ziel.r = vereinige(ziel.r, f.b)
+      else { const g = { ort: f.ort, kette, r: { ...f.b } }; gruppen.push(g); offen.push(g) }
     }
   }
   for (const k of klemmOrte) {
@@ -666,10 +674,16 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   if (pa.tief !== undefined) yNetz = Math.max(yNetz, pa.tief + 6)
   for (const f of amNetz) f()
   // Schrankrahmen erst jetzt: die Beschriftung weicht allem aus, was schon gezeichnet ist (auch Netz und PA)
-  for (const { ort, r } of gruppen) {
+  for (const { ort: name, r } of gruppen) {
     const y0 = r.y0 - 3
-    // Rahmen mindestens so breit wie seine Beschriftung
-    const tb = textBreite(ort, 1.6, true)
+    // Rahmen mindestens so breit wie seine Beschriftung; würde er dafür über Nachbargeräte wachsen
+    // (einzelnes Gerät wie der Klingeltrafo zwischen Verbrauchern), nur das Kennzeichen „+1“
+    const voll = textBreite(name, 1.6, true)
+    const breiter = { ...r, x1: Math.max(r.x1, r.x0 + 1.6 + voll + 5) }
+    const eng = folge.some((x) => schneidet(breiter, x.b) && !schneidet(r, x.b))
+    // nur „+<nr> <Name>“ aus der Schrankbelegung kürzen, eigene Ortsangaben bleiben vollständig
+    const ort = eng && /^\+\S+ /.test(name) ? name.split(' ')[0] : name
+    const tb = ort === name ? voll : textBreite(ort, 1.6, true)
     r.x1 = Math.max(r.x1, r.x0 + 1.6 + tb)
     const t = rahmenText(svg, { x0: r.x0, x1: r.x1, y0, y1: r.y1 }, tb, 1.6)
     if (!t.senkrecht) r.x1 = Math.max(r.x1, t.x + tb + 0.8)
