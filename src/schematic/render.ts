@@ -143,6 +143,8 @@ interface Lage {
   speise?: Partial<Record<LeiterName, number>>
   /** Senkrechte Gasse rechts neben dem Teilbaum für Steuerleitungen in den Kanal */
   kanalX?: number
+  /** Abstand der Senkrechten in dieser Gasse (breiter, wenn Klemmleisten darauf sitzen) */
+  kanalAbstand?: number
   /** Senkrechte Gasse rechts neben dem Teilbaum für den Potentialausgleich */
   paX?: number
   /** Lastumschalter: Zuführung von Eingang II (Pfeilende) */
@@ -176,7 +178,7 @@ function penAufteilungAn(hak: Knoten): Knoten | undefined {
 
 export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   // Verbindungen über Klemmleisten zu einem Zug zusammenfassen (Gerät – Klemmleiste – … – Gerät)
-  o = { ...o, daten: zuege(o.daten ?? [], a) }
+  o = { ...o, daten: zuege(o.daten ?? [], a).map((z) => (ist14a(z, (id) => a.knoten.get(id)) ? { ...z, p14a: true } : z)) }
   klemmOrte = []
   zugStrecken = []
   zugSenkrechte = []
@@ -332,8 +334,13 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
       textEnde = Math.max(textEnde, l.paX)
     }
     if (gasse(l.n)) {
-      l.kanalX = Math.max(kante + 3, textEnde + 1.5)
-      rechts = l.kanalX + (kanalAnz.get(l.n)! - 1) * KANAL_ABSTAND
+      // §14a-Übergabepunkte stehen neben der Steuerbox auf der Gasse: breiterer Abstand, damit
+      // die Klemmleiste keine Nachbarleitung überdeckt, Beschriftung rechts neben der Gasse
+      const nah = [...kanalVerb].flatMap((d) => klemmenNahe(d, l.n))
+      if (nah.length) l.kanalAbstand = 4
+      l.kanalX = Math.max(kante + 3, textEnde + 1.5) + (nah.length ? 1.5 : 0)
+      rechts = l.kanalX + (kanalAnz.get(l.n)! - 1) * (l.kanalAbstand ?? KANAL_ABSTAND)
+      if (nah.length) rechts += 2.8 + Math.max(...nah.map((k) => klemmTextBreite(k)))
     }
     const g = rechts - kante + 2.5
     verbreitere(l.n, kante, g)
@@ -884,7 +891,10 @@ function datenLinien(svg: Svg, lagen: Map<Knoten, Lage>, o: PlanOptionen, allp: 
   let bereich: KanalBereich | undefined
   if (!alleVerb.length) return { rechts, unten }
   const nachId = new Map([...lagen.values()].map((l) => [l.n.k.id, l]))
-  const stilVon = (d: Datenverbindung) => leitungsStil(d.typ, allp, !!o.farbig)
+  const stilVon = (d: Datenverbindung) => {
+    const st = leitungsStil(d.typ, allp, !!o.farbig)
+    return (d as Zug).p14a && st.farbe !== '#000' ? { ...st, farbe: FARBE_14A } : st
+  }
   const kanalAm = (l: Lage) => (kanal ? [...kanal.verb].filter((d) => d.von === l.n.k.id || d.nach === l.n.k.id).length : 0)
   const liste = alleVerb.filter((d) => !kanal?.verb.has(d))
   const geo = (l: Lage) => geometrie(l, allp, cx)
@@ -1055,6 +1065,8 @@ function datenKanal(svg: Svg, verb: { d: Datenverbindung; a: Lage; b: Lage }[], 
   // Schlüssel je Verbindung (Index) und Gerät, damit doppelte Verbindungen getrennt bleiben
   const nr = new Map(verb.map((v, i) => [v, i]))
   const ende = new Map<string, { x: number; y: number; pfad: number[][] }>()
+  /** Klemmleisten mit fester Lage (neben ihrem Gerät statt im Verlauf der Leitung) */
+  const vorgaben = new Map<Knoten, KlemmVorgabe>()
   const geraete = new Set(verb.flatMap((v) => [v.a, v.b]))
   // Anschlüsse an der Einspeisekette: rechts heraus, waagerecht zur Gasse vor der Verteilung, dort
   // hinunter in den Kanal. Höhere Anschlüsse liegen in der Gasse rechts, so kreuzen sie sich nicht.
@@ -1085,6 +1097,7 @@ function datenKanal(svg: Svg, verb: { d: Datenverbindung; a: Lage; b: Lage }[], 
     const reihe = [...linksL, ...rechtsL]
     const g = geometrie(l, allp, cx)
     const n = reihe.length
+    let nahY = g.oben + 1.5
     reihe.forEach((e, i) => {
       const y = spurY(e.v.d)
       let pfad: number[][]
@@ -1093,11 +1106,18 @@ function datenKanal(svg: Svg, verb: { d: Datenverbindung; a: Lage; b: Lage }[], 
         pfad = [[x, g.unten], [x, y]]
       } else {
         // oben rechts am Gerät heraus, über die Gasse nach unten
-        const dx = l.kanalX! + i * KANAL_ABSTAND
+        const abst = l.kanalAbstand ?? KANAL_ABSTAND
+        const dx = l.kanalX! + i * abst
         const start = allp ? g.xmax + 1.2 : l.x + 2.5
         const ax = start + (n - 1 - i) * 1.2
         const sy = g.oben - 1.2 - i * 1.2
         pfad = [[ax, g.oben], [ax, sy], [dx, sy], [dx, y]]
+        // §14a-Übergabepunkte direkt neben der Steuerbox auf der Gasse, untereinander versetzt,
+        // Beschriftung rechts neben der Gasse
+        for (const kn of klemmenNahe(e.v.d, l.n)) {
+          vorgaben.set(kn, { x: dx, y: nahY, textX: l.kanalX! + (n - 1) * abst + 2.8 })
+          nahY += klemmTextHoehe(kn)
+        }
       }
       ende.set(`${nr.get(e.v)}:${l.n.k.id}`, { x: pfad[pfad.length - 1][0], y, pfad })
     })
@@ -1115,7 +1135,7 @@ function datenKanal(svg: Svg, verb: { d: Datenverbindung; a: Lage; b: Lage }[], 
     const pkt = [...p.pfad, ...[...q.pfad].reverse()]
     const stil = stilVon(v.d)
     const farbe = stil.farbe
-    zeichneZug(svg, pkt, v.d, stil, v.a, v.b)
+    zeichneZug(svg, pkt, v.d, stil, v.a, v.b, vorgaben)
     rechts = Math.max(rechts, p.x, q.x)
     unten = Math.max(unten, p.y + 1)
     // mit Kabelangabe beschriftet zeichneZug die Leitung, die Art entfällt wie bei den direkten Leitungen
@@ -2096,6 +2116,8 @@ export function leitungsStil(typ: Leitungstyp | undefined, allp: boolean, farbig
 export interface Zug extends Datenverbindung {
   /** Klemmleisten in Reihenfolge von `von` nach `nach` */
   klemmen?: Knoten[]
+  /** Steuerleitung nach § 14a (orange), aus der ganzen Anlage bestimmt, auch über Blattgrenzen */
+  p14a?: boolean
 }
 
 /**
@@ -2176,6 +2198,60 @@ function klemmPos(pkt: number[][], vomEnde: boolean, L: number): number | undefi
   return undefined
 }
 
+/** Farbe der Steuerleitungen nach § 14a EnWG (Steuerbox, Übergabeklemmleiste, EEBus-Kupplung) */
+export const FARBE_14A = '#ea580c'
+
+const ist14aKlemme = (n: Knoten) => n.k.typ === 'uebergabe14a' || n.k.typ === 'rj45_14a'
+
+/** Steuerleitung nach § 14a: von der Steuerbox (außer CLS zum SMGW) oder über einen 14a-Übergabepunkt */
+export function ist14a(d: Datenverbindung, knoten: (id: string) => Knoten | undefined): boolean {
+  if (d.art?.trim().toUpperCase() === 'CLS' || (d.typ && d.typ !== 'daten')) return false
+  if ((d as Zug).klemmen?.some(ist14aKlemme)) return true
+  const p = knoten(d.von), q = knoten(d.nach)
+  if (!p || !q) return false
+  const gegen = p.k.typ === 'steuerbox' ? q : q.k.typ === 'steuerbox' ? p : undefined
+  return !!gegen && gegen.k.typ !== 'smgw'
+}
+
+/** §14a-Übergabepunkte eines Zugs, die neben dem Gerät `n` (Steuerbox) stehen */
+function klemmenNahe(d: Datenverbindung, n: Knoten): Knoten[] {
+  if (n.k.typ !== 'steuerbox' || (d.von !== n.k.id && d.nach !== n.k.id)) return []
+  return ((d as Zug).klemmen ?? []).filter(ist14aKlemme)
+}
+
+/** Belegung einer Klemmleiste zu je vier Klemmen je Zeile */
+function belegungZeilen(n: Knoten): string[] {
+  const liste = String(n.k.params?.belegung ?? '').split(',').map((t) => t.trim()).filter(Boolean)
+  return Array.from({ length: Math.ceil(liste.length / 4) }, (_, i) => liste.slice(i * 4, i * 4 + 4).join(' '))
+}
+
+/** Breite der Beschriftung einer Klemmleiste (Kennzeichen, Kurztext, Belegung) */
+function klemmTextBreite(n: Knoten): number {
+  const kurz = n.def.kurz?.(parameter(n)) ?? ''
+  return Math.max(textBreite(n.bmk, 1.9, true), textBreite(kurz, 1.4), ...belegungZeilen(n).map((z) => textBreite(z, 1.2)))
+}
+
+/** Höhe einer neben ihrem Gerät gestapelten Klemmleiste samt Beschriftung */
+function klemmTextHoehe(n: Knoten): number {
+  const z = belegungZeilen(n).length
+  return 4.6 + (z ? 1.5 + (z - 1) * 1.5 : 0)
+}
+
+/** Feste Lage einer Klemmleiste auf ihrer Leitung (Punkt auf einer Senkrechten) und Beginn ihrer Beschriftung */
+interface KlemmVorgabe { x: number; y: number; textX?: number }
+
+/** Abstand entlang des Linienzugs bis zum Punkt (x, y), wenn er auf einem senkrechten Abschnitt liegt */
+function pfadStelle(pkt: number[][], x: number, y: number): number | undefined {
+  let s = 0
+  for (let i = 1; i < pkt.length; i++) {
+    const [x0, y0] = pkt[i - 1], [x1, y1] = pkt[i]
+    const len = Math.hypot(x1 - x0, y1 - y0)
+    if (Math.abs(x0 - x) < 0.01 && Math.abs(x1 - x) < 0.01 && y >= Math.min(y0, y1) - 0.01 && y <= Math.max(y0, y1) + 0.01) return s + Math.abs(y - y0)
+    s += len
+  }
+  return undefined
+}
+
 /** Lage der in diesem Plan gezeichneten Klemmleisten (für Einbauort-Rahmen) */
 let klemmOrte: { n: Knoten; x0: number; y0: number; x1: number; y1: number }[] = []
 /** Waagerechte Abschnitte der in diesem Plan gezeichneten Mess-/Signalleitungen (Hindernisse für die PA-Schiene) */
@@ -2206,7 +2282,7 @@ function pfadLaenge(pkt: number[][]): number {
 
 /** Zeichnet eine Mess-/Signalleitung (Punkte von `von` nach `nach`) mit Anschlussklemmen,
  *  Klemmleisten und Kabelangabe */
-function zeichneZug(svg: Svg, pkt: number[][], d: Zug, st: Stil, lv?: Lage, ln?: Lage) {
+function zeichneZug(svg: Svg, pkt: number[][], d: Zug, st: Stil, lv?: Lage, ln?: Lage, vorgaben?: Map<Knoten, KlemmVorgabe>) {
   const farbe = st.farbe
   for (let i = 1; i < pkt.length; i++) {
     const [x0, y0] = pkt[i - 1], [x1, y1] = pkt[i]
@@ -2239,7 +2315,19 @@ function zeichneZug(svg: Svg, pkt: number[][], d: Zug, st: Stil, lv?: Lage, ln?:
     const a = klemmPos(pkt, false, L), b = klemmPos(pkt, true, L)
     if (a !== undefined && b !== undefined && a < b - 10) { pos[0] = a; pos[pos.length - 1] = b }
   }
+  // §14a-Übergabepunkte ohne feste Lage: nahe an der Steuerbox
   kl.forEach((n, i) => {
+    if (vorgaben?.has(n) || !ist14aKlemme(n)) return
+    // die der Steuerbox nächste Klemmleiste des Zugs
+    const amAnfang = lv?.n.k.typ === 'steuerbox' && i === 0, amEnde = ln?.n.k.typ === 'steuerbox' && i === kl.length - 1
+    if (!amAnfang && !amEnde) return
+    const t = klemmPos(pkt, !amAnfang, L)
+    if (t !== undefined) pos[i] = t
+  })
+  kl.forEach((n, i) => {
+    const vg = vorgaben?.get(n)
+    const sv = vg && pfadStelle(pkt, vg.x, vg.y)
+    if (sv !== undefined) pos[i] = sv
     const p = aufPfad(pkt, pos[i])
     const w = p.senk ? 3.4 : 1.8, h = p.senk ? 1.8 : 3.4
     svg.rechteck(p.x - w / 2, p.y - h / 2, w, h, { farbe: '#000', fuellung: '#fff', breite: 0.3 })
@@ -2253,20 +2341,23 @@ function zeichneZug(svg: Svg, pkt: number[][], d: Zug, st: Stil, lv?: Lage, ln?:
     } else svg.kreis(p.x, p.y, 0.45, { farbe, fuellung: '#fff', breite: 0.2 })
     const kurz = n.def.kurz?.({ ...standardParams(n.k.typ), ...(n.k.params ?? {}) }) ?? ''
     // Belegung zu je vier Klemmen je Zeile
-    const belListe = String(n.k.params?.belegung ?? '').split(',').map((t) => t.trim()).filter(Boolean)
-    const belZeilen = Array.from({ length: Math.ceil(belListe.length / 4) }, (_, i) => belListe.slice(i * 4, i * 4 + 4).join(' '))
+    const belZeilen = belegungZeilen(n)
     const bel = belZeilen[0] ?? ''
     // senkrecht: Beschriftung links der Leitung (rechts liegen meist weitere Abgänge des Geräts)
     // senkrecht: links neben der Klemmleiste; waagerecht: darüber, links beginnend
-    const tx = p.senk ? p.x - 2.4 : p.x + 1.2
+    // feste Lage neben dem Gerät: Beschriftung rechts neben der Gasse
+    const rechtsText = sv !== undefined && vg!.textX !== undefined
+    const tx = rechtsText ? vg!.textX! : p.senk ? p.x - 2.4 : p.x + 1.2
     const ty = p.senk ? p.y - 0.2 : p.y - 1.4 - (belZeilen.length ? 3.7 + (belZeilen.length - 1) * 1.5 : 2)
-    const anker = 'end'
+    const anker = rechtsText ? 'start' : 'end'
     svg.text(tx, ty, n.bmk, { groesse: 1.9, fett: true, anker })
     svg.text(tx, ty + 2, kurz, { groesse: 1.4, anker })
     belZeilen.forEach((z, i) => svg.text(tx, ty + 3.7 + i * 1.5, z, { groesse: 1.2, farbe: '#444', anker }))
-    const breiteT = Math.max(n.bmk.length * 1.2, kurz.length * 0.72, ...belZeilen.map((z) => z.length * 0.6))
+    const breiteT = klemmTextBreite(n)
     const unten = ty + (bel ? 4 + (belZeilen.length - 1) * 1.5 : 2.5)
-    klemmOrte.push({ n, x0: tx - breiteT, y0: Math.min(p.y - h / 2, ty - 2), x1: p.x + w / 2, y1: Math.max(p.y + h / 2, unten) })
+    klemmOrte.push(rechtsText
+      ? { n, x0: p.x - w / 2, y0: Math.min(p.y - h / 2, ty - 2), x1: tx + breiteT, y1: Math.max(p.y + h / 2, unten) }
+      : { n, x0: tx - breiteT, y0: Math.min(p.y - h / 2, ty - 2), x1: p.x + w / 2, y1: Math.max(p.y + h / 2, unten) })
   })
   // Kabelangabe in der Mitte zwischen den Klemmleisten (sonst in der Mitte der Leitung)
   // Art der Leitung steht mit an der Kabelangabe
