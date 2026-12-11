@@ -28,6 +28,17 @@ export function istLogoWert(v: string): boolean {
   try { return new URL(v).protocol === 'https:' && !/\s/.test(v) } catch { return false }
 }
 
+/** Erlaubte Werte für `gist`: Web-Adresse ohne Leerzeichen (http nur für die lokale Entwicklung) */
+export function istGistWert(v: string): boolean {
+  try {
+    const u = new URL(v)
+    // nur EMoleCAD-Links auf ein Gist (#gist=<hex-id>), keine beliebigen Seiten
+    return ['https:', 'http:'].includes(u.protocol) && !/\s/.test(v) && v.length <= GIST_MAX_ZEICHEN && /^#gist=[0-9a-f]{20,40}(&(lesen|bearbeiten))?$/i.test(u.hash)
+  } catch { return false }
+}
+/** Obergrenze für `gist:`, damit der QR-Code (Version ≤ 10) lesbar bleibt */
+export const GIST_MAX_ZEICHEN = 200
+
 export function parseYaml(text: string): Projekt {
   const doc = YAML.parseDocument(text, { prettyErrors: false })
   if (doc.errors.length) {
@@ -52,6 +63,10 @@ export function parseYaml(text: string): Projekt {
   if (roh.logo !== undefined && roh.logo !== null && roh.logo !== '') {
     if (typeof roh.logo !== 'string' || !istLogoWert(roh.logo.trim())) throw new YamlFehler('"logo" muss ein Bild als data:-URL (PNG, JPG oder SVG, Base64) oder eine https-Adresse sein')
     p.logo = roh.logo.trim()
+  }
+  if (roh.gist !== undefined && roh.gist !== null && roh.gist !== '') {
+    if (typeof roh.gist !== 'string' || !istGistWert(roh.gist.trim())) throw new YamlFehler('"gist" muss ein EMoleCAD-Link auf ein Gist sein (https://…/#gist=<id>&lesen)')
+    p.gist = roh.gist.trim()
   }
   const ks = roh.komponenten ?? []
   if (!Array.isArray(ks)) throw new YamlFehler('"komponenten" muss eine Liste sein')
@@ -304,6 +319,7 @@ function komponenteAus(k: unknown, i: number): Komponente {
 }
 
 const LOGO_KOMMENTAR = '# Logo im Schriftfeld (Bilddaten oder https-Adresse einer Bilddatei)'
+const GIST_KOMMENTAR = '# Geteilter Plan (GitHub Gist), erscheint in der Mappe als QR-Code'
 
 export function toYaml(p: Projekt): string {
   const roh: Record<string, unknown> = {
@@ -350,6 +366,7 @@ export function toYaml(p: Projekt): string {
     out += '\n# Positionen im grafischen Editor\n' + ed.toString()
   }
   if (p.schraenke?.length) out += '\n# Zähler- und Verteilerschränke: ort = "Segment:Zeile:Teilung"\n' + schraenkeYaml(p)
+  if (p.gist) out += `\n${GIST_KOMMENTAR}\n` + new YAML.Document({ gist: p.gist }).toString({ lineWidth: 0 })
   if (p.logo) out += `\n${LOGO_KOMMENTAR}\n` + new YAML.Document({ logo: p.logo }).toString({ lineWidth: 0 })
   return out
 }
@@ -419,4 +436,31 @@ export function yamlLogoSetzen(text: string, wert: string | undefined): string {
   // neu ans Ende anhängen; der Rest bleibt Zeichen für Zeichen erhalten
   const zeile = new YAML.Document({ logo: wert }).toString({ lineWidth: 0 })
   return `${text.replace(/\s*$/, '')}\n\n${LOGO_KOMMENTAR}\n${zeile}`
+}
+
+/**
+ * `gist` im YAML-Text setzen oder entfernen (undefined), ohne den übrigen Text neu zu formatieren.
+ * Neu kommt der Eintrag vor das Logo (dessen Bilddaten lang sind), sonst ans Ende. Wirft bei kaputtem YAML.
+ */
+export function yamlGistSetzen(text: string, wert: string | undefined): string {
+  const doc = YAML.parseDocument(text)
+  if (doc.errors.length) throw new YamlFehler(doc.errors[0].message.split('\n')[0], doc.errors[0].linePos?.[0]?.line)
+  if (!wert) {
+    if (!doc.has('gist')) return text
+    doc.delete('gist')
+    return doc.toString({ lineWidth: 0 })
+  }
+  if (doc.has('gist')) {
+    if (doc.get('gist') === wert) return text
+    // einzeilig: nur die Zeile ersetzen, der übrige Text bleibt Zeichen für Zeichen erhalten
+    const zeile = /^gist:[ \t]*\S[^\n]*$/m
+    if (zeile.test(text)) return text.replace(zeile, new YAML.Document({ gist: wert }).toString({ lineWidth: 0 }).trimEnd())
+    doc.set('gist', wert)
+    return doc.toString({ lineWidth: 0 })
+  }
+  const block = `${GIST_KOMMENTAR}\n${new YAML.Document({ gist: wert }).toString({ lineWidth: 0 })}`
+  // vor das Logo (Kommentar oder Schlüssel am Zeilenanfang)
+  const m = /^(# Logo im Schriftfeld.*\n)?logo:/m.exec(text)
+  if (m) return `${text.slice(0, m.index)}${block}\n\n${text.slice(m.index)}`
+  return `${text.replace(/\s*$/, '')}\n\n${block}`
 }

@@ -39,6 +39,7 @@ datenverbindungen: [...]   # optional
 potentialausgleich: [...]  # optional
 schraenke: [...]           # optional
 editor: { XD1: { x: 0, y: 0 } }  # optional, nur Node-Editor-Positionen; nicht von Hand erfinden
+gist: https://…#gist=<id>&lesen   # optional, Link auf den geteilten Plan; QR-Code in der Mappe. Setzt die App, nicht erfinden
 logo: https://…/logo.png   # optional, https oder data:image/(png|jpeg|svg+xml);base64,…
 ```
 

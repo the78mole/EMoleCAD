@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { gistFuerPlan, gistMerken, planSchluessel, useGistZugang } from '../einstellungen/gist'
-import { gistAktualisieren, gistAnlegen, gistFragment, type GistStand } from '../teilen/gist'
+import { yamlGistSetzen } from '../model/yaml'
+import { gistAktualisieren, gistAnlegen, gistFragment, gistIdAusLink, gistLeseLink, type GistStand } from '../teilen/gist'
 import { basisAdresse, type TeilModus } from '../teilen/link'
 import { KopierKnopf } from './KopierKnopf'
 
@@ -12,12 +13,16 @@ interface Props {
   /** Logo fertig verkleinert und YAML fehlerfrei */
   bereit: boolean
   modus: TeilModus
+  /** `gist:` aus dem Plan, falls gesetzt */
+  planGist?: string
   /** Einstellungen (⚙) öffnen, um ein Token zu hinterlegen */
   onEinstellungen(): void
+  /** Gist-Link (nur lesen) ins YAML des Plans übernehmen */
+  onGistLink?(link: string): void
 }
 
 /** Reiter „Dienste“ → GitHub Gist: geheimes Gist anlegen/aktualisieren, kurzen Link anzeigen. */
-export function GistBereich({ titel, datei, yaml, bereit, modus, onEinstellungen }: Props) {
+export function GistBereich({ titel, datei, yaml, bereit, modus, planGist, onEinstellungen, onGistLink }: Props) {
   const zugang = useGistZugang()
   const schluessel = zugang ? planSchluessel(zugang.login, titel, datei) : undefined
   /** gemerktes Gist zusammen mit dem Schlüssel, zu dem es gehört */
@@ -27,6 +32,9 @@ export function GistBereich({ titel, datei, yaml, bereit, modus, onEinstellungen
   const [laeuft, setLaeuft] = useState(false)
   const [meldung, setMeldung] = useState<{ text: string; fehler?: boolean }>()
   const nr = useRef(0)
+  /** Dialog noch offen? Ein spät fertiges Hochladen schreibt sonst in einen inzwischen anderen Plan */
+  const montiert = useRef(true)
+  useEffect(() => { montiert.current = true; return () => { montiert.current = false } }, [])
 
   useEffect(() => {
     if (!schluessel) return
@@ -34,6 +42,12 @@ export function GistBereich({ titel, datei, yaml, bereit, modus, onEinstellungen
     void gistFuerPlan(schluessel).then((s) => { if (aktiv) setGemerkt({ schluessel, stand: s }) })
     return () => { aktiv = false }
   }, [schluessel])
+
+  // Gibt es schon ein Gist zum Plan, gehört sein Link ins YAML (für den QR-Code in der Mappe)
+  const gistId = stand?.id
+  useEffect(() => {
+    if (gistId && gistIdAusLink(planGist) !== gistId) onGistLink?.(gistLeseLink(gistId))
+  }, [gistId, planGist, onGistLink])
 
   if (!zugang || !schluessel) {
     return (
@@ -48,18 +62,27 @@ export function GistBereich({ titel, datei, yaml, bereit, modus, onEinstellungen
     const n = ++nr.current
     setLaeuft(true)
     setMeldung(undefined)
-    const plan = { titel, yaml }
+    // der Link steht auch im geteilten YAML, damit der Empfänger ihn in seiner Mappe hat
+    const mitLink = (id: string) => ({ titel, yaml: yamlGistSetzen(yaml, gistLeseLink(id)) })
+    // ohne gemerkte Zuordnung (z. B. nach Titeländerung) das Gist aus `gist:` im Plan weiterverwenden
+    const ziel = stand?.id ?? gistIdAusLink(planGist)
     try {
-      let s = !neu && stand ? await gistAktualisieren(zugang.token, stand.id, plan) : undefined
-      const weg = !neu && stand && !s
-      if (!s) s = await gistAnlegen(zugang.token, plan)
+      let s = !neu && ziel ? await gistAktualisieren(zugang.token, ziel, mitLink(ziel)) : undefined
+      const weg = !neu && !!stand && !s
+      if (!s) {
+        // die ID gibt es erst nach dem Anlegen: Link gleich nachtragen. Scheitert das, bleibt das Gist
+        // trotzdem gemerkt (sonst legte der nächste Versuch ein weiteres an); der Link kommt beim nächsten Aktualisieren hinein.
+        const angelegt = await gistAnlegen(zugang.token, { titel, yaml })
+        s = (await gistAktualisieren(zugang.token, angelegt.id, mitLink(angelegt.id)).catch(() => undefined)) ?? angelegt
+      }
       await gistMerken(schluessel, s)
-      if (n !== nr.current) return
+      if (n !== nr.current || !montiert.current) return
+      onGistLink?.(gistLeseLink(s.id))
       setGemerkt({ schluessel, stand: s })
       setMeldung({
         text: weg
           ? '✓ Das bisherige Gist gab es nicht mehr, deshalb wurde ein neues angelegt. Der alte Link funktioniert nicht mehr.'
-          : neu || !stand
+          : neu || !stand && s.id !== ziel
             ? '✓ Gist angelegt. Link kopieren und verschicken.'
             : '✓ Gist aktualisiert. Der bisherige Link zeigt jetzt den neuen Stand.',
       })

@@ -93,6 +93,9 @@ export interface Projekt {
   /** Logo im Schriftfeld: Bild als data:-URL (PNG, JPG, SVG, Base64) oder https-Adresse einer Bilddatei.
    *  Hat Vorrang vor dem Logo aus den Einstellungen. */
   logo?: string
+  /** Link auf den als GitHub Gist geteilten Plan (nur lesen), z. B. https://the78mole.github.io/EMoleCAD/#gist=<id>&lesen.
+   *  Steht in der Dokumentationsmappe als QR-Code mit klickbarem Link. */
+  gist?: string
   /** Zähler- und Verteilerschränke mit Belegung (Frontansicht, Beschriftung) */
   schraenke?: Schrank[]
 }

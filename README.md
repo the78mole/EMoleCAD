@@ -75,6 +75,14 @@ In beiden Fällen wählbar:
 - **Bearbeiten**: Der Plan öffnet sich im Editor als neuer Entwurf. Hat der Empfänger ungespeicherte Änderungen, fragt EMoleCAD vorher (erst speichern, verwerfen, nur ansehen oder abbrechen).
 - **Logo mitschicken** (optional): Steht im Plan schon ein `logo:`, geht es mit. Sonst wird das Logo aus den Einstellungen auf max. 160 px verkleinert (typisch 3 bis 10 KB) als `logo:` in den geteilten Plan geschrieben (dein Entwurf bleibt unverändert). Beim Empfänger hat es für diesen Plan Vorrang vor seinem eigenen Logo, ohne dessen Einstellung zu ändern.
 
+Sobald es ein Gist zum Plan gibt, schreibt EMoleCAD den Link „Nur lesen“ ins YAML (vor das Logo) und lädt ihn auch im Gist mit hoch:
+
+```yaml
+gist: https://the78mole.github.io/EMoleCAD/#gist=<id>&lesen
+```
+
+Daraus wird in jeder Dokumentationsmappe ein QR-Code (siehe unten). Ein mit **Als neues Gist** angelegtes Gist ersetzt den Link; löschen lässt er sich von Hand im YAML.
+
 Der Dialog zeigt die Linklänge; ab etwa 12 KB warnt er, weil manche Messenger und Mailprogramme lange Links kürzen, ab 64 KB empfiehlt er die Datei. Aus der Offline-Datei `molecad.html` erzeugte Links zeigen auf die öffentliche Seite.
 
 ## YAML-Format
@@ -307,6 +315,7 @@ schraenke:
 
 Im Reiter **Mappen** gibt es je Schrank eine Dokumentationsmappe; rechts steht ihre Vorschau, darüber der PDF-Export (gewählte Mappe, beide Pläne, oder **Alle Mappen als PDF**, je Schrank eine Datei).
 
+- Steht im YAML ein `gist:` (geteilter Plan), beginnt Blatt 1 mit **Plan online**: rechts ein QR-Code (30 mm) und darunter, genauso breit, der Knopf **Shared Link**. Code und Knopf sind auch im PDF klickbar; links stehen ein kurzer Hinweis und die Adresse zum Abtippen.
 - Blatt 1 (DIN A4 hoch): die **bedienbaren Geräte im Verteilerfeld**, je Zeile im Schrank gruppiert (`Reihe 1-2:3 · Block 1`) und darin von links nach rechts, mit Lage (`TE 5`), BMK, Gerät, Kenndaten, Stromkreis bzw. Bezeichnung und vorgeschaltetem FI. Bedienbar ist ein Gerätetyp, wenn er in der Bibliothek `bedienbar` hat (derzeit LS, FI, FI/LS, SLS, Lasttrennschalter, Lastumschalter, Schmelzsicherung, Stromstoßschalter, Treppenlichtautomat).
 - Beim Zählerschrank darunter (bei Bedarf auf weiteren Blättern) **alle Geräte im Zählerfeld**, ebenso gruppiert (AAR, RfZ, Zählerplätze, Sammelschienen, APZ, Aufsatz).
 - Danach die Pläne: Der **Zählerschrank** bekommt den ganzen Plan, ein **Verteiler** nur den Teil ab seiner Unterverteilung samt untergeordneten Verteilungen. Die Unterverteilung wird am Verteiler gewählt (Reiter Schränke, im YAML `uv: UC1`); sie steht in den Mappen immer auf einem eigenen Blatt.

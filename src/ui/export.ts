@@ -12,6 +12,25 @@ export async function pdfDaten(blaetter: Blatt[]): Promise<Uint8Array> {
   return new Uint8Array(doc.output('arraybuffer'))
 }
 
+/**
+ * Verweise (`<a data-bereich="x y w h">`) durch ihren Inhalt ersetzen und als Link-Bereiche (mm auf dem Blatt)
+ * zurückgeben. svg2pdf.js setzt Links aus `<a>` an falscher Stelle, deshalb setzt der Export sie selbst.
+ */
+export function verweiseAuspacken(el: SVGSVGElement, b: Pick<Blatt, 'breite' | 'hoehe'>): { url: string; x: number; y: number; w: number; h: number }[] {
+  const vb = (el.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number)
+  const sx = vb.length === 4 && vb[2] > 0 ? b.breite / vb[2] : 1
+  const sy = vb.length === 4 && vb[3] > 0 ? b.hoehe / vb[3] : 1
+  const ox = vb.length === 4 ? vb[0] : 0, oy = vb.length === 4 ? vb[1] : 0
+  const out: { url: string; x: number; y: number; w: number; h: number }[] = []
+  for (const a of [...el.querySelectorAll('a')]) {
+    const url = a.getAttribute('href') ?? a.getAttribute('xlink:href') ?? ''
+    const [x, y, w, h] = (a.getAttribute('data-bereich') ?? '').split(' ').map(Number)
+    if (/^https?:\/\//.test(url) && [x, y, w, h].every(Number.isFinite)) out.push({ url, x: (x - ox) * sx, y: (y - oy) * sy, w: w * sx, h: h * sy })
+    a.replaceWith(...a.childNodes)
+  }
+  return out
+}
+
 async function pdfDokument(blaetter: Blatt[]) {
   const { jsPDF } = await import('jspdf')
   await import('svg2pdf.js')
@@ -28,7 +47,9 @@ async function pdfDokument(blaetter: Blatt[]) {
       const el = svgElement(b.svg)
       halter.replaceChildren(el)
       for (const t of el.querySelectorAll('text')) if (t.textContent) t.textContent = pdfText(t.textContent)
+      const links = verweiseAuspacken(el, b)
       await doc.svg(el, { x: 0, y: 0, width: b.breite, height: b.hoehe })
+      for (const l of links) doc.link(l.x, l.y, l.w, l.h, { url: l.url })
     }
   } finally {
     halter.remove()
