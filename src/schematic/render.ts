@@ -178,7 +178,7 @@ function penAufteilungAn(hak: Knoten): Knoten | undefined {
 
 export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   // Verbindungen über Klemmleisten zu einem Zug zusammenfassen (Gerät – Klemmleiste – … – Gerät)
-  o = { ...o, daten: zuege(o.daten ?? [], a) }
+  o = { ...o, daten: zuege(o.daten ?? [], a).map((z) => (ist14a(z, (id) => a.knoten.get(id)) ? { ...z, p14a: true } : z)) }
   klemmOrte = []
   zugStrecken = []
   const svg = new Svg()
@@ -339,7 +339,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
       if (nah.length) l.kanalAbstand = 4
       l.kanalX = Math.max(kante + 3, textEnde + 1.5) + (nah.length ? 1.5 : 0)
       rechts = l.kanalX + (kanalAnz.get(l.n)! - 1) * (l.kanalAbstand ?? KANAL_ABSTAND)
-      if (nah.length) rechts += 2.4 + Math.max(...nah.map((k) => klemmTextBreite(k)))
+      if (nah.length) rechts += 2.8 + Math.max(...nah.map((k) => klemmTextBreite(k)))
     }
     const g = rechts - kante + 2.5
     verbreitere(l.n, kante, g)
@@ -892,7 +892,7 @@ function datenLinien(svg: Svg, lagen: Map<Knoten, Lage>, o: PlanOptionen, allp: 
   const nachId = new Map([...lagen.values()].map((l) => [l.n.k.id, l]))
   const stilVon = (d: Datenverbindung) => {
     const st = leitungsStil(d.typ, allp, !!o.farbig)
-    return ist14a(d, (id) => nachId.get(id)?.n) && st.farbe !== '#000' ? { ...st, farbe: FARBE_14A } : st
+    return (d as Zug).p14a && st.farbe !== '#000' ? { ...st, farbe: FARBE_14A } : st
   }
   const kanalAm = (l: Lage) => (kanal ? [...kanal.verb].filter((d) => d.von === l.n.k.id || d.nach === l.n.k.id).length : 0)
   const liste = alleVerb.filter((d) => !kanal?.verb.has(d))
@@ -1128,7 +1128,7 @@ function datenKanal(svg: Svg, verb: { d: Datenverbindung; a: Lage; b: Lage }[], 
         // §14a-Übergabepunkte direkt neben der Steuerbox auf der Gasse, untereinander versetzt,
         // Beschriftung rechts neben der Gasse
         for (const kn of klemmenNahe(e.v.d, l.n)) {
-          vorgaben.set(kn, { x: dx, y: nahY, textX: l.kanalX! + (n - 1) * abst + 2.4 })
+          vorgaben.set(kn, { x: dx, y: nahY, textX: l.kanalX! + (n - 1) * abst + 2.8 })
           nahY += klemmTextHoehe(kn)
         }
       }
@@ -2084,6 +2084,8 @@ export function leitungsStil(typ: Leitungstyp | undefined, allp: boolean, farbig
 export interface Zug extends Datenverbindung {
   /** Klemmleisten in Reihenfolge von `von` nach `nach` */
   klemmen?: Knoten[]
+  /** Steuerleitung nach § 14a (orange), aus der ganzen Anlage bestimmt, auch über Blattgrenzen */
+  p14a?: boolean
 }
 
 /**
@@ -2171,9 +2173,10 @@ const ist14aKlemme = (n: Knoten) => n.k.typ === 'uebergabe14a' || n.k.typ === 'r
 
 /** Steuerleitung nach § 14a: von der Steuerbox (außer CLS zum SMGW) oder über einen 14a-Übergabepunkt */
 export function ist14a(d: Datenverbindung, knoten: (id: string) => Knoten | undefined): boolean {
+  if (d.art?.trim().toUpperCase() === 'CLS' || (d.typ && d.typ !== 'daten')) return false
   if ((d as Zug).klemmen?.some(ist14aKlemme)) return true
   const p = knoten(d.von), q = knoten(d.nach)
-  if (!p || !q || (d.typ && d.typ !== 'daten')) return false
+  if (!p || !q) return false
   const gegen = p.k.typ === 'steuerbox' ? q : q.k.typ === 'steuerbox' ? p : undefined
   return !!gegen && gegen.k.typ !== 'smgw'
 }
@@ -2193,7 +2196,7 @@ function belegungZeilen(n: Knoten): string[] {
 /** Breite der Beschriftung einer Klemmleiste (Kennzeichen, Kurztext, Belegung) */
 function klemmTextBreite(n: Knoten): number {
   const kurz = n.def.kurz?.(parameter(n)) ?? ''
-  return Math.max(n.bmk.length * 1.2, kurz.length * 0.72, ...belegungZeilen(n).map((z) => z.length * 0.6))
+  return Math.max(textBreite(n.bmk, 1.9, true), textBreite(kurz, 1.4), ...belegungZeilen(n).map((z) => textBreite(z, 1.2)))
 }
 
 /** Höhe einer neben ihrem Gerät gestapelten Klemmleiste samt Beschriftung */
@@ -2279,8 +2282,9 @@ function zeichneZug(svg: Svg, pkt: number[][], d: Zug, st: Stil, lv?: Lage, ln?:
   }
   // §14a-Übergabepunkte ohne feste Lage: nahe an der Steuerbox
   kl.forEach((n, i) => {
-    if (vorgaben?.has(n) || kl.length !== 1 || !ist14aKlemme(n)) return
-    const amAnfang = lv?.n.k.typ === 'steuerbox', amEnde = ln?.n.k.typ === 'steuerbox'
+    if (vorgaben?.has(n) || !ist14aKlemme(n)) return
+    // die der Steuerbox nächste Klemmleiste des Zugs
+    const amAnfang = lv?.n.k.typ === 'steuerbox' && i === 0, amEnde = ln?.n.k.typ === 'steuerbox' && i === kl.length - 1
     if (!amAnfang && !amEnde) return
     const t = klemmPos(pkt, !amAnfang, L)
     if (t !== undefined) pos[i] = t

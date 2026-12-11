@@ -51,9 +51,21 @@ describe('§14a-Übergabepunkte', () => {
   it('Steuerleitungen nach § 14a sind orange, CLS zum SMGW nicht', () => {
     const p = parseYaml(Y)
     const plan = zeichnePlan(analysiere(p), { modus: 'einpolig', farbig: true, netz: p.netz, daten: p.datenverbindungen })
-    expect(plan.inhalt).toMatch(new RegExp(`fill="${FARBE_14A}"[^>]*>Steuersignal<`))
-    expect(plan.inhalt).toMatch(new RegExp(`fill="${FARBE_14A}"[^>]*>EEBus<`))
-    expect(plan.inhalt).not.toMatch(new RegExp(`fill="${FARBE_14A}"[^>]*>CLS<`))
+    // jede Beschriftung der Leitungsart einzeln prüfen
+    const farben = (art: string) => [...plan.inhalt.matchAll(new RegExp(`<text [^>]*fill="([^"]+)"[^>]*>${art}</text>`, 'g'))].map((m) => m[1])
+    for (const art of ['Steuersignal', 'EEBus']) {
+      expect(farben(art).length).toBeGreaterThan(0)
+      expect(farben(art).every((f) => f === FARBE_14A)).toBe(true)
+    }
+    expect(farben('CLS').length).toBeGreaterThan(0)
+    expect(farben('CLS')).not.toContain(FARBE_14A)
+    // CLS bleibt lila, auch wenn sie (ungewöhnlich) über einen 14a-Übergabepunkt läuft
+    const p2 = parseYaml(Y.replace('  - { von: KE2, nach: KE1, art: CLS }', '  - { id: XD10, typ: rj45_14a }\n  - { von: KE2, nach: XD10, art: CLS }\n  - { von: XD10, nach: KE1, art: CLS }').replace('datenverbindungen:\n  - { id: XD10, typ: rj45_14a }', '  - { id: XD10, typ: rj45_14a }\ndatenverbindungen:'))
+    const plan2 = zeichnePlan(analysiere(p2), { modus: 'einpolig', farbig: true, netz: p2.netz, daten: p2.datenverbindungen })
+    const cls2 = [...plan2.inhalt.matchAll(new RegExp(`<text [^>]*fill="([^"]+)"[^>]*>CLS</text>`, 'g'))].map((m) => m[1])
+    expect(plan2.inhalt).toContain('-XD10')
+    expect(cls2.length).toBeGreaterThan(0)
+    expect(cls2).not.toContain(FARBE_14A)
     // allpolig schwarz-weiß bleibt schwarz
     const sw = zeichnePlan(analysiere(p), { modus: 'allpolig', farbig: false, netz: p.netz, daten: p.datenverbindungen })
     expect(sw.inhalt).not.toContain(FARBE_14A)
