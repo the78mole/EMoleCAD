@@ -1,5 +1,5 @@
 import type { BlattLogo } from '../schematic/blatt'
-import { dekodiere, istTeilLink, type GeteilterPlan, type TeilModus } from './link'
+import { basisAdresse, dekodiere, istTeilLink, type GeteilterPlan, type TeilModus } from './link'
 
 /**
  * Teilen über GitHub Gist: Der Plan liegt als geheimes (nicht gelistetes) Gist
@@ -36,6 +36,15 @@ export function gistLinkLesen(hash: string): GistLink {
 }
 
 export const gistFragment = (id: string, modus: TeilModus) => `${GIST_PRAEFIX}${id}&${modus}`
+
+/** Link „Nur lesen“ auf ein Gist, wie er im YAML (`gist:`) und als QR-Code in der Mappe steht */
+export const gistLeseLink = (id: string, basis = basisAdresse()) => `${basis}#${gistFragment(id, 'lesen')}`
+
+/** Gist-ID aus einem gespeicherten Link (`gist:` im YAML); undefined, wenn es kein Gist-Link ist */
+export function gistIdAusLink(link: string | undefined): string | undefined {
+  if (!link) return undefined
+  try { return gistLinkLesen(new URL(link).hash).id } catch { return undefined }
+}
 
 /** Teilen-Link oder Gist-Link in der Adresse? */
 export const istGeteilt = (hash: string) => istTeilLink(hash) || istGistLink(hash)

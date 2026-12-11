@@ -3,7 +3,7 @@ import { analysiere } from './model/analyse'
 import { BEISPIEL_YAML, BEISPIEL_YAML_OHNE_SCHRANK } from './model/beispiel'
 import { BEISPIEL_WANDLER_YAML } from './model/beispielWandler'
 import type { Projekt } from './model/types'
-import { leeresProjekt, parseYaml, toYaml, YamlFehler, yamlLogoSetzen } from './model/yaml'
+import { leeresProjekt, parseYaml, toYaml, YamlFehler, yamlGistSetzen, yamlLogoSetzen } from './model/yaml'
 import { NodeEditor } from './editor/NodeEditor'
 import { SchrankEditor } from './editor/SchrankEditor'
 import { MappenTab } from './ui/MappenTab'
@@ -17,7 +17,7 @@ import { Einstellungen } from './ui/Einstellungen'
 import { TeilenDialog } from './ui/TeilenDialog'
 import { GistListe } from './ui/GistListe'
 import { type GeteilterPlan } from './teilen/link'
-import { geteiltLaden, gistLaden, istGeteilt, istGistLink, type GistEintrag } from './teilen/gist'
+import { geteiltLaden, gistLaden, gistLeseLink, istGeteilt, istGistLink, type GistEintrag } from './teilen/gist'
 import { gistMerken, gistZugangHolen, planSchluessel } from './einstellungen/gist'
 import { useLogo } from './einstellungen/logo'
 
@@ -125,6 +125,17 @@ export default function App() {
     }
   }, [])
 
+  /** aktueller YAML-Text für Rückrufe, die nach einem Hochladen kommen */
+  const yamlAktuell = useRef(yamlText)
+  useEffect(() => { yamlAktuell.current = yamlText }, [yamlText])
+  /** Gist-Link aus dem Teilen-Dialog ins YAML übernehmen (nur bei fehlerfreiem YAML) */
+  const gistLinkSetzen = useCallback((link: string) => {
+    try {
+      const neu = yamlGistSetzen(yamlAktuell.current, link)
+      if (neu !== yamlAktuell.current) vonYaml(neu)
+    } catch { /* kaputtes YAML: nichts anfassen */ }
+  }, [vonYaml])
+
   const vonEditor = useCallback((p: Projekt) => {
     setProjekt(p)
     const t = toYaml(p)
@@ -186,8 +197,10 @@ export default function App() {
     const z = gistZugangHolen()
     if (!verwerfenOk(`„${e.titel}“ aus GitHub Gist öffnen`)) return
     try {
-      const g = logoEinbetten(await gistLaden({ id: e.id, modus: 'bearbeiten' }, z?.token))
-      const p = parseYaml(g.yaml)
+      let g = logoEinbetten(await gistLaden({ id: e.id, modus: 'bearbeiten' }, z?.token))
+      let p = parseYaml(g.yaml)
+      // ältere Gists ohne `gist:`: Link nachtragen (für den QR-Code in der Mappe)
+      if (!p.gist) { g = { ...g, yaml: yamlGistSetzen(g.yaml, gistLeseLink(e.id)) }; p = parseYaml(g.yaml) }
       uebernehmen(g)
       setGistListeOffen(false)
       if (z) await gistMerken(planSchluessel(z.login, p.projekt.titel || 'Unbenannter Plan'), { id: e.id, url: e.url, version: 0 })
@@ -390,7 +403,7 @@ export default function App() {
         <button className="teilen-knopf" onClick={() => setTeilenOffen(true)} title="Plan teilen: per Link oder über GitHub Gist (nur lesen oder bearbeiten)">Teilen</button>
         <button className="einstellungen-knopf" onClick={() => setEinstellungenOffen(true)} title="Einstellungen (Logo, GitHub-Token, Kabelwerte)" aria-label="Einstellungen">⚙</button>
       </header>
-      {teilenOffen && <TeilenDialog yaml={yamlText} titel={projekt.projekt.titel || datei?.name || 'Unbenannter Plan'} datei={datei?.name} planLogo={projekt.logo} eigenesLogo={eigenesLogo} onSchliessen={() => setTeilenOffen(false)} onDatei={() => void speichernUnter()} onEinstellungen={() => setEinstellungenOffen(true)} />}
+      {teilenOffen && <TeilenDialog yaml={yamlText} titel={projekt.projekt.titel || datei?.name || 'Unbenannter Plan'} datei={datei?.name} planLogo={projekt.logo} eigenesLogo={eigenesLogo} onSchliessen={() => setTeilenOffen(false)} onDatei={() => void speichernUnter()} onEinstellungen={() => setEinstellungenOffen(true)} planGist={projekt.gist} onGistLink={gistLinkSetzen} />}
       {gistListeOffen && <GistListe onSchliessen={() => setGistListeOffen(false)} onOeffnen={(e) => void ausGistOeffnen(e)} onEinstellungen={() => setEinstellungenOffen(true)} />}
       {einstellungenOffen && <Einstellungen onSchliessen={einstellungenZu} />}
       {angebotDialog}

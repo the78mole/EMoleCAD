@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { gistFuerPlan, gistMerken, planSchluessel, useGistZugang } from '../einstellungen/gist'
-import { gistAktualisieren, gistAnlegen, gistFragment, type GistStand } from '../teilen/gist'
+import { yamlGistSetzen } from '../model/yaml'
+import { gistAktualisieren, gistAnlegen, gistFragment, gistIdAusLink, gistLeseLink, type GistStand } from '../teilen/gist'
 import { basisAdresse, type TeilModus } from '../teilen/link'
 import { KopierKnopf } from './KopierKnopf'
 
@@ -12,12 +13,16 @@ interface Props {
   /** Logo fertig verkleinert und YAML fehlerfrei */
   bereit: boolean
   modus: TeilModus
+  /** `gist:` aus dem Plan, falls gesetzt */
+  planGist?: string
   /** Einstellungen (⚙) öffnen, um ein Token zu hinterlegen */
   onEinstellungen(): void
+  /** Gist-Link (nur lesen) ins YAML des Plans übernehmen */
+  onGistLink?(link: string): void
 }
 
 /** Reiter „Dienste“ → GitHub Gist: geheimes Gist anlegen/aktualisieren, kurzen Link anzeigen. */
-export function GistBereich({ titel, datei, yaml, bereit, modus, onEinstellungen }: Props) {
+export function GistBereich({ titel, datei, yaml, bereit, modus, planGist, onEinstellungen, onGistLink }: Props) {
   const zugang = useGistZugang()
   const schluessel = zugang ? planSchluessel(zugang.login, titel, datei) : undefined
   /** gemerktes Gist zusammen mit dem Schlüssel, zu dem es gehört */
@@ -35,6 +40,12 @@ export function GistBereich({ titel, datei, yaml, bereit, modus, onEinstellungen
     return () => { aktiv = false }
   }, [schluessel])
 
+  // Gibt es schon ein Gist zum Plan, gehört sein Link ins YAML (für den QR-Code in der Mappe)
+  const gistId = stand?.id
+  useEffect(() => {
+    if (gistId && gistIdAusLink(planGist) !== gistId) onGistLink?.(gistLeseLink(gistId))
+  }, [gistId, planGist, onGistLink])
+
   if (!zugang || !schluessel) {
     return (
       <section className="dialog-abschnitt teilen-leer">
@@ -48,12 +59,18 @@ export function GistBereich({ titel, datei, yaml, bereit, modus, onEinstellungen
     const n = ++nr.current
     setLaeuft(true)
     setMeldung(undefined)
-    const plan = { titel, yaml }
+    // der Link steht auch im geteilten YAML, damit der Empfänger ihn in seiner Mappe hat
+    const mitLink = (id: string) => ({ titel, yaml: yamlGistSetzen(yaml, gistLeseLink(id)) })
     try {
-      let s = !neu && stand ? await gistAktualisieren(zugang.token, stand.id, plan) : undefined
+      let s = !neu && stand ? await gistAktualisieren(zugang.token, stand.id, mitLink(stand.id)) : undefined
       const weg = !neu && stand && !s
-      if (!s) s = await gistAnlegen(zugang.token, plan)
+      if (!s) {
+        // die ID gibt es erst nach dem Anlegen: Link gleich nachtragen
+        const angelegt = await gistAnlegen(zugang.token, { titel, yaml })
+        s = (await gistAktualisieren(zugang.token, angelegt.id, mitLink(angelegt.id))) ?? angelegt
+      }
       await gistMerken(schluessel, s)
+      onGistLink?.(gistLeseLink(s.id))
       if (n !== nr.current) return
       setGemerkt({ schluessel, stand: s })
       setMeldung({

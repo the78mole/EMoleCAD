@@ -6,7 +6,8 @@ import { blattTeilung, zeichnePlaene, type VerweisText } from './blaetter'
 import { erzeugeBlatt, zeichenflaeche, type Blatt, type BlattLogo, type Vorlage } from './blatt'
 import type { Modus } from './render'
 import { blatt, schrankTitel, type Seite } from './schrankBlatt'
-import { textBreite, type Svg } from './svg'
+import { zeichneQr, verweis } from './qr'
+import { Svg, textBreite } from './svg'
 
 /**
  * Dokumentationsmappe je Schrank: zuerst die Liste der bedienbaren Geräte im Verteilerfeld, dann
@@ -129,7 +130,15 @@ export type Posten =
   | { art: 'zeile'; z: MappenZeile }
   | { art: 'leer'; text: string }
   | { art: 'abstand' }
-const hoehe = (p: Posten) => (p.art === 'titel' ? TITEL_H : p.art === 'abstand' ? ABSTAND : ZEILE_H)
+  | { art: 'link'; url: string }
+
+/** Kantenlänge des QR-Codes zum geteilten Plan (mm) */
+export const QR_GROESSE = 30
+/** Höhe des Knopfs „Shared Link“ unter dem QR-Code (mm) */
+const KNOPF_H = 5.5
+/** Block mit QR-Code und Link: Code, Knopf, Abstand */
+const LINK_H = 3 + QR_GROESSE + 2 + KNOPF_H + ABSTAND
+const hoehe = (p: Posten) => (p.art === 'titel' ? TITEL_H : p.art === 'abstand' ? ABSTAND : p.art === 'link' ? LINK_H : ZEILE_H)
 
 /** Abschnitt: Überschrift, Spaltenkopf, je Zeile im Schrank eine Gruppe mit ihren Geräten von links nach rechts */
 export function abschnitt(titel: string, zeilen: MappenZeile[], leer: string): Posten[] {
@@ -188,6 +197,50 @@ function haken(s: Svg, x: number, y: number) {
   s.pfad(`M ${x + 0.3} ${y + 3.1} L ${x + 1.5} ${y + 4.4} L ${x + 3.8} ${y + 1.5}`, { farbe: '#16a34a', breite: 0.55 })
 }
 
+/** Lange Texte an Wortgrenzen (bzw. hart) auf Zeilen der Breite w umbrechen */
+function zeilenUmbruch(t: string, g: number, w: number): string[] {
+  const out: string[] = []
+  let z = ''
+  for (const wort of t.split(' ')) {
+    const neu = z ? `${z} ${wort}` : wort
+    if (textBreite(neu, g) <= w || !z) z = neu
+    else { out.push(z); z = wort }
+    while (textBreite(z, g) > w && z.length > 1) {
+      let n = z.length
+      while (n > 1 && textBreite(z.slice(0, n), g) > w) n--
+      out.push(z.slice(0, n))
+      z = z.slice(n)
+    }
+  }
+  if (z) out.push(z)
+  return out
+}
+
+/** Geteilter Plan: Hinweis links, rechts QR-Code mit dem Knopf „Shared Link“ in derselben Breite darunter */
+function zeichneLink(s: Svg, x: number, y: number, w: number, url: string) {
+  const qx = x + w - QR_GROESSE
+  s.text(x, y + 6, 'Plan online', { groesse: 4, fett: true })
+  const tw = w - QR_GROESSE - 8
+  let yy = y + 12
+  for (const z of zeilenUmbruch('Diesen Plan gibt es auch online: QR-Code scannen oder auf „Shared Link“ klicken. Zum Ansehen ist kein Konto nötig.', 2.8, tw)) {
+    s.text(x, yy, z, { groesse: 2.8 })
+    yy += 4
+  }
+  yy += 1.5
+  for (const z of zeilenUmbruch(url, 2.3, tw)) {
+    s.text(x, yy, z, { groesse: 2.3, farbe: '#555' })
+    yy += 3.2
+  }
+  const inhalt = new Svg()
+  // Ruhezone (4 Module) liegt außen; oben etwas Luft, damit sie nicht in den Rahmen ragt
+  const qy = y + 3
+  zeichneQr(inhalt, qx, qy, QR_GROESSE, url)
+  const ky = qy + QR_GROESSE + 2
+  inhalt.rechteck(qx, ky, QR_GROESSE, KNOPF_H, { fuellung: '#e8f0fe', farbe: '#1a56db', breite: 0.3 })
+  inhalt.text(qx + QR_GROESSE / 2, ky + KNOPF_H / 2 + 1.1, 'Shared Link', { groesse: 3.2, fett: true, anker: 'middle', farbe: '#1a56db' })
+  verweis(s, url, inhalt, qx, qy, QR_GROESSE, QR_GROESSE + 2 + KNOPF_H)
+}
+
 function zeichneListe(s: Svg, x: number, y: number, w: number, posten: Posten[]) {
   const breiten = SPALTEN.map((c) => c.anteil * w)
   let yy = y
@@ -197,7 +250,9 @@ function zeichneListe(s: Svg, x: number, y: number, w: number, posten: Posten[])
     breiten.slice(0, -1).forEach((b) => { xx += b; s.linie(xx, tabStart, xx, bis, { breite: 0.2 }) })
   }
   for (const p of posten) {
-    if (p.art === 'titel') {
+    if (p.art === 'link') {
+      zeichneLink(s, x, yy, w, p.url)
+    } else if (p.art === 'titel') {
       s.text(x, yy + 6, p.text, { groesse: 4, fett: true })
     } else if (p.art === 'kopf') {
       s.rechteck(x, yy, w, ZEILE_H, { breite: 0.35, fuellung: '#eef2f6' })
@@ -232,7 +287,8 @@ function listenSeiten(p: Projekt, s: Schrank, l: MappenListen, vorlage: Vorlage,
   const v = hochformat(vorlage)
   const frei = v.breite === 0
   const fl = frei ? { x: 5, y: 5, w: 170, h: Infinity } : zeichenflaeche(v)
-  const posten = abschnitt(`Bedienbare Geräte im Verteilerfeld – ${schrankTitel(s)}`, l.verteiler, 'Keine bedienbaren Geräte im Verteilerfeld eingebaut.')
+  const posten: Posten[] = p.gist ? [{ art: 'link', url: p.gist }] : []
+  posten.push(...abschnitt(`Bedienbare Geräte im Verteilerfeld – ${schrankTitel(s)}`, l.verteiler, 'Keine bedienbaren Geräte im Verteilerfeld eingebaut.'))
   if (s.art === 'zaehlerschrank') posten.push({ art: 'abstand' }, ...abschnitt(`Geräte im Zählerfeld – ${schrankTitel(s)}`, l.zaehler, 'Keine Geräte im Zählerfeld eingebaut.'))
   return umbrechen(posten, fl.h).map((seite) => (nr: number, gesamt: number) =>
     blatt(p, v, `Geräteliste ${schrankTitel(s)}`, nr, gesamt, logo, fl.w, seite.reduce((a, x) => a + hoehe(x), 0), (svg) => zeichneListe(svg, fl.x, fl.y, fl.w, seite)))
