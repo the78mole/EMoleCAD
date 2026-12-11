@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { analysiere } from '../model/analyse'
 import { aktualisieren, entfernen, neuNummerieren } from '../model/ops'
-import { einbauGeraete, einbaureihenfolge, komponentenMap, planId, schrankMeldungen, teBreite } from '../model/schrank'
+import { einbauGeraete, einbaureihenfolge, fundort, komponentenMap, planId, schrankMeldungen, teBreite } from '../model/schrank'
 import { parseYaml } from '../model/yaml'
 import { mappenListen } from '../schematic/mappe'
 import { schrankOrte, zeichnePlan } from '../schematic/render'
@@ -41,8 +41,8 @@ describe('Einzel-LS (ein Abgang, je Pol ein Gerät)', () => {
     expect(['FC2.1', 'FC2.2', 'FC2.3'].map((id) => [ks.get(id)?.phase, teBreite(ks.get(id)!), ks.get(id)?.name])).toEqual([
       ['L1', 1, 'Herd L1'], ['L2', 1, 'Herd L2'], ['L3', 1, 'Herd L3'],
     ])
-    expect(einbauGeraete(p).map((k) => k.id)).toContain('FC2.2')
-    expect(einbauGeraete(p).map((k) => k.id)).not.toContain('FC2')
+    expect(einbauGeraete(p).map((k) => k.id).filter((id) => id.startsWith('FC2'))).toEqual(['FC2.1', 'FC2.2', 'FC2.3'])
+    expect(fundort(p, 'FC2')?.eintrag.id).toBe('FC2.1')
     expect(planId(ks, 'FC2.3')).toBe('FC2')
     expect(planId(ks, 'FC3')).toBe('FC3')
   })
@@ -66,15 +66,49 @@ describe('Einzel-LS (ein Abgang, je Pol ein Gerät)', () => {
     const fc2 = p.komponenten.find((k) => k.id === 'FC2')!
     const um = aktualisieren(p, 'FC2', { ...fc2, id: 'FC7' })
     expect(um.schraenke![0].belegung!.map((e) => e.id)).toEqual(['FB1', 'FC7.1', 'FC7.2', 'FC3', 'FC7.3'])
-    expect(entfernen(p, ['FC2']).schraenke![0].belegung!.map((e) => e.id)).toEqual(['FB1', 'FC3'])
+    expect(um.komponenten.map((k) => k.id)).toContain('FC7')
+    expect(um.komponenten.map((k) => k.id)).not.toContain('FC2')
+    expect(um.komponenten.find((k) => k.id === 'EB1')!.quelle).toBe('FC7')
+    const weg = entfernen(p, ['FC2'])
+    expect(weg.schraenke![0].belegung!.map((e) => e.id)).toEqual(['FB1', 'FC3'])
+    expect(weg.komponenten.map((k) => k.id)).not.toContain('FC2')
   })
 
   it('Neu nummerieren in Einbaureihenfolge zählt den Einzel-LS am ersten Pol', () => {
     expect(einbaureihenfolge(p)).toEqual(['FB1', 'FC2', 'FC3'])
+    // Herd zuerst: FC2 wird FC1 (Pole FC1.1–FC1.3), FC3 wird FC2
+    const n = neuNummerieren(p, einbaureihenfolge(p))
+    expect(n.komponenten.filter((k) => k.typ === 'ls').map((k) => [k.id, k.name])).toEqual([['FC1', 'Herd'], ['FC2', 'Steckdosen']])
+    expect(n.schraenke![0].belegung!.map((e) => e.id)).toEqual(['FB1', 'FC1.1', 'FC1.2', 'FC2', 'FC1.3'])
+    // FC3 vor den ersten Pol gesetzt: dann bekommt FC3 die 1
     const tausch = { ...p, schraenke: p.schraenke!.map((s) => ({ ...s, belegung: s.belegung!.map((e) => (e.id === 'FC3' ? { ...e, ort: '2:1:5' } : e)) })) }
-    const n = neuNummerieren(tausch, einbaureihenfolge(tausch))
-    expect(n.komponenten.find((k) => k.name === 'Herd' && k.typ === 'ls')!.id).toBe('FC2')
-    expect(n.schraenke![0].belegung!.filter((e) => e.id?.startsWith('FC2.')).length).toBe(3)
+    expect(einbaureihenfolge(tausch)).toEqual(['FB1', 'FC3', 'FC2'])
+    expect(neuNummerieren(tausch, einbaureihenfolge(tausch)).komponenten.filter((k) => k.typ === 'ls').map((k) => [k.id, k.name])).toEqual([['FC2', 'Herd'], ['FC1', 'Steckdosen']])
+    expect(schrankMeldungen(n)).toEqual([])
+  })
+
+  it('Haken setzen und entfernen stellt die Belegung um', () => {
+    const fc2 = p.komponenten.find((k) => k.id === 'FC2')!
+    // FC3 aus dem Weg, damit der 3-polige LS auf FC2.1 bis 3 TE Platz hat
+    const q = { ...p, schraenke: p.schraenke!.map((s) => ({ ...s, belegung: s.belegung!.map((e) => (e.id === 'FC3' ? { ...e, ort: '2:4:1' } : e)) })) }
+    const aus = aktualisieren(q, 'FC2', { ...fc2, params: { charakteristik: 'B', nennstrom: 16 } })
+    expect(aus.schraenke![0].belegung!.filter((e) => e.id?.startsWith('FC2')).map((e) => [e.ort, e.id])).toEqual([['2:2:1', 'FC2']])
+    expect(schrankMeldungen(aus).map((m) => m.text)).toEqual([])
+    const wieder = aktualisieren(aus, 'FC2', fc2)
+    expect(wieder.schraenke![0].belegung!.filter((e) => e.id?.startsWith('FC2')).map((e) => [e.ort, e.id])).toEqual([['2:2:1', 'FC2.1'], ['2:2:2', 'FC2.2'], ['2:2:3', 'FC2.3']])
+  })
+
+  it('Pole sind immer 1 TE, echte Komponenten mit gleicher ID gehen vor', () => {
+    const fc2 = p.komponenten.find((k) => k.id === 'FC2')!
+    const breit = aktualisieren(p, 'FC2', { ...fc2, params: { ...fc2.params, te: 3 } })
+    expect(teBreite(komponentenMap(breit).get('FC2.1')!)).toBe(1)
+    const echt = { ...p, komponenten: [...p.komponenten, { id: 'FC2.1', typ: 'ls', quelle: 'FB1' }] }
+    const ks = komponentenMap(echt)
+    expect(ks.get('FC2.1')!.name).toBeUndefined()
+    expect(planId(ks, 'FC2.1')).toBe('FC2.1')
+    expect(planId(ks, 'FC2.2')).toBe('FC2')
+    expect(einbauGeraete(echt).filter((k) => k.id === 'FC2.1')).toHaveLength(1)
+    expect(entfernen(echt, ['FC2']).schraenke![0].belegung!.map((e) => e.id)).toEqual(['FB1', 'FC2.1', 'FC3'])
   })
 
   it('Plan: Schrankrahmen über die Pole, Einzelkennzeichen und keine Wirkverbindung', () => {

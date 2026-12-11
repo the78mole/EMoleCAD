@@ -323,10 +323,19 @@ export const istEinzelLs = (k: Komponente): boolean => k.typ === 'ls' && k.param
 
 const PHASEN = ['L1', 'L2', 'L3'] as const
 
+/** Erzeugte Einzelpole (zur Unterscheidung von echten Komponenten mit gleicher ID) */
+const POLE = new WeakSet<Komponente>()
+
 /** Die Einzelpole eines Einzel-LS als eigene Geräte (je 1 TE, Phase L1–L3), sonst leer */
 export function einzelPole(k: Komponente): Komponente[] {
   if (!istEinzelLs(k)) return []
-  return PHASEN.map((ph, i) => ({ ...k, id: `${k.id}.${i + 1}`, pole: 1 as const, phase: ph, name: `${k.name ?? ''} ${ph}`.trim(), params: { ...k.params, einzeln: false } }))
+  return PHASEN.map((ph, i) => {
+    // Breite aus der Zeit als 3-poliger LS gilt nicht für die Pole: je 1 TE
+    const { te: _te, ...params } = k.params ?? {}
+    const pol: Komponente = { ...k, id: `${k.id}.${i + 1}`, pole: 1, phase: ph, name: `${k.name ?? ''} ${ph}`.trim(), params: { ...params, einzeln: false } }
+    POLE.add(pol)
+    return pol
+  })
 }
 
 /** Kennzeichen eines Einzelpols ("FC2.1") zerlegen */
@@ -337,16 +346,56 @@ export function polTeile(id: string): { basis: string; pol: number } | undefined
 
 /** Komponente im Plan zu einem Gerät im Schrank: bei Einzelpolen der Einzel-LS, sonst die ID selbst */
 export function planId(ks: Komponenten, id: string): string {
+  const k = ks.get(id)
   const t = polTeile(id)
-  const basis = t && ks.get(t.basis)
-  return basis && istEinzelLs(basis) ? basis.id : id
+  return k && POLE.has(k) && t ? t.basis : id
+}
+
+/** Einzel-LS, zu dem die ID als Einzelpol gehört (nicht, wenn es eine echte Komponente mit dieser ID gibt) */
+export function einzelLsVon(p: Projekt, id: string): Komponente | undefined {
+  const t = polTeile(id)
+  if (!t || p.komponenten.some((k) => k.id === id)) return undefined
+  const k = p.komponenten.find((x) => x.id === t.basis)
+  return k && istEinzelLs(k) ? k : undefined
 }
 
 /** Einbaubare Geräte des Projekts: Einzel-LS als ihre Einzelpole */
-export const einbauGeraete = (p: Projekt): Komponente[] => p.komponenten.flatMap((k) => (istEinzelLs(k) ? einzelPole(k) : [k]))
+export const einbauGeraete = (p: Projekt): Komponente[] => {
+  const echt = new Set(p.komponenten.map((k) => k.id))
+  return p.komponenten.flatMap((k) => (istEinzelLs(k) ? einzelPole(k).filter((x) => !echt.has(x.id)) : [k]))
+}
 
-/** Geräte nach ID, einschließlich der Einzelpole von Einzel-LS (FC2.1 …) */
-export const komponentenMap = (p: Projekt): Komponenten => new Map(p.komponenten.flatMap((k) => [k, ...einzelPole(k)]).map((k) => [k.id, k]))
+/** Geräte nach ID, einschließlich der Einzelpole von Einzel-LS (FC2.1 …); echte Komponenten gehen vor */
+export const komponentenMap = (p: Projekt): Komponenten => {
+  const m: Komponenten = new Map(p.komponenten.map((k) => [k.id, k]))
+  for (const k of p.komponenten) for (const x of einzelPole(k)) if (!m.has(x.id)) m.set(x.id, x)
+  return m
+}
+
+/** Belegung anpassen, wenn ein LS zum Einzel-LS wird oder es nicht mehr ist:
+ *  FC2 → FC2.1–FC2.3 auf den drei TE ab seinem Platz bzw. die Pole → FC2 am Platz des ersten Pols */
+export function einzelUmbauen(p: Projekt, alt: Komponente, neu: Komponente): Projekt {
+  const war = istEinzelLs(alt), ist = istEinzelLs(neu)
+  if (war === ist || !p.schraenke) return p
+  const ids = einzelPole(war ? alt : neu).map((x) => x.id)
+  const schraenke = p.schraenke.map((s) => {
+    if (!s.belegung?.some((e) => e.id === neu.id || (e.id && ids.includes(e.id)))) return s
+    let belegung: Belegung[]
+    if (ist) {
+      belegung = s.belegung.flatMap((e) => {
+        if (e.id !== neu.id) return [e]
+        const o = ortLesen(e.ort)
+        if (!o) return [e]
+        return ids.map((id, i) => (e.mm !== undefined ? { ...e, id, mm: e.mm + i * TE } : { ...e, id, ort: `${o.seg}:${o.zeile}:${o.teil + i}` }))
+      })
+    } else {
+      const erster = sortierteBelegung(s).find((e) => e.id && ids.includes(e.id))
+      belegung = s.belegung.flatMap((e) => (!e.id || !ids.includes(e.id) ? [e] : e === erster ? [{ ...e, id: neu.id }] : []))
+    }
+    return { ...s, belegung }
+  })
+  return { ...p, schraenke }
+}
 
 /** Lage (mm ab Reihenanfang) und Breite (mm) eines Eintrags */
 export function lageMm(e: Belegung, o: Ort): number {
@@ -370,6 +419,12 @@ export function fundort(p: Projekt, id: string): { schrank: Schrank; eintrag: Be
     if (eintrag.id !== id) continue
     const ort = ortLesen(eintrag.ort)
     if (ort && ortGueltig(schrank, ort)) return { schrank, eintrag, ort }
+  }
+  // Einzel-LS: Ort seines ersten eingebauten Pols
+  const k = p.komponenten.find((x) => x.id === id)
+  if (k && istEinzelLs(k)) for (const x of einzelPole(k)) {
+    const f = fundort(p, x.id)
+    if (f) return f
   }
   return undefined
 }
@@ -644,7 +699,8 @@ export function einbauPraefixe(p: Projekt): Map<string, string> {
   const ks = komponentenMap(p)
   const out = new Map<string, string>()
   for (const s of [...(p.schraenke ?? [])].sort((a, b) => a.nr - b.nr)) {
-    for (const e of s.belegung ?? []) {
+    // Einbaureihenfolge: bei Einzel-LS zählt der erste Pol
+    for (const e of sortierteBelegung(s)) {
       const k = e.id ? ks.get(e.id) : undefined
       const o = ortLesen(e.ort)
       if (!k || !o || out.has(planId(ks, k.id))) continue

@@ -3,7 +3,7 @@ import { TYPEN, kennbuchstaben, standardPole, typDef } from '../model/library'
 import { aktualisieren, neuNummerieren } from '../model/ops'
 import {
   TE, aufZaehlerplatz, mitVerteilerbloecken, ausbauen, bauform, beschriftungEntfernen, beschriftungSetzen, bloecke, brauchtAdapter, breiteMm, einbauParams,
-  einbauGeraete, einbauStandard, einbaubar, einbauen, einrasten, einbaureihenfolge, fundort, klemmenMass, komponentenMap, lageMm, mitAdapter, planId,
+  einbauGeraete, einbauStandard, einzelPole, einbaubar, einbauen, einrasten, einbaureihenfolge, fundort, klemmenMass, komponentenMap, lageMm, mitAdapter, planId,
   neuerSchrank, ortLesen, platzMass, platzNutzbreite, PLATZ_RAND, FELD_RAND, luftMm, PRAEFIX_STANDARD, praefixVon, ortText, ortVoll, pruefen, segmentVerschieben, teBreite, teJeReihe, teilVonMm, umbauen, zeilen, type Ort, type Zeile,
 } from '../model/schrank'
 import { NAR_ARTEN, type NarArt } from '../model/types'
@@ -595,10 +595,13 @@ function SchrankDialog({ projekt, dialog, schrank, onSchliessen, onAendern }: {
     if (!neu.name) delete neu.name
     if (!neu.params) delete neu.params
     const p = aktualisieren(projekt, k.id, neu)
-    const f = fundort(p, neuId)
-    if (f) {
-      const grund = pruefen(f.schrank, komponentenMap(p), f.ort, { id: neuId, mm: f.eintrag.mm })
-      if (grund) { setFehler(`Passt am Einbauort nicht: ${grund}. Erst verschieben oder ausbauen.`); return }
+    // eingebaute Geräte (bei Einzel-LS jeder Pol) müssen am Einbauort weiter passen
+    const ksNeu = komponentenMap(p)
+    for (const gid of [neuId, ...einzelPole(neu).map((x) => x.id)]) {
+      const f = fundort(p, gid)
+      if (!f || f.eintrag.id !== gid) continue
+      const grund = pruefen(f.schrank, ksNeu, f.ort, { id: gid, mm: f.eintrag.mm })
+      if (grund) { setFehler(`${gid} passt am Einbauort nicht: ${grund}. Erst verschieben oder ausbauen.`); return }
     }
     onAendern(p, `${neuId !== k.id ? `${k.id} heißt jetzt ${neuId}. ` : ''}Eigenschaften übernommen`)
   }
