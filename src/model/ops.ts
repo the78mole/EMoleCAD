@@ -167,7 +167,8 @@ function festNummer(id: string, vor: string): { sch: string; nr: number } | unde
 /** Betriebsmittelkennzeichen je Kennbuchstabe neu vergeben: von links nach rechts in Baumreihenfolge
  *  (wie im grafischen Editor angeordnet), Einspeisung zuerst. Mit `vorne` kommen diese Geräte in der
  *  angegebenen Reihenfolge zuerst dran (z. B. Einbaureihenfolge im Schrank); ein festgeschriebenes Kennzeichen
- *  darunter setzt die Zählung seiner Kennbuchstaben fort (FC101 fest → das nächste wird FC102).
+ *  darunter setzt die Zählung seiner Kennbuchstaben fort (FC101 fest → das nächste wird FC102), außer mit
+ *  `fest: 'aussparen'`: dann wird nur diese Nummer übersprungen (FC100 fest, die übrigen FC1, FC2 …).
  *  `praefix` setzt je Gerät ein Präfix vor die Nummer (Sammelschiene "0" → FC01, FA01); jedes Präfix
  *  hat je Kennbuchstabe eine eigene Zählung. Standard: Präfixe aus der Schrankbelegung (einbauPraefixe). */
 export function neuNummerieren(p: Projekt, vorne: string[] = [], praefix: Map<string, string> = einbauPraefixe(p)): Projekt {
@@ -198,7 +199,7 @@ export function neuNummerieren(p: Projekt, vorne: string[] = [], praefix: Map<st
         neu.set(k.id, k.id)
         // In Einbaureihenfolge: ein festgeschriebenes Kennzeichen (z. B. FC101 als erster LS der zweiten Reihe)
         // setzt die Zählung fort, damit davor Nummern für Reserveplätze frei bleiben.
-        const m = zuerst.has(k.id) ? festNummer(k.id, praefix.get(k.id) ?? '') : undefined
+        const m = zuerst.has(k.id) && k.fest !== 'aussparen' ? festNummer(k.id, praefix.get(k.id) ?? '') : undefined
         if (m) zaehler[m.sch] = Math.max(zaehler[m.sch] ?? 0, m.nr)
         continue
       }

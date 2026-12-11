@@ -79,6 +79,14 @@ export function Eigenschaften({ projekt, analyse, id, onAendern, onProjekt, onLo
         <input type="checkbox" checked={!!k.fest} onChange={(e) => setze({ fest: e.target.checked || undefined })} />
         ID festschreiben
       </label>
+      {k.fest && (
+        <label title="Gilt für „Neu nummerieren (Einbaureihenfolge)“: Fortfahren zählt nach dieser ID weiter (FC101 → FC102), nur aussparen überspringt sie nur">Bei Neu nummerieren
+          <select value={k.fest === 'aussparen' ? 'aussparen' : 'fort'} onChange={(e) => setze({ fest: e.target.value === 'aussparen' ? 'aussparen' : true })}>
+            <option value="fort">Nummerierung fährt danach fort</option>
+            <option value="aussparen">nur aussparen</option>
+          </select>
+        </label>
+      )}
       <label>Bezeichnung
         <input value={k.name ?? ''} placeholder={def.label} onChange={(e) => setze({ name: e.target.value || undefined })} />
       </label>

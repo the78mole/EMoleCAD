@@ -277,6 +277,27 @@ schraenke:
     expect(ortLesen(fundort(n, 'FC102')!.eintrag.ort)).toEqual({ seg: 3, zeile: 2, teil: 2 })
     expect(n.komponenten.some((k) => k.id === 'FC01' && k.typ === 'sls')).toBe(true)
   })
+  it('spart ein festgeschriebenes Kennzeichen mit fest: aussparen nur aus', () => {
+    const p = parseYaml(YAML)
+    let q = einbauen(p, 1, 'FC3', { seg: 3, zeile: 1, teil: 5 })
+    q = einbauen(q, 1, 'FC2', { seg: 3, zeile: 1, teil: 6 })
+    // erster LS fest auf FC100 (z. B. Wechselrichter), der zweite soll trotzdem FC1 werden
+    q = aktualisieren(q, 'FC3', { ...q.komponenten.find((k) => k.id === 'FC3')!, id: 'FC100', fest: 'aussparen' })
+    const n = neuNummerieren(q, einbaureihenfolge(q))
+    expect(ortLesen(fundort(n, 'FC100')!.eintrag.ort)).toEqual({ seg: 3, zeile: 1, teil: 5 })
+    expect(ortLesen(fundort(n, 'FC1')!.eintrag.ort)).toEqual({ seg: 3, zeile: 1, teil: 6 })
+    // kollidiert die Nummer, wird sie übersprungen: der zweite LS fest als FC1, der erste wird dann FC2
+    let r = aktualisieren(n, 'FC100', { ...n.komponenten.find((k) => k.id === 'FC100')!, fest: undefined })
+    r = aktualisieren(r, 'FC1', { ...r.komponenten.find((k) => k.id === 'FC1')!, fest: 'aussparen' })
+    const m = neuNummerieren(r, einbaureihenfolge(r))
+    expect(ortLesen(fundort(m, 'FC2')!.eintrag.ort)).toEqual({ seg: 3, zeile: 1, teil: 5 })
+    expect(ortLesen(fundort(m, 'FC1')!.eintrag.ort)).toEqual({ seg: 3, zeile: 1, teil: 6 })
+    // YAML: fest: aussparen bleibt erhalten, fest: true wie bisher, andere Werte sind ein Fehler
+    expect(parseYaml(toYaml(n)).komponenten.find((k) => k.id === 'FC100')!.fest).toBe('aussparen')
+    expect(toYaml(n)).toMatch(/fest: aussparen/)
+    expect(parseYaml(YAML.replace('{ id: FC1, typ: sls, quelle: XD1 }', '{ id: FC1, typ: sls, quelle: XD1, fest: true }')).komponenten[1].fest).toBe(true)
+    expect(() => parseYaml(YAML.replace('{ id: FC1, typ: sls, quelle: XD1 }', '{ id: FC1, typ: sls, quelle: XD1, fest: weiter }'))).toThrow(/aussparen/)
+  })
   it('meldet unbekannte Geräte, ungültige Plätze und Überlappungen', () => {
     const p = parseYaml(YAML.replace('{ ort: "3:4:1", id: XD3 }', '{ ort: "9:1:1", id: XD3 }').replace('{ ort: "1:4:1", id: PG1 }', '{ ort: "1:4:1", id: PG9 }'))
     const m = schrankMeldungen(p).map((x) => x.text)
