@@ -236,6 +236,7 @@ export const BIBLIOTHEK: TypDef[] = [
     params: [
       { key: 'charakteristik', label: 'Charakteristik', art: 'auswahl', optionen: ['B', 'C', 'D'], standard: 'B' },
       { key: 'nennstrom', label: 'Nennstrom', art: 'zahl', einheit: 'A', standard: 16 },
+      { key: 'einzeln', label: 'Als Einzel-LS je Pol (nur 3-polig)', art: 'bool' },
     ],
     kurz: (p) => `${n(p.charakteristik)}${n(p.nennstrom)}`,
   },

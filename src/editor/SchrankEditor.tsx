@@ -3,7 +3,7 @@ import { TYPEN, kennbuchstaben, standardPole, typDef } from '../model/library'
 import { aktualisieren, neuNummerieren } from '../model/ops'
 import {
   TE, aufZaehlerplatz, mitVerteilerbloecken, ausbauen, bauform, beschriftungEntfernen, beschriftungSetzen, bloecke, brauchtAdapter, breiteMm, einbauParams,
-  einbauStandard, einbaubar, einbauen, einrasten, einbaureihenfolge, fundort, klemmenMass, komponentenMap, lageMm, mitAdapter,
+  einbauGeraete, einbauStandard, einzelPole, einbaubar, einbauen, einrasten, einbaureihenfolge, fundort, klemmenMass, komponentenMap, lageMm, mitAdapter, planId,
   neuerSchrank, ortLesen, platzMass, platzNutzbreite, PLATZ_RAND, FELD_RAND, luftMm, PRAEFIX_STANDARD, praefixVon, ortText, ortVoll, pruefen, segmentVerschieben, teBreite, teJeReihe, teilVonMm, umbauen, zeilen, type Ort, type Zeile,
 } from '../model/schrank'
 import { NAR_ARTEN, type NarArt } from '../model/types'
@@ -96,8 +96,10 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
 
   const teN = teJeReihe(schrank)
   const nr = schrank.nr
-  const frei = projekt.komponenten.filter((k) => einbaubar(k) && !fundort(projekt, k.id))
-  const verbaut = projekt.komponenten.filter((k) => einbaubar(k)).length - frei.length
+  // Einzel-LS erscheinen als ihre Einzelpole (FC2.1 …), die getrennt eingebaut werden
+  const geraete = einbauGeraete(projekt).filter(einbaubar)
+  const frei = geraete.filter((k) => !fundort(projekt, k.id))
+  const verbaut = geraete.length - frei.length
 
   // ---------- Schränke ----------
   const schrankNeu = (art: Schrank['art']) => {
@@ -550,7 +552,10 @@ export function SchrankEditor({ projekt, onChange }: { projekt: Projekt; onChang
 function SchrankDialog({ projekt, dialog, schrank, onSchliessen, onAendern }: {
   projekt: Projekt; dialog: Dialog; schrank: Schrank; onSchliessen: () => void; onAendern: (p: Projekt, msg: string) => void
 }) {
-  const k = dialog.art === 'geraet' ? projekt.komponenten.find((x) => x.id === dialog.id) : undefined
+  // Einzelpol (FC2.1): bearbeitet wird der Einzel-LS FC2
+  const kid = dialog.art === 'geraet' ? planId(komponentenMap(projekt), dialog.id) : undefined
+  const pol = dialog.art === 'geraet' && kid !== dialog.id ? dialog.id : undefined
+  const k = kid ? projekt.komponenten.find((x) => x.id === kid) : undefined
   const [id, setId] = useState(k?.id ?? '')
   const [name, setName] = useState(k?.name ?? '')
   const [fest, setFest] = useState(!!k?.fest)
@@ -590,15 +595,18 @@ function SchrankDialog({ projekt, dialog, schrank, onSchliessen, onAendern }: {
     if (!neu.name) delete neu.name
     if (!neu.params) delete neu.params
     const p = aktualisieren(projekt, k.id, neu)
-    const f = fundort(p, neuId)
-    if (f) {
-      const grund = pruefen(f.schrank, komponentenMap(p), f.ort, { id: neuId, mm: f.eintrag.mm })
-      if (grund) { setFehler(`Passt am Einbauort nicht: ${grund}. Erst verschieben oder ausbauen.`); return }
+    // eingebaute Geräte (bei Einzel-LS jeder Pol) müssen am Einbauort weiter passen
+    const ksNeu = komponentenMap(p)
+    for (const gid of [neuId, ...einzelPole(neu).map((x) => x.id)]) {
+      const f = fundort(p, gid)
+      if (!f || f.eintrag.id !== gid) continue
+      const grund = pruefen(f.schrank, ksNeu, f.ort, { id: gid, mm: f.eintrag.mm })
+      if (grund) { setFehler(`${gid} passt am Einbauort nicht: ${grund}. Erst verschieben oder ausbauen.`); return }
     }
     onAendern(p, `${neuId !== k.id ? `${k.id} heißt jetzt ${neuId}. ` : ''}Eigenschaften übernommen`)
   }
 
-  const fund = k ? fundort(projekt, k.id) : undefined
+  const fund = k ? fundort(projekt, pol ?? k.id) : undefined
   const vorschau: Komponente | undefined = k ? { ...k, params, pole: pole ? (Number(pole[0]) as 1 | 2 | 3 | 4) : undefined } : undefined
   return (
     <div className="dialog-hintergrund" onMouseDown={(e) => { if (e.target === e.currentTarget) onSchliessen() }}>
@@ -609,7 +617,7 @@ function SchrankDialog({ projekt, dialog, schrank, onSchliessen, onAendern }: {
           <label><span>Text</span><input autoFocus value={text} onChange={(e) => setText(e.target.value)} /></label>
           <label><span>Breite (TE)</span><input type="number" min={1} max={48} value={breite} onChange={(e) => setBreite(Number(e.target.value))} /></label>
         </> : k && vorschau && <>
-          <h3>{k.id} · {typDef(k.typ).label}</h3>
+          <h3>{pol ? `${pol} · Einzelpol von ${k.id}` : `${k.id} · ${typDef(k.typ).label}`}</h3>
           <div className="leise">{fund ? `Einbauort ${ortVoll(fund.schrank, fund.ort)}${brauchtAdapter(fund.schrank, fund.eintrag, komponentenMap(projekt)) ? ' · mit Sammelschienenadapter' : ''}` : 'nicht eingebaut'}</div>
           <label><span>Kennzeichen</span><input autoFocus value={id} onChange={(e) => { setId(e.target.value); if (e.target.value.trim() !== k.id) setFest(true) }} placeholder={kennbuchstaben(k.typ, k.params) + '1'} /></label>
           <label className="check" title="Neu nummerieren lässt das Kennzeichen stehen; die Zählung läuft danach mit der nächsten Nummer weiter (z. B. FC101 → FC102)"><input type="checkbox" checked={fest} onChange={(e) => setFest(e.target.checked)} /> Kennzeichen festschreiben (Nummerierung fährt danach fort)</label>

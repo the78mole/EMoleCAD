@@ -1,7 +1,7 @@
 {
   "name": "emolecad",
   "displayName": "EMoleCAD",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Create, edit and check EMoleCAD projects (YAML) for single-line and multi-line electrical schematics: service connection, meter cabinet, PV, storage, wallbox, heat pump, circuits and cabinets.",
   "author": {
     "name": "the78mole",
