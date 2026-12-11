@@ -1,7 +1,7 @@
 import type { Analyse, Knoten, LeiterName } from '../model/analyse'
 import { anschluesse, klemmenText, standardParams, standardPole, type SymbolArt } from '../model/library'
 import { NETZFORMEN, type Datenverbindung, type Leitungstyp, type Netzform, type PaVerbindung, type Projekt, type Schrank } from '../model/types'
-import { EINBAU_TYPEN, ortGueltig, ortLesen } from '../model/schrank'
+import { EINBAU_TYPEN, istEinzelLs, ortGueltig, ortLesen, polTeile } from '../model/schrank'
 import { Svg, textBreite } from './svg'
 
 export type Modus = 'einpolig' | 'allpolig'
@@ -831,7 +831,9 @@ export function schrankOrte(schraenke?: Schrank[]): Map<string, string> {
   const m = new Map<string, string>()
   for (const s of schraenke ?? []) for (const e of s.belegung ?? []) {
     const o = ortLesen(e.ort)
-    if (e.id && o && ortGueltig(s, o) && !m.has(e.id)) m.set(e.id, `+${s.nr}${s.name ? ' ' + s.name : ''}`)
+    if (!e.id || !o || !ortGueltig(s, o)) continue
+    // Einzelpole (FC2.1 …) gehören zum Einzel-LS FC2
+    for (const id of [e.id, polTeile(e.id)?.basis]) if (id && !m.has(id)) m.set(id, `+${s.nr}${s.name ? ' ' + s.name : ''}`)
   }
   return m
 }
@@ -1490,6 +1492,7 @@ function erde(svg: Svg, x: number, y: number, fa = '#000', oben = false) {
 /** Kurzbeschriftung aus den Parametern, bei geschaltetem N mit Polzahl (z. B. „63A 4-polig voreilend“) */
 function kurzText(n: Knoten): string {
   const kurz = n.def.kurz?.(n.k.params ?? {}) ?? ''
+  if (istEinzelLs(n.k)) return `3× ${kurz} 1-polig`
   if (!n.nGeschaltet) return kurz
   // eingestellte Polzahl des Geräts, auch wenn die Zuleitung nur einphasig ist
   const pole = n.k.pole ?? standardPole(n.def)
@@ -1951,7 +1954,10 @@ function symbolAllpolig(svg: Svg, l: Lage, cx: (l: Lage, le: LeiterName, liste?:
     const mitte = glieder.length ? glieder[glieder.length - 1] : { mitteX: b, mitteY: y0 + 5 }
     svg.pfad(`M ${ende} ${ey} H ${ende + 1.2} V ${mitte.mitteY}`, { strich: '0.8 0.6', breite: 0.25 })
   }
-  if (glieder.length > 1 || art === 'rcd' || art === 'rcbo') {
+  // Einzel-LS: getrennte 1-polige Geräte ohne Wirkverbindung, je Pol eigenes Kennzeichen
+  const einzeln = istEinzelLs(n.k) && glieder.length > 1
+  if (einzeln) n.leiter.filter(istPhase).forEach((le, i) => svg.text(cx(l, le) - 0.35, y1 + 0.6, `${n.bmk}.${i + 1}`, { groesse: 1.2, farbe: '#444', drehung: -90, anker: 'end' }))
+  if ((glieder.length > 1 && !einzeln) || art === 'rcd' || art === 'rcbo') {
     const ys = glieder.map((g) => g.mitteY)
     const ya = ys.length ? ys[0] : y0 + 7
     const xa = glieder.length ? glieder[0].mitteX : xmin
@@ -1966,7 +1972,7 @@ function beschriftung(svg: Svg, l: Lage, allp: boolean, cx: Cx, mitTabelle: bool
   const kurz = kurzText(n)
   // Bei Datenanschlüssen rechts oben (Einspeisekette) die Beschriftung darunter beginnen
   let y = l.symTop + 3.6 + (l.kette && datenAnschluesse ? 2.5 + datenAnschluesse * 1.6 : 0)
-  svg.text(rechts, y, n.bmk, { groesse: 2.4, fett: true })
+  svg.text(rechts, y, istEinzelLs(n.k) ? `${n.bmk}.1…3` : n.bmk, { groesse: 2.4, fett: true })
   y += 2.8
   if (kurz.trim()) {
     for (const zeile of umbrechen(kurz, 12)) {

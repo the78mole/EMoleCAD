@@ -1,6 +1,6 @@
 import { analysiere, naechsteId } from './analyse'
 import { kennbuchstaben, standardParams } from './library'
-import { einbauPraefixe } from './schrank'
+import { einbauPraefixe, polTeile } from './schrank'
 import type { Datenverbindung, Komponente, Leitungstyp, Projekt, Schrank } from './types'
 
 /** Reine Funktionen, die ein neues Projekt zurückgeben (unveränderlich). */
@@ -37,13 +37,15 @@ export function aktualisieren(p: Projekt, id: string, neu: Komponente): Projekt 
 
 export function entfernen(p: Projekt, ids: string[]): Projekt {
   const weg = new Set(ids)
+  // mit dem Einzel-LS auch seine eingebauten Pole (FC2.1 …)
+  const wegId = (id: string) => weg.has(id) || weg.has(polTeile(id)?.basis ?? '')
   const editor = { ...(p.editor ?? {}) }
   ids.forEach((i) => delete editor[i])
   return {
     ...p,
     editor,
     ...(p.schraenke ? { schraenke: p.schraenke.map((s) => {
-      const neu = s.belegung?.some((e) => e.id && weg.has(e.id)) ? { ...s, belegung: s.belegung.filter((e) => !e.id || !weg.has(e.id)) } : s
+      const neu = s.belegung?.some((e) => e.id && wegId(e.id)) ? { ...s, belegung: s.belegung.filter((e) => !e.id || !wegId(e.id)) } : s
       // gelöschte Unterverteilung: Zuordnung des Verteilers aufheben
       if (!neu.uv || !weg.has(neu.uv)) return neu
       const { uv: _, ...rest } = neu
@@ -142,7 +144,9 @@ export function istVorfahr(p: Projekt, vorfahr: string, id: string): boolean {
 /** Kennzeichen in der Schrankbelegung umbenennen */
 function belegungUmbenennen(schraenke: Schrank[] | undefined, m: (id: string) => string): Schrank[] | undefined {
   return schraenke?.map((s) => {
-    const neu = s.belegung ? { ...s, belegung: s.belegung.map((e) => (e.id ? { ...e, id: m(e.id) } : e)) } : s
+    // Einzelpole (FC2.1 …) folgen ihrem Einzel-LS
+    const mp = (id: string) => { const t = polTeile(id); return t && m(t.basis) !== t.basis ? `${m(t.basis)}.${t.pol}` : m(id) }
+    const neu = s.belegung ? { ...s, belegung: s.belegung.map((e) => (e.id ? { ...e, id: mp(e.id) } : e)) } : s
     return s.uv ? { ...neu, uv: m(s.uv) } : neu
   })
 }

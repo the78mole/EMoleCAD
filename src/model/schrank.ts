@@ -316,7 +316,37 @@ export function breiteMm(k: Komponente): number {
 // ---------- Belegung ----------
 
 export type Komponenten = Map<string, Komponente>
-export const komponentenMap = (p: Projekt): Komponenten => new Map(p.komponenten.map((k) => [k.id, k]))
+/** 3-poliger LS, der als drei 1-polige Einzel-LS ausgeführt ist (params.einzeln), z. B. E-Herd an 5G2,5
+ *  mit getrennten LS. Im Plan bleibt er ein Abgang; im Schrank wird jeder Pol als eigenes Gerät
+ *  <id>.1 … <id>.3 (L1–L3) eingebaut, auch an getrennten Plätzen. */
+export const istEinzelLs = (k: Komponente): boolean => k.typ === 'ls' && k.params?.einzeln === true && k.pole === 3
+
+const PHASEN = ['L1', 'L2', 'L3'] as const
+
+/** Die Einzelpole eines Einzel-LS als eigene Geräte (je 1 TE, Phase L1–L3), sonst leer */
+export function einzelPole(k: Komponente): Komponente[] {
+  if (!istEinzelLs(k)) return []
+  return PHASEN.map((ph, i) => ({ ...k, id: `${k.id}.${i + 1}`, pole: 1 as const, phase: ph, name: `${k.name ?? ''} ${ph}`.trim(), params: { ...k.params, einzeln: false } }))
+}
+
+/** Kennzeichen eines Einzelpols ("FC2.1") zerlegen */
+export function polTeile(id: string): { basis: string; pol: number } | undefined {
+  const m = /^(.+)\.([1-3])$/.exec(id)
+  return m ? { basis: m[1], pol: Number(m[2]) } : undefined
+}
+
+/** Komponente im Plan zu einem Gerät im Schrank: bei Einzelpolen der Einzel-LS, sonst die ID selbst */
+export function planId(ks: Komponenten, id: string): string {
+  const t = polTeile(id)
+  const basis = t && ks.get(t.basis)
+  return basis && istEinzelLs(basis) ? basis.id : id
+}
+
+/** Einbaubare Geräte des Projekts: Einzel-LS als ihre Einzelpole */
+export const einbauGeraete = (p: Projekt): Komponente[] => p.komponenten.flatMap((k) => (istEinzelLs(k) ? einzelPole(k) : [k]))
+
+/** Geräte nach ID, einschließlich der Einzelpole von Einzel-LS (FC2.1 …) */
+export const komponentenMap = (p: Projekt): Komponenten => new Map(p.komponenten.flatMap((k) => [k, ...einzelPole(k)]).map((k) => [k.id, k]))
 
 /** Lage (mm ab Reihenanfang) und Breite (mm) eines Eintrags */
 export function lageMm(e: Belegung, o: Ort): number {
@@ -355,6 +385,16 @@ export function schrankMeldungen(p: Projekt): { stufe: 'fehler' | 'warnung'; tex
     else if (k.typ !== 'unterverteilung') out.push({ stufe: 'warnung', text: `Schrank ${s.nr}: "${s.uv}" ist keine Unterverteilung`, id: s.uv })
     const auch = (p.schraenke ?? []).filter((t) => t !== s && t.uv === s.uv && t.nr < s.nr)
     if (auch.length) out.push({ stufe: 'warnung', text: `Schrank ${s.nr}: Unterverteilung "${s.uv}" gehört schon zu Schrank ${auch.map((t) => t.nr).join(', ')}`, id: s.uv })
+  }
+  // Einzel-LS: alle Pole einbauen, nicht den LS als Ganzes
+  const eingebaut = new Set((p.schraenke ?? []).flatMap((s) => (s.belegung ?? []).map((e) => e.id).filter(Boolean) as string[]))
+  for (const k of p.komponenten) {
+    if (k.typ === 'ls' && k.params?.einzeln === true && k.pole !== 3) out.push({ stufe: 'warnung', text: `${k.id}: Einzel-LS gibt es nur 3-polig (Polzahl auf 3 stellen oder Haken entfernen)`, id: k.id })
+    if (!istEinzelLs(k)) continue
+    if (eingebaut.has(k.id)) out.push({ stufe: 'warnung', text: `${k.id} ist als Einzel-LS ausgeführt: statt ${k.id} die Pole ${k.id}.1 bis ${k.id}.3 einbauen`, id: k.id })
+    const pole = einzelPole(k).map((x) => x.id)
+    const fehlt = pole.filter((x) => !eingebaut.has(x))
+    if (fehlt.length && fehlt.length < pole.length) out.push({ stufe: 'warnung', text: `${k.id}: Einzel-LS ${fehlt.join(', ')} nicht eingebaut`, id: k.id })
   }
   for (const s of p.schraenke ?? []) for (const e of s.belegung ?? []) {
     const wo = `Schrank ${s.nr}, ${ortVoll(s, e.ort)}`
@@ -577,7 +617,10 @@ export function einbaureihenfolge(p: Projekt): string[] {
   for (const s of [...(p.schraenke ?? [])].sort((a, b) => a.nr - b.nr)) {
     const liste = (s.belegung ?? []).filter((e) => e.id && ks.has(e.id)).map((e) => ({ e, o: ortLesen(e.ort)! })).filter((x) => x.o)
     liste.sort((a, b) => a.o.seg - b.o.seg || a.o.zeile - b.o.zeile || lageMm(a.e, a.o) - lageMm(b.e, b.o))
-    for (const x of liste) if (!out.includes(x.e.id!)) out.push(x.e.id!)
+    for (const x of liste) {
+      const id = planId(ks, x.e.id!)
+      if (!out.includes(id)) out.push(id)
+    }
   }
   return out
 }
@@ -604,14 +647,14 @@ export function einbauPraefixe(p: Projekt): Map<string, string> {
     for (const e of s.belegung ?? []) {
       const k = e.id ? ks.get(e.id) : undefined
       const o = ortLesen(e.ort)
-      if (!k || !o || out.has(k.id)) continue
+      if (!k || !o || out.has(planId(ks, k.id))) continue
       const f = s.felder[o.seg - 1]
       const z = f ? zeilen(f, s)[o.zeile - 1] : undefined
       if (!z) continue
       let pre = ''
       if (z.bereich === 'nar' || z.bereich === 'apz') pre = praefixVon(s, 'nar')
       else if (z.art === 'platz' && k.typ !== 'zaehler') pre = praefixVon(s, 'zaehlerplatz')
-      out.set(k.id, pre)
+      out.set(planId(ks, k.id), pre)
     }
   }
   return out
