@@ -1,4 +1,5 @@
 import type { Analyse, Knoten, LeiterName } from '../model/analyse'
+import { schalter, WIRK, type Ausloeser } from './schaltzeichen'
 import { anschluesse, klemmenText, standardParams, standardPole, type SymbolArt } from '../model/library'
 import { NETZFORMEN, type Datenverbindung, type Leitungstyp, type Netzform, type PaVerbindung, type Projekt, type Schrank } from '../model/types'
 import { EINBAU_TYPEN, istEinzelLs, ortGueltig, ortLesen, polTeile } from '../model/schrank'
@@ -1565,30 +1566,20 @@ function kurzText(n: Knoten): string {
   return `${kurz} ${pole}-polig${n.voreilend ? ' voreilend' : ''}`.trim()
 }
 
-function schalter(svg: Svg, x: number, y0: number, y1: number, o: { kreuz?: boolean; kreis?: boolean; farbe?: string; dx?: number; voreilend?: boolean; schuetz?: boolean }) {
-  const fa = o.farbe ?? '#000'
-  const ya = y0 + 3.5, yb = y1 - 3.5
-  const dx = o.dx ?? 2.6
-  svg.linie(x, y0, x, ya, { farbe: fa })
-  svg.linie(x, yb, x, y1, { farbe: fa })
-  svg.linie(x, yb, x - dx, ya + 0.6, { farbe: fa })
-  if (o.kreuz) {
-    svg.linie(x - 0.8, ya - 0.8, x + 0.8, ya + 0.8, { farbe: fa })
-    svg.linie(x - 0.8, ya + 0.8, x + 0.8, ya - 0.8, { farbe: fa })
-  }
-  if (o.kreis) svg.kreis(x, ya - 0.6, 0.6, { farbe: fa, fuellung: '#fff' })
-  // Schütz (IEC 60617 S00284): Halbkreis am festen Kontakt
-  if (o.schuetz) svg.pfad(`M ${x - 0.8} ${ya - 0.8} A 0.8 0.8 0 0 0 ${x + 0.8} ${ya - 0.8}`, { farbe: fa, breite: 0.3 })
-  if (o.voreilend) {
-    // Strich an der Spitze des Schaltstücks, senkrecht dazu in Richtung fester Kontakt
-    const ax = -dx, ay = ya + 0.6 - yb
-    const len = Math.hypot(ax, ay)
-    const ux = ax / len, uy = ay / len
-    const px = -uy, py = ux // senkrecht, zeigt Richtung fester Kontakt (nach rechts)
-    const tx = x - dx, ty = ya + 0.6
-    svg.linie(tx, ty, tx + px * 1.4, ty + py * 1.4, { farbe: fa, breite: 0.3 })
-  }
-  return { mitteX: x - dx / 2, mitteY: (ya + yb) / 2 }
+/** Auslöser je Schaltgerät (DIN EN 60617-7): LS thermisch + elektromagnetisch, SLS mit verzögertem
+ *  elektromagnetischem Auslöser, FI mit Fehlerstromauslöser */
+const AUSLOESER: Partial<Record<SymbolArt, Ausloeser[]>> = {
+  ls: ['magnetisch', 'thermisch'],
+  sls: ['magnetischVerz', 'thermisch'],
+  rcd: ['fehlerstrom'],
+  rcbo: ['fehlerstrom', 'magnetisch', 'thermisch'],
+}
+/** Kennzeichen am festen Kontakt: SLS mit Trennfunktion, Lasttrennschalter */
+const KONTAKT: Partial<Record<SymbolArt, 'trenn' | 'lasttrenn'>> = { sls: 'trenn', trenner: 'lasttrenn' }
+
+/** Sicherung mit Trennfunktion (D0-Trenner) als Sicherungstrennschalter */
+function sicherungsTrenner(n: Knoten): boolean {
+  return n.k.params?.bauform === 'D0-Trenner'
 }
 
 function sicherung(svg: Svg, x: number, y0: number, y1: number, fa = '#000') {
@@ -1827,14 +1818,11 @@ function symbolEinpolig(svg: Svg, l: Lage) {
       }
       break
     case 'sls':
-      schalter(svg, x, y0, y1, { kreuz: true })
-      svg.rechteck(x + 0.8, y0 + 5.4, 3.2, 2.4, { breite: 0.25 })
-      break
     case 'ls':
-      schalter(svg, x, y0, y1, { kreuz: true })
+      schalter(svg, x, y0, y1, { marke: KONTAKT[art], ausloeser: AUSLOESER[art] })
       break
     case 'trenner':
-      schalter(svg, x, y0, y1, { kreis: true })
+      schalter(svg, x, y0, y1, { marke: 'lasttrenn' })
       break
     case 'stromstoss':
     case 'treppenlicht': {
@@ -1846,7 +1834,7 @@ function symbolEinpolig(svg: Svg, l: Lage) {
       l.ersatzEin = umschalterSymbol(svg, [{ le: 'L1', x, fa: '#000', geschaltet: true }], y0, y1, umschalterOpt(l, false))
       break
     case 'schuetz': {
-      const m = schalter(svg, x, y0, y1, { schuetz: true })
+      const m = schalter(svg, x, y0, y1)
       if (n.k.params?.antrieb === 'Motor') motorAntrieb(svg, m.mitteX, m.mitteY)
       break
     }
@@ -1857,17 +1845,13 @@ function symbolEinpolig(svg: Svg, l: Lage) {
       break
     }
     case 'sicherung':
-      sicherung(svg, x, y0, y1)
+      if (sicherungsTrenner(n)) schalter(svg, x, y0, y1, { marke: 'trenn', sicherung: true })
+      else sicherung(svg, x, y0, y1)
       break
     case 'rcd':
-    case 'rcbo': {
-      const m = schalter(svg, x, y0, y1 - 3.5, { kreuz: art === 'rcbo' })
-      verbindung(y1 - 3.5, y1)
-      const ey = y1 - 2
-      svg.ellipse(x, ey, 2.4, 1.1)
-      svg.pfad(`M ${x + 2.4} ${ey} H ${x + 3.6} V ${m.mitteY} H ${m.mitteX}`, { strich: '0.8 0.6', breite: 0.25 })
+    case 'rcbo':
+      schalter(svg, x, y0, y1, { ausloeser: AUSLOESER[art] })
       break
-    }
     case 'schiene':
       verbindung(y0, y1)
       break
@@ -1930,6 +1914,8 @@ function symbolAllpolig(svg: Svg, l: Lage, cx: (l: Lage, le: LeiterName, liste?:
   const xmin = Math.min(...xs), xmax = Math.max(...xs)
   const durch = (le: LeiterName) => svg.linie(cx(l, le), y0, cx(l, le), y1, { farbe: farbe(le) })
   const glieder: { mitteX: number; mitteY: number }[] = []
+  const trennSicherung = art === 'sicherung' && sicherungsTrenner(n)
+  const einzelLs = istEinzelLs(n.k)
 
   if (!n.def.durchgang) {
     const bt = y0 + 1.5, h = 11
@@ -1979,11 +1965,15 @@ function symbolAllpolig(svg: Svg, l: Lage, cx: (l: Lage, le: LeiterName, liste?:
       durch(le)
       continue
     }
-    if (art === 'hak' || art === 'sicherung') sicherung(svg, xx, y0, y1, fa)
-    else if (art === 'rcd' || art === 'rcbo') {
-      glieder.push(schalter(svg, xx, y0, y1 - 3.5, { farbe: fa, kreuz: art === 'rcbo' && le !== 'N', dx: 2 }))
-      svg.linie(xx, y1 - 3.5, xx, y1, { farbe: fa })
-    } else glieder.push(schalter(svg, xx, y0, y1, { farbe: fa, kreuz: art === 'ls' || art === 'sls', kreis: art === 'trenner', schuetz: art === 'schuetz', dx: 2, voreilend: le === 'N' && !!n.voreilend }))
+    if (art === 'hak' || (art === 'sicherung' && !trennSicherung)) sicherung(svg, xx, y0, y1, fa)
+    else {
+      // Auslöser nur am ersten Pol, bei Einzel-LS an jedem Pol (eigene Geräte)
+      const mitAusloeser = !glieder.length || einzelLs
+      glieder.push(schalter(svg, xx, y0, y1, {
+        farbe: fa, dx: 2, k: einzelLs ? 0.6 : 0.85, marke: trennSicherung ? 'trenn' : KONTAKT[art], sicherung: trennSicherung,
+        ausloeser: mitAusloeser ? AUSLOESER[art] : undefined, voreilend: le === 'N' && !!n.voreilend,
+      }))
+    }
   }
 
   if (art === 'wandler') {
@@ -1998,7 +1988,7 @@ function symbolAllpolig(svg: Svg, l: Lage, cx: (l: Lage, le: LeiterName, liste?:
   if ((art === 'stromstoss' || art === 'treppenlicht') && glieder.length) {
     // gemeinsamer Antrieb aller Kontakte: Wirklinie durch alle Schaltstücke, Antrieb links
     const a = glieder[0], b = glieder[glieder.length - 1]
-    if (glieder.length > 1) svg.linie(a.mitteX, a.mitteY, b.mitteX, b.mitteY, { strich: '0.8 0.6', breite: 0.25 })
+    if (glieder.length > 1) svg.linie(a.mitteX, a.mitteY, b.mitteX, b.mitteY, WIRK)
     relaisAntrieb(svg, a.mitteX, a.mitteY, art)
   }
   if (art === 'zaehler' && halbindirekt(n)) {
@@ -2012,7 +2002,6 @@ function symbolAllpolig(svg: Svg, l: Lage, cx: (l: Lage, le: LeiterName, liste?:
     svg.rechteck(a, y0 + 2.5, b - a, 9)
     svg.text((a + b) / 2, y0 + 7.8, 'kWh', { groesse: 2.4, anker: 'middle', fett: true })
   }
-  if (art === 'sls') svg.text(xmin - 1.5, y0 + 7.6, 'SLS', { groesse: 1.6, anker: 'end' })
   if (art === 'klemme') {
     const ym = (y0 + y1) / 2
     svg.rechteck(xmin - 2.5, ym - 3, xmax - xmin + 5, 6, { fuellung: 'none' })
@@ -2024,24 +2013,12 @@ function symbolAllpolig(svg: Svg, l: Lage, cx: (l: Lage, le: LeiterName, liste?:
   if (art === 'hak') {
     svg.rechteck(xmin - 2.5, y0 + 1, xmax - xmin + 5, y1 - y0 - 2, { strich: '1 0.8', fuellung: 'none', breite: 0.25 })
   }
-  if (art === 'rcd' || art === 'rcbo') {
-    const zs = n.leiter.filter(geschaltet).map((le) => cx(l, le))
-    const a = Math.min(...zs), b = Math.max(...zs)
-    const ey = y1 - 2
-    svg.ellipse((a + b) / 2, ey, (b - a) / 2 + 2, 1.1)
-    const ende = b + 2
-    const mitte = glieder.length ? glieder[glieder.length - 1] : { mitteX: b, mitteY: y0 + 5 }
-    svg.pfad(`M ${ende} ${ey} H ${ende + 1.2} V ${mitte.mitteY}`, { strich: '0.8 0.6', breite: 0.25 })
-  }
   // Einzel-LS: getrennte 1-polige Geräte ohne Wirkverbindung, je Pol eigenes Kennzeichen
   const einzeln = istEinzelLs(n.k) && glieder.length > 1
   if (einzeln) n.leiter.filter(istPhase).forEach((le, i) => svg.text(cx(l, le) - 0.35, y1 + 0.6, `${n.bmk}.${i + 1}`, { groesse: 1.2, farbe: '#444', drehung: -90, anker: 'end' }))
-  if ((glieder.length > 1 && !einzeln) || art === 'rcd' || art === 'rcbo') {
-    const ys = glieder.map((g) => g.mitteY)
-    const ya = ys.length ? ys[0] : y0 + 7
-    const xa = glieder.length ? glieder[0].mitteX : xmin
-    const xb = art === 'rcd' || art === 'rcbo' ? Math.max(...n.leiter.filter(geschaltet).map((le) => cx(l, le))) + 3.2 : glieder[glieder.length - 1].mitteX
-    svg.linie(xa, ya, xb, ya, { strich: '0.8 0.6', breite: 0.25 })
+  if (glieder.length > 1 && !einzeln) {
+    const a = glieder[0], b = glieder[glieder.length - 1]
+    svg.linie(a.mitteX, a.mitteY, b.mitteX, a.mitteY, WIRK)
   }
 }
 
@@ -2458,8 +2435,13 @@ function umschalterSymbol(svg: Svg, pole: { le: LeiterName; x: number; fa: strin
     svg.linie(p.x, yi(0), p.x, yk, { farbe: p.fa }) // fester Kontakt I
     svg.pfad(`M ${xEnde} ${y2} H ${p.x + c} V ${yk}`, { farbe: p.fa }) // fester Kontakt II mit Zuführung
     svg.linie(p.x, yp, p.x, yAus, { farbe: p.fa })
+    // beide festen Kontakte als Lasttrennkontakt (⊥ mit Kreis zum Schaltstück hin)
+    for (const kx of [p.x, p.x + c]) {
+      svg.linie(kx - 0.6, yk, kx + 0.6, yk, { farbe: p.fa, breite: 0.25 })
+      svg.kreis(kx, o.flip ? yk - 0.42 : yk + 0.42, 0.42, { farbe: p.fa, fuellung: '#fff', breite: 0.25 })
+    }
     // Schaltstück: in Nullstellung zwischen den Kontakten, sonst an Kontakt I
-    const tx = o.nullstellung ? p.x + c / 2 : p.x - 0.4, ty = o.nullstellung ? yi(5.4) : yi(6.9)
+    const tx = o.nullstellung ? p.x + c / 2 : p.x - 0.7, ty = o.nullstellung ? yi(7.8) : yi(7.3)
     svg.linie(p.x, yp, tx, ty, { farbe: p.fa })
     if (p.le === 'N' && o.voreilendN) {
       const ax = tx - p.x, ay = ty - yp, len = Math.hypot(ax, ay)
@@ -2477,7 +2459,7 @@ function umschalterSymbol(svg: Svg, pole: { le: LeiterName; x: number; fa: strin
   const erster = pole.find((p) => p.geschaltet) ?? pole[0]
   svg.text(erster.x - 0.7, o.flip ? yi(2.4) : yi(3.4), 'I', { groesse: 1.5, anker: 'end' })
   svg.text(xEnde + 0.5, o.flip ? ya - 0.7 : yb + 2.2, 'II', { groesse: 1.5 })
-  if (mitten.length > 1) svg.linie(mitten[0].x, mitten[0].y, mitten[mitten.length - 1].x, mitten[mitten.length - 1].y, { strich: '0.8 0.6', breite: 0.25 })
+  if (mitten.length > 1) svg.linie(mitten[0].x, mitten[0].y, mitten[mitten.length - 1].x, mitten[mitten.length - 1].y, WIRK)
   if (o.motor && mitten.length) motorAntrieb(svg, mitten[0].x, mitten[0].y)
   return { x: xEnde + 3.5, y: ym }
 }
@@ -2530,7 +2512,7 @@ function stromwandler(svg: Svg, x: number, ym: number, r: number, yAnschluss: nu
 /** Antrieb links neben dem Schaltstück: Stromstoßschalter (Impuls) bzw. Treppenlichtautomat (Zeitglied t) */
 function relaisAntrieb(svg: Svg, mx: number, my: number, art: 'stromstoss' | 'treppenlicht') {
   const bx = mx - 7.5
-  svg.linie(bx + 1.8, my, mx, my, { strich: '0.8 0.6', breite: 0.25 })
+  svg.linie(bx + 1.8, my, mx, my, WIRK)
   svg.rechteck(bx - 1.8, my - 2, 3.6, 4, { fuellung: '#fff', breite: 0.3 })
   if (art === 'stromstoss') svg.pfad(`M ${bx - 1.2} ${my + 1.1} H ${bx - 0.5} V ${my - 1.1} H ${bx + 0.5} V ${my + 1.1} H ${bx + 1.2}`, { breite: 0.25 })
   else svg.text(bx, my + 0.9, 't', { groesse: 2.4, anker: 'middle' })
@@ -2538,7 +2520,7 @@ function relaisAntrieb(svg: Svg, mx: number, my: number, art: 'stromstoss' | 'tr
 
 function motorAntrieb(svg: Svg, mx: number, my: number) {
   const bx = mx - 7
-  svg.linie(bx + 1.5, my, mx, my, { strich: '0.8 0.6', breite: 0.25 })
+  svg.linie(bx + 1.5, my, mx, my, WIRK)
   svg.rechteck(bx - 1.5, my - 1.5, 3, 3, { fuellung: '#fff', breite: 0.3 })
   svg.text(bx, my + 0.8, 'M', { groesse: 2, anker: 'middle', fett: true })
 }

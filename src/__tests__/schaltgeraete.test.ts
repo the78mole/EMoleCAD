@@ -43,7 +43,7 @@ describe('Schaltgeräte und Endverbraucher', () => {
       expect(plan.inhalt).toContain('-QA1')
     }
     // allpolig, 3-polig: gemeinsame Wirklinie über die Kontakte
-    expect(zeichnePlan(a, { modus: 'allpolig', farbig: true, netz: p.netz }).inhalt.match(/stroke-dasharray="0.8 0.6"/g)!.length).toBeGreaterThanOrEqual(3)
+    expect(zeichnePlan(a, { modus: 'allpolig', farbig: true, netz: p.netz }).inhalt.match(/stroke-dasharray="0.4 0.35"/g)!.length).toBeGreaterThanOrEqual(3)
   })
 })
 
