@@ -326,7 +326,7 @@ Im Reiter **Mappen** gibt es je Schrank eine Dokumentationsmappe; rechts steht i
 
 Der Reiter **Beschriftungen** zeigt je Schrank alle Streifen, die unter die Geräte auf die Abdeckungen geklebt werden, gedacht für ein Beschriftungsgerät wie den Brother P-Touch. Je belegter Reihe ein Streifen im Maßstab 1:1 mit den **Geräte-IDs** an der Einbaulage.
 
-- Einstellbar: Bandbreite (TZe 9/12/18 mm), Bandfarbe, Rand des Druckers (0/4/12/25 mm), Trennstriche, und ob auch AAR, RfZ, NAR und Aufsatz beschriftet werden (sonst nur das Verteilerfeld).
+- Einstellbar: Bandbreite (TZe 6/9/12/18 mm), Bandfarbe, Rand des Druckers (0/4/12/25 mm), Trennstriche, und ob auch AAR, RfZ, NAR und Aufsatz beschriftet werden (sonst nur das Verteilerfeld).
 - **Leere TE**: mitdrucken, nur die leeren Enden weglassen, oder gar nicht drucken (jede Gruppe direkt nebeneinander sitzender Geräte wird ein eigenes Stück).
 - **Je Schrank ein Band mit Halbschnitten**: alle Abschnitte eines Schranks hintereinander auf einem Band, Halbschnitte dazwischen.
 - **Ansicht „Schrank mit Abdeckungen“**: der Schrank von vorne mit Abdeckungen, Geräten in den Ausschnitten und den Streifen darunter; Geräte im Zählerbauch (z. B. SMGW, Steuerbox) schauen wie Hutschienengeräte durch einen Ausschnitt.

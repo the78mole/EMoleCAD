@@ -10,7 +10,7 @@ import { Svg, textBreite } from './svg'
  * Geräte-IDs, der unter die Geräte auf die Abdeckung geklebt wird. Alle Maße in mm (1:1).
  */
 
-export type Bandbreite = 9 | 12 | 18
+export type Bandbreite = 6 | 9 | 12 | 18
 export type Bandfarbe = 'weiss' | 'gelb' | 'klar'
 /** Leere TE: alle mitdrucken, nur die leeren Enden weglassen oder gar nicht drucken (Stücke je Gerätegruppe) */
 export type LeereTe = 'mitdrucken' | 'enden' | 'stuecke'
@@ -33,7 +33,7 @@ export const STANDARD_BESCHRIFTUNG: BeschriftungsOptionen = {
   band: 12, farbe: 'weiss', rand: 4, leer: 'mitdrucken', halbschnitt: false, trennstriche: true, zaehlerfeld: false, ansicht: 'streifen',
 }
 
-export const BANDBREITEN: Bandbreite[] = [9, 12, 18]
+export const BANDBREITEN: Bandbreite[] = [6, 9, 12, 18]
 export const RAENDER = [0, 4, 12, 25]
 export const LEERE_TE: { wert: LeereTe; name: string }[] = [
   { wert: 'mitdrucken', name: 'mitdrucken' }, { wert: 'enden', name: 'leere Enden weglassen' }, { wert: 'stuecke', name: 'nicht drucken (Stücke)' },
@@ -68,9 +68,9 @@ export function optionenPruefen(roh: unknown): BeschriftungsOptionen {
 }
 
 /** Bedruckbare Höhe je Bandbreite (mm, Richtwert) */
-export const druckHoehe = (b: Bandbreite) => (b === 9 ? 7 : b === 12 ? 9 : 12)
+export const druckHoehe = (b: Bandbreite) => (b === 6 ? 4.5 : b === 9 ? 7 : b === 12 ? 9 : 12)
 /** Schriftgröße der Geräte-ID je Bandbreite (mm) */
-export const schriftHoehe = (b: Bandbreite) => (b === 9 ? 4.5 : b === 12 ? 6 : 8)
+export const schriftHoehe = (b: Bandbreite) => (b === 6 ? 3.2 : b === 9 ? 4.5 : b === 12 ? 6 : 8)
 
 /** Bereiche des Verteilerfelds; die übrigen nur mit „auch Zählerfeld“ */
 const VERTEILERFELD: Bereich[] = ['block', 'apz']
