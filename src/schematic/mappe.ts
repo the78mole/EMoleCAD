@@ -1,6 +1,6 @@
 import { analysiere, type Analyse, type Knoten } from '../model/analyse'
 import { standardParams, typDef } from '../model/library'
-import { fundort, komponentenMap, planId, ortLesen, ortGueltig, ortVoll, sortierteBelegung, zeilen } from '../model/schrank'
+import { fundort, komponentenMap, planId, ortLesen, ortGueltig, ortVoll, sortierteBelegung, zeilen, type Komponenten } from '../model/schrank'
 import type { Projekt, Schrank } from '../model/types'
 import { blattTeilung, zeichnePlaene, type VerweisText } from './blaetter'
 import { erzeugeBlatt, zeichenflaeche, type Blatt, type BlattLogo, type Vorlage } from './blatt'
@@ -62,6 +62,18 @@ function bezeichnung(n: Knoten | undefined, name?: string): string {
   return [...new Set(namen)].join(', ')
 }
 
+/**
+ * Stromkreis bzw. Bezeichnung eines eingebauten Geräts (wie in der Geräteliste der Mappe): eigener Name,
+ * sonst die Namen der gespeisten Abgänge. Einzelpole (FC2.1) gehören zum Einzel-LS FC2.
+ */
+export function stromkreisName(a: Analyse, ks: Komponenten, id: string): string {
+  const basis = planId(ks, id)
+  const n = a.knoten.get(basis)
+  if (basis === id) return bezeichnung(n, ks.get(id)?.name)
+  // Einzelpol: Stromkreis des Einzel-LS (eigener Name oder gespeiste Abgänge) plus Phase, z. B. „Herd L1“
+  return `${bezeichnung(n, ks.get(basis)?.name)} ${ks.get(id)?.phase ?? ''}`.trim()
+}
+
 /** Geräte eines Schranks für die Listen der Mappe, in Einbaureihenfolge */
 export function mappenListen(p: Projekt, a: Analyse, s: Schrank): MappenListen {
   const ks = komponentenMap(p)
@@ -86,7 +98,7 @@ export function mappenListen(p: Projekt, a: Analyse, s: Schrank): MappenListen {
       bmk: n && n.k.id === k.id ? n.bmk : `-${k.id}`,
       geraet: def.label,
       kenndaten: def.kurz?.({ ...standardParams(k.typ), ...(k.params ?? {}) }) ?? '',
-      bezeichnung: bezeichnung(n, k.name),
+      bezeichnung: stromkreisName(a, ks, k.id),
       fi,
       selbstFi: FI_TYPEN.has(k.typ),
     }
