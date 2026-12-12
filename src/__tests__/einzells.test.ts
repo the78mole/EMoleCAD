@@ -121,7 +121,7 @@ describe('Einzel-LS (ein Abgang, je Pol ein Gerät)', () => {
     // gekoppelter 3-poliger LS hat eine gestrichelte Wirkverbindung mehr
     const fc2 = p.komponenten.find((k) => k.id === 'FC2')!
     const q = aktualisieren(p, 'FC2', { ...fc2, params: { charakteristik: 'B', nennstrom: 16 } })
-    const striche = (s: string) => s.match(/stroke-dasharray="0.8 0.6"/g)?.length ?? 0
+    const striche = (s: string) => s.match(/stroke-dasharray="0.4 0.35"/g)?.length ?? 0
     expect(striche(zeichnePlan(analysiere(q), { modus: 'allpolig', farbig: false, netz: q.netz }).inhalt)).toBe(striche(zeichnePlan(a, { modus: 'allpolig', farbig: false, netz: p.netz }).inhalt) + 1)
   })
 
