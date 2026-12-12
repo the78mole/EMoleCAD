@@ -68,7 +68,7 @@ export function optionenPruefen(roh: unknown): BeschriftungsOptionen {
 }
 
 /** Bedruckbare Höhe je Bandbreite (mm, Richtwert) */
-export const druckHoehe = (b: Bandbreite) => (b === 6 ? 4.4 : b === 9 ? 7 : b === 12 ? 9 : 12)
+export const druckHoehe = (b: Bandbreite) => (b === 6 ? 4.5 : b === 9 ? 7 : b === 12 ? 9 : 12)
 /** Schriftgröße der Geräte-ID je Bandbreite (mm) */
 export const schriftHoehe = (b: Bandbreite) => (b === 6 ? 3.2 : b === 9 ? 4.5 : b === 12 ? 6 : 8)
 

@@ -151,6 +151,7 @@ describe('6-mm-Band', () => {
     expect(BANDBREITEN).toContain(6)
     expect(optionenPruefen({ band: 6 }).band).toBe(6)
     expect(druckHoehe(6)).toBeLessThanOrEqual((32 / 180) * 25.4)
+    expect(Math.round((druckHoehe(6) / 25.4) * 180)).toBe(32)
     expect(schriftHoehe(6)).toBeLessThan(druckHoehe(6))
   })
 })
