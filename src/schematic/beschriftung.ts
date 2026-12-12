@@ -27,10 +27,15 @@ export interface BeschriftungsOptionen {
   /** Auch Reihen außerhalb des Verteilerfelds (Aufsatz, AAR, RfZ, NAR) */
   zaehlerfeld: boolean
   ansicht: 'streifen' | 'schrank'
+  /** Stromkreis bzw. Bezeichnung (wie in der Geräteliste der Mappe) als zweite Zeile unter der Geräte-ID */
+  stromkreis: boolean
 }
 
+/** Stromkreis bzw. Bezeichnung zu einer Geräte-ID (leer: keine zweite Zeile) */
+export type Namen = (id: string) => string
+
 export const STANDARD_BESCHRIFTUNG: BeschriftungsOptionen = {
-  band: 12, farbe: 'weiss', rand: 4, leer: 'mitdrucken', halbschnitt: false, trennstriche: true, zaehlerfeld: false, ansicht: 'streifen',
+  band: 12, farbe: 'weiss', rand: 4, leer: 'mitdrucken', halbschnitt: false, trennstriche: true, zaehlerfeld: false, ansicht: 'streifen', stromkreis: false,
 }
 
 export const BANDBREITEN: Bandbreite[] = [9, 12, 18]
@@ -64,6 +69,7 @@ export function optionenPruefen(roh: unknown): BeschriftungsOptionen {
     trennstriche: ja(r.trennstriche, d.trennstriche),
     zaehlerfeld: ja(r.zaehlerfeld, d.zaehlerfeld),
     ansicht: aus(ANSICHTEN.map((x) => x.wert), r.ansicht, d.ansicht),
+    stromkreis: ja(r.stromkreis, d.stromkreis),
   }
 }
 
@@ -75,7 +81,13 @@ export const schriftHoehe = (b: Bandbreite) => (b === 9 ? 4.5 : b === 12 ? 6 : 8
 /** Bereiche des Verteilerfelds; die übrigen nur mit „auch Zählerfeld“ */
 const VERTEILERFELD: Bereich[] = ['block', 'apz']
 
-export interface Schild { x: number; w: number; text: string }
+export interface Schild {
+  x: number
+  w: number
+  text: string
+  /** zweite Zeile: Stromkreis bzw. Bezeichnung */
+  unten?: string
+}
 export interface BeschriftungsReihe {
   /** Koordinate der Reihe, z. B. 1-2:3 */
   wo: string
@@ -95,8 +107,8 @@ function eintraege(s: Schrank): { e: Belegung; o: Ort }[] {
 /** Auf die Streifen kommen nur Geräte aus dem Plan, keine freien Texte oder verwaisten IDs */
 const istGeraet = (e: Belegung, ks: Komponenten) => !!e.id && ks.has(e.id)
 
-/** Alle belegten Reihen eines Schranks in Einbaureihenfolge (Segmente, dann Zeilen von oben) */
-export function beschriftungsReihen(s: Schrank, ks: Komponenten, zaehlerfeld: boolean): BeschriftungsReihe[] {
+/** Alle belegten Reihen eines Schranks in Einbaureihenfolge (Segmente, dann Zeilen von oben); mit `namen` je Schild der Stromkreis als zweite Zeile */
+export function beschriftungsReihen(s: Schrank, ks: Komponenten, zaehlerfeld: boolean, namen?: Namen): BeschriftungsReihe[] {
   const breite = teJeReihe(s) * TE
   const liste = eintraege(s)
   const out: BeschriftungsReihe[] = []
@@ -105,7 +117,10 @@ export function beschriftungsReihen(s: Schrank, ks: Komponenten, zaehlerfeld: bo
     if (z.art !== 'reihe' || z.frei || (!zaehlerfeld && !VERTEILERFELD.includes(z.bereich))) return
     const schilder = liste
       .filter(({ e, o }) => o.seg === si + 1 && o.zeile === zi + 1 && istGeraet(e, ks))
-      .map(({ e, o }) => ({ x: lageMm(e, o), w: eintragBreiteMm(e, ks), text: bmkVon(e.id!) }))
+      .map(({ e, o }): Schild => {
+        const unten = namen?.(e.id!)
+        return { x: lageMm(e, o), w: eintragBreiteMm(e, ks), text: bmkVon(e.id!), ...(unten ? { unten } : {}) }
+      })
       .sort((a, b) => a.x - b.x)
     if (schilder.length) out.push({ wo: `${s.nr}-${si + 1}:${zi + 1}`, seg: si + 1, zeile: zi + 1, bereich: z.bereich, name: z.name, breite, schilder })
   }))
@@ -135,8 +150,8 @@ export interface Druckband {
 }
 
 /** Druckbänder eines Schranks: mit Halbschnitt eines für alles, sonst eines je Abschnitt */
-export function druckbaender(s: Schrank, ks: Komponenten, o: BeschriftungsOptionen): Druckband[] {
-  const teile = beschriftungsReihen(s, ks, o.zaehlerfeld).flatMap((r) => abschnitte(r, o.leer).map((abschnitt) => ({ wo: r.wo, abschnitt })))
+export function druckbaender(s: Schrank, ks: Komponenten, o: BeschriftungsOptionen, namen?: Namen): Druckband[] {
+  const teile = beschriftungsReihen(s, ks, o.zaehlerfeld, namen).flatMap((r) => abschnitte(r, o.leer).map((abschnitt) => ({ wo: r.wo, abschnitt })))
   const band = (name: string, t: Druckband['teile']): Druckband => ({ name, teile: t, laenge: t.reduce((a, x) => a + x.abschnitt.w, 0) + 2 * o.rand })
   if (o.halbschnitt) return teile.length ? [band(`+${s.nr}`, teile)] : []
   const zahl = new Map<string, number>()
@@ -152,13 +167,13 @@ export function druckbaender(s: Schrank, ks: Komponenten, o: BeschriftungsOption
 /** Schriftgröße, mit der der Text in die Breite passt */
 const MIN_SCHRIFT = 1.6
 /** Schriftgröße, mit der der Text in die Breite passt; passt er selbst klein nicht, wird er mit … gekürzt */
-export function passend(text: string, w: number, max: number): { t: string; g: number } {
+export function passend(text: string, w: number, max: number, fett = true): { t: string; g: number } {
   const platz = w - 1.2
-  if (textBreite(text, max, true) <= platz) return { t: text, g: max }
-  const g = platz / (text.length * 0.6)
+  if (textBreite(text, max, fett) <= platz) return { t: text, g: max }
+  const g = (max * platz) / textBreite(text, max, fett)
   if (g >= MIN_SCHRIFT) return { t: text, g }
   let t = text
-  while (t.length > 1 && textBreite(t + '…', MIN_SCHRIFT, true) > platz) t = t.slice(0, -1)
+  while (t.length > 1 && textBreite(t + '…', MIN_SCHRIFT, fett) > platz) t = t.slice(0, -1)
   return { t: t + '…', g: MIN_SCHRIFT }
 }
 
@@ -171,8 +186,19 @@ function zeichneSchilder(s: Svg, ab: Abschnitt, x: number, y: number, h: number,
       s.linie(sx, y + 0.8, sx, y + h - 0.8, { breite: 0.3, farbe: '#111' })
       s.linie(sx + sc.w, y + 0.8, sx + sc.w, y + h - 0.8, { breite: 0.3, farbe: '#111' })
     }
-    const { t, g } = passend(sc.text, sc.w, max)
-    s.text(sx + sc.w / 2, y + h / 2 + g * 0.36, t, { groesse: g, fett: true, anker: 'middle', farbe: '#111' })
+    if (!sc.unten) {
+      const { t, g } = passend(sc.text, sc.w, max)
+      s.text(sx + sc.w / 2, y + h / 2 + g * 0.36, t, { groesse: g, fett: true, anker: 'middle', farbe: '#111' })
+      continue
+    }
+    // zwei Zeilen im bedruckbaren Bereich: Geräte-ID oben, Stromkreis kleiner darunter
+    const dh = Math.min(h, druckHoehe(o.band))
+    const oben = passend(sc.text, sc.w, dh * 0.5)
+    const unten = passend(sc.unten, sc.w, dh * 0.34, false)
+    const luft = (dh - oben.g * 0.72 - unten.g * 0.72) / 3
+    const y0 = y + (h - dh) / 2
+    s.text(sx + sc.w / 2, y0 + luft + oben.g * 0.72, oben.t, { groesse: oben.g, fett: true, anker: 'middle', farbe: '#111' })
+    s.text(sx + sc.w / 2, y0 + 2 * luft + oben.g * 0.72 + unten.g * 0.72, unten.t, { groesse: unten.g, anker: 'middle', farbe: '#111' })
   }
 }
 
@@ -250,7 +276,7 @@ const KOMMUNIKATION = new Set(['smgw', 'steuerbox', 'fernwirk'])
 const SCHALTER = new Set(['ls', 'rcd', 'rcbo', 'sls', 'trennschalter', 'lastumschalter', 'sicherung'])
 
 /** Schrank von vorne mit Abdeckungen; unter den Ausschnitten die Beschriftungsstreifen wie eingestellt */
-export function abdeckungSvg(sch: Schrank, ks: Komponenten, o: BeschriftungsOptionen): SvgBild {
+export function abdeckungSvg(sch: Schrank, ks: Komponenten, o: BeschriftungsOptionen, namen?: Namen): SvgBild {
   const RAHMEN = 18, LUECKE = 2, AUSSCHNITT = 45
   const teN = teJeReihe(sch)
   const segW = teN * TE + 2 * FELD_RAND
@@ -258,7 +284,7 @@ export function abdeckungSvg(sch: Schrank, ks: Komponenten, o: BeschriftungsOpti
   const hoehen = felder.map((zs) => zs.reduce((a, z) => a + z.h, 0))
   const maxH = Math.max(0, ...hoehen)
   const W = felder.length * segW + 2 * RAHMEN, H = maxH + 2 * RAHMEN
-  const reihen = new Map(beschriftungsReihen(sch, ks, o.zaehlerfeld).map((r) => [r.wo, r]))
+  const reihen = new Map(beschriftungsReihen(sch, ks, o.zaehlerfeld, namen).map((r) => [r.wo, r]))
   const liste = eintraege(sch)
   const s = new Svg()
   s.roh(`<rect x="0" y="0" width="${W}" height="${H}" rx="6" fill="#cfd3d8" stroke="#8a9099" stroke-width="1"/>`)

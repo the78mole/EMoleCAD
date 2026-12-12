@@ -1,10 +1,12 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { TE, komponentenMap } from '../model/schrank'
+import type { Analyse } from '../model/analyse'
 import type { Projekt, Schrank } from '../model/types'
 import {
   ANSICHTEN, BANDBREITEN, BANDFARBEN, FARBEN, LEERE_TE, RAENDER, STANDARD_BESCHRIFTUNG, optionenPruefen, abdeckungSvg, abschnitte, beschriftungsReihen, druckbaender, druckbandSvg, reiheSvg,
-  type BeschriftungsOptionen, type SvgBild,
+  type BeschriftungsOptionen, type Namen, type SvgBild,
 } from '../schematic/beschriftung'
+import { stromkreisName } from '../schematic/mappe'
 import { schrankTitel } from '../schematic/schrankBlatt'
 import { svgElement } from '../schematic/svg'
 import { dateiname, herunterladen } from './export'
@@ -60,10 +62,10 @@ async function png(bild: SvgBild, dpi: number): Promise<Uint8Array> {
   }
 }
 
-interface Props { projekt: Projekt }
+interface Props { projekt: Projekt; analyse: Analyse }
 
 /** Reiter „Beschriftungen“: Streifen für die Abdeckungen je Schrank, gedacht für den Brother P-Touch */
-export function BeschriftungTab({ projekt }: Props) {
+export function BeschriftungTab({ projekt, analyse }: Props) {
   const [o, setO] = useState(ladeOptionen)
   const [status, setStatus] = useState<string>()
   const [laeuft, setLaeuft] = useState(false)
@@ -74,7 +76,9 @@ export function BeschriftungTab({ projekt }: Props) {
   }
   const ks = useMemo(() => komponentenMap(projekt), [projekt])
   const schraenke = useMemo(() => [...(projekt.schraenke ?? [])].sort((a, b) => a.nr - b.nr), [projekt.schraenke])
-  const daten = useMemo(() => schraenke.map((s) => ({ s, reihen: beschriftungsReihen(s, ks, o.zaehlerfeld), baender: druckbaender(s, ks, o) })), [schraenke, ks, o])
+  // Stromkreis als zweite Zeile: dieselbe Bezeichnung wie in der Geräteliste der Mappe
+  const namen = useMemo<Namen | undefined>(() => (o.stromkreis ? (id) => stromkreisName(analyse, ks, id) : undefined), [o.stromkreis, analyse, ks])
+  const daten = useMemo(() => schraenke.map((s) => ({ s, reihen: beschriftungsReihen(s, ks, o.zaehlerfeld, namen), baender: druckbaender(s, ks, o, namen) })), [schraenke, ks, o, namen])
   const anzahl = daten.reduce((a, d) => a + d.baender.length, 0)
 
   const pngZip = async () => {
@@ -133,6 +137,7 @@ export function BeschriftungTab({ projekt }: Props) {
         </select></label>
         <label><input type="checkbox" checked={o.halbschnitt} onChange={(e) => setze('halbschnitt', e.target.checked)} /> je Schrank ein Band mit Halbschnitten</label>
         <label><input type="checkbox" checked={o.trennstriche} onChange={(e) => setze('trennstriche', e.target.checked)} /> Trennstriche</label>
+        <label title="Stromkreis bzw. Bezeichnung wie in der Geräteliste der Mappe als zweite, kleinere Zeile unter der Geräte-ID"><input type="checkbox" checked={o.stromkreis} onChange={(e) => setze('stromkreis', e.target.checked)} /> Stromkreis unter der ID</label>
         <label><input type="checkbox" checked={o.zaehlerfeld} onChange={(e) => setze('zaehlerfeld', e.target.checked)} /> auch Zählerfeld (AAR, NAR …)</label>
         <span className="spacer" />
         <button onClick={() => void pngZip()} disabled={!anzahl || laeuft} title="Je Band bzw. Abschnitt ein Bild des bedruckbaren Bereichs (360 dpi) zum Einfügen in den P-touch Editor">Alle als PNG (ZIP)</button>
@@ -140,7 +145,7 @@ export function BeschriftungTab({ projekt }: Props) {
         {status && <span className="bs-status">{status}</span>}
       </div>
       <p className="bs-hinweis">
-        Je belegter Reihe ein Streifen mit den Geräte-IDs, maßstäblich 1:1; die Länge entspricht der Reihe (TE × 18 mm) plus Rand des Druckers.
+        Je belegter Reihe ein Streifen mit den Geräte-IDs{o.stromkreis ? ' und darunter dem Stromkreis' : ''}, maßstäblich 1:1; die Länge entspricht der Reihe (TE × 18 mm) plus Rand des Druckers.
         {o.leer === 'enden' && ' Der Streifen beginnt am ersten und endet am letzten Gerät.'}
         {o.leer === 'stuecke' && ' Jede Gruppe direkt nebeneinander sitzender Geräte wird ein eigenes Stück; die gestrichelte Linie zeigt die Reihe.'}
       </p>
@@ -149,7 +154,7 @@ export function BeschriftungTab({ projekt }: Props) {
           <h3>{schrankTitel(s)} <small>{s.art === 'zaehlerschrank' ? 'Zählerschrank' : 'Verteiler'} · {reihen.length} Streifen</small><span className="spacer" /><DruckKnopf was={`alle Bänder von ${schrankTitel(s)}`} /></h3>
           {o.halbschnitt && baender[0] && <Kette s={s} b={baender[0]} o={o} />}
           {o.ansicht === 'schrank'
-            ? <Front s={s} ks={ks} o={o} />
+            ? <Front s={s} ks={ks} o={o} namen={namen} />
             : reihen.length ? reihen.map((r) => {
               const ab = abschnitte(r, o.leer)
               const laenge = o.leer === 'mitdrucken'
@@ -197,7 +202,7 @@ function Kette({ s, b, o }: { s: Schrank; b: ReturnType<typeof druckbaender>[num
 }
 
 /** Schrank mit Abdeckungen, verkleinert (1:2) */
-function Front({ s, ks, o }: { s: Schrank; ks: ReturnType<typeof komponentenMap>; o: BeschriftungsOptionen }) {
-  const bild = useMemo(() => abdeckungSvg(s, ks, o), [s, ks, o])
+function Front({ s, ks, o, namen }: { s: Schrank; ks: ReturnType<typeof komponentenMap>; o: BeschriftungsOptionen; namen?: Namen }) {
+  const bild = useMemo(() => abdeckungSvg(s, ks, o, namen), [s, ks, o, namen])
   return <div className="bs-front"><Bild bild={bild} breite={`${(bild.breite * 0.5).toFixed(1)}mm`} /></div>
 }

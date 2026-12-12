@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { analysiere } from '../model/analyse'
 import { komponentenMap } from '../model/schrank'
+import { stromkreisName } from '../schematic/mappe'
 import { parseYaml } from '../model/yaml'
 import { STANDARD_BESCHRIFTUNG, abdeckungSvg, optionenPruefen, passend, abschnitte, beschriftungsReihen, druckbaender, druckbandSvg, type BeschriftungsOptionen } from '../schematic/beschriftung'
 
@@ -142,5 +144,30 @@ schraenke:
     expect(svg).toContain('-KE1')
     expect(svg).toContain('-KE2')
     expect(svg).toContain('-PG1')
+  })
+})
+
+describe('Stromkreis unter der Geräte-ID', () => {
+  const q = parseYaml(YAML.replace('{ id: FC5, typ: ls, quelle: FB1, phase: L1 }', '{ id: FC5, typ: ls, quelle: FB1, phase: L1 }\n  - { id: XD5, typ: verbraucher, quelle: FC5, name: Küche }')
+    .replace('{ id: FC6, typ: ls, quelle: FB1, phase: L2 }', '{ id: FC6, typ: ls, quelle: FB1, phase: L2, name: Bad }'))
+  const qks = komponentenMap(q)
+  const namen = (id: string) => stromkreisName(analysiere(q), qks, id)
+
+  it('ist standardmäßig aus', () => {
+    expect(STANDARD_BESCHRIFTUNG.stromkreis).toBe(false)
+    expect(optionenPruefen({ stromkreis: true }).stromkreis).toBe(true)
+  })
+
+  it('nimmt dieselbe Bezeichnung wie die Geräteliste der Mappe', () => {
+    const [r] = beschriftungsReihen(q.schraenke![0], qks, false, namen)
+    expect(r.schilder.map((x) => [x.text, x.unten])).toEqual([['-FB1', 'Küche, Bad'], ['-FC5', 'Küche'], ['-FC6', 'Bad'], ['-FC9', undefined]])
+  })
+
+  it('druckt die zweite Zeile im Band und in der Schrankansicht', () => {
+    const o = opt({ stromkreis: true })
+    const [b] = druckbaender(q.schraenke![0], qks, o, namen)
+    expect(druckbandSvg(b, o, true).svg).toContain('>Küche<')
+    expect(abdeckungSvg(q.schraenke![0], qks, opt({ ansicht: 'schrank' }), namen).svg).toContain('>Bad<')
+    expect(druckbandSvg(druckbaender(q.schraenke![0], qks, o)[0], o).svg).not.toContain('Küche')
   })
 })
