@@ -181,7 +181,7 @@ export async function drucken(auftraege: Druckjob[] | (() => Promise<Druckjob[]>
       t.verwerfen()
       await schreiben(t, daten)
       const mm = j.seiten.reduce((a, s) => a + s.laenge, 0) / 7
-      if (!(await fertigAbwarten(t, j.seiten.length, 10000 + mm * 60))) unbestaetigt++
+      if (!(await fertigAbwarten(t, j.seiten.length, 4000 + mm * 40))) unbestaetigt++
       fertig++
     }
     setze({ meldung: `Gedruckt: ${jobs.length === 1 ? jobs[0].name : `${jobs.length} Bänder`}${unbestaetigt ? ' (ohne Fertigmeldung des Druckers)' : ''}${kette ? ' – Kettendruck: letztes Etikett mit „Vorschub & Schnitt“ ausgeben' : ''}` })

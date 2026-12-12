@@ -40,6 +40,7 @@ describe('Druckauftrag', () => {
     expect(d.subarray(0, 100).every((v) => v === 0)).toBe(true)
     expect([...d.subarray(100, 106)]).toEqual([0x1b, 0x40, 0x1b, 0x69, 0x61, 0x01])
     expect(d[d.length - 1]).toBe(0x1a)
+    expect(befehl(d, 0x21, 1)).toEqual([0x00])
   })
   it('schreibt Medium, Länge und Seitennummer in ESC i z', () => {
     const d = druckauftrag([leereBitmap(300, 70)], opt())

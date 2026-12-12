@@ -150,6 +150,9 @@ export function druckauftrag(seiten: Bitmap[], o: AuftragsOptionen): Uint8Array 
   const p = new Puffer()
   p.feld(initialisieren())
   p.bytes(ESC, 0x69, 0x61, 0x01) // Raster-Modus
+  // ESC i ! 0: automatische Statusmeldungen (Druck fertig, Phasenwechsel) einschalten.
+  // Der PT-E560BT schickt sie über Bluetooth sonst offenbar nicht.
+  p.bytes(ESC, 0x69, 0x21, 0x00)
   const randPunkte = Math.max(0, Math.min(0xffff, mmZuPunkte(o.rand)))
   seiten.forEach((s, i) => {
     if (s.hoehe > o.medium.punkte) throw new Error(`Bild ist ${s.hoehe} Punkte hoch, ${o.medium.name} hat nur ${o.medium.punkte}`)
