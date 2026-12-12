@@ -144,3 +144,13 @@ schraenke:
     expect(svg).toContain('-PG1')
   })
 })
+
+describe('6-mm-Band', () => {
+  it('ist wählbar und passt in den Druckbereich (32 Punkte = 4,5 mm)', async () => {
+    const { BANDBREITEN, druckHoehe, schriftHoehe, optionenPruefen } = await import('../schematic/beschriftung')
+    expect(BANDBREITEN).toContain(6)
+    expect(optionenPruefen({ band: 6 }).band).toBe(6)
+    expect(druckHoehe(6)).toBeLessThanOrEqual((32 / 180) * 25.4)
+    expect(schriftHoehe(6)).toBeLessThan(druckHoehe(6))
+  })
+})
