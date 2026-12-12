@@ -1986,10 +1986,8 @@ function symbolAllpolig(svg: Svg, l: Lage, cx: (l: Lage, le: LeiterName, liste?:
   }
   if (art === 'schuetz' && n.k.params?.antrieb === 'Motor' && glieder.length) motorAntrieb(svg, glieder[0].mitteX, glieder[0].mitteY)
   if ((art === 'stromstoss' || art === 'treppenlicht') && glieder.length) {
-    // gemeinsamer Antrieb aller Kontakte: Wirklinie durch alle Schaltstücke, Antrieb links
-    const a = glieder[0], b = glieder[glieder.length - 1]
-    if (glieder.length > 1) svg.linie(a.mitteX, a.mitteY, b.mitteX, b.mitteY, WIRK)
-    relaisAntrieb(svg, a.mitteX, a.mitteY, art)
+    // gemeinsamer Antrieb aller Kontakte links; die Wirklinie durch die Schaltstücke folgt unten für alle Geräte
+    relaisAntrieb(svg, glieder[0].mitteX, glieder[0].mitteY, art)
   }
   if (art === 'zaehler' && halbindirekt(n)) {
     wandlerZaehler(svg, n, n.leiter.map((le) => ({ le, x: cx(l, le), farbe: farbe(le) })), y0, true)
