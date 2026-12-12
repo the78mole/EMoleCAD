@@ -214,6 +214,7 @@ export function statusLesen(d: Uint8Array): DruckerStatus {
   const fehler = [...FEHLER1.filter(([b]) => d[8] & b), ...FEHLER2.filter(([b]) => d[9] & b)].map(([, t]) => t)
   const art = (Object.keys(MEDIEN_CODE) as MedienArt[]).find((k) => MEDIEN_CODE[k] === d[11])
   if (d[11] === 0xff) fehler.push('Band wird nicht unterstützt')
+  if (d[18] === 0x02 && !fehler.length) fehler.push(`Druckerfehler (0x${d[8].toString(16)}/0x${d[9].toString(16)})`)
   return {
     modell: d[4], fehler, breite: d[10], art, artCode: d[11], typ: d[18], phase: d[19],
     medium: art && d[10] ? mediumSuchen(art, d[10]) : undefined,

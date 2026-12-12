@@ -98,7 +98,7 @@ export function BeschriftungTab({ projekt }: Props) {
   const anzahl = daten.reduce((a, d) => a + d.baender.length, 0)
   const drucker = useDrucker()
   const kannDrucken = !!drucker.transport && !drucker.beschaeftigt
-  const drucke: Drucke = (baender) => { void druckjobs(baender, o).then((j) => drucken(j)) }
+  const drucke: Drucke = (baender) => { void drucken(() => druckjobs(baender, o)) }
   const reiheBand = (r: (typeof daten)[number]['reihen'][number]): Druckband[] => {
     const teile = abschnitte(r, o.leer).map((abschnitt) => ({ wo: r.wo, abschnitt }))
     if (o.halbschnitt) return [{ name: r.wo, teile, laenge: 0 }]

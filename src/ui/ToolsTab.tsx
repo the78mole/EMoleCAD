@@ -16,12 +16,16 @@ const mm = (v: number) => v.toLocaleString('de-DE', { maximumFractionDigits: 1 }
 /** Reiter „Tools“: freie Etiketten am Stück drucken, z. B. Schrumpfschläuche für den §14a-Kabelsatz */
 export function ToolsTab() {
   const [o, setO] = useState(laden)
-  const [roh, setBild] = useState<Bitmap>()
+  /** Bitmap zusammen mit dem SVG, aus dem sie stammt – gedruckt wird nur die zur aktuellen Einstellung */
+  const [roh, setBild] = useState<{ svg: string; b?: Bitmap; fehler?: string }>()
   const canvas = useRef<HTMLCanvasElement>(null)
   const d = useDrucker()
-  const setze = (n: ToolOptionen) => {
-    setO(n)
-    try { localStorage.setItem(SPEICHER, JSON.stringify(n)) } catch { /* egal */ }
+  const setze = (n: ToolOptionen | ((alt: ToolOptionen) => ToolOptionen)) => {
+    setO((alt) => {
+      const neu = typeof n === 'function' ? n(alt) : n
+      try { localStorage.setItem(SPEICHER, JSON.stringify(neu)) } catch { /* egal */ }
+      return neu
+    })
   }
   const m = toolMedium(o)
   const liste = useMemo(() => etiketten(o), [o])
@@ -31,15 +35,17 @@ export function ToolsTab() {
   useEffect(() => {
     let weg = false
     if (!liste.length) return
-    svgZuBitmap(svg, m.punkte).then((b) => { if (!weg) setBild(b) }).catch(() => setBild(undefined))
+    svgZuBitmap(svg, m.punkte).then((b) => { if (!weg) setBild({ svg: svg.svg, b }) }).catch((e: Error) => { if (!weg) setBild({ svg: svg.svg, fehler: e.message }) })
     return () => { weg = true }
   }, [svg, m.punkte, liste.length])
-  const bild = liste.length ? roh : undefined
+  const aktuell = roh?.svg === svg.svg ? roh : undefined
+  const bild = liste.length ? aktuell?.b : undefined
   useEffect(() => { if (bild && canvas.current) bitmapZuCanvas(bild, m.punkte, 3, canvas.current) }, [bild, m.punkte])
 
   const vomDrucker = async () => {
     const s = await statusAbfragen()
-    if (s?.medium) setze({ ...o, medium: s.medium.name })
+    const name = s?.medium?.name
+    if (name) setze((alt) => ({ ...alt, medium: name }))
   }
 
   const los = async () => {
@@ -84,6 +90,7 @@ export function ToolsTab() {
           {liste.length} Etiketten, Bandlänge {mm(gesamt)} mm · bedruckbar {mm(druckHoeheMm(m))} mm von {m.name}
           {o.schrift > druckHoeheMm(m) * 0.95 && ' · Schrift auf die Bandhöhe verkleinert'}
         </div>
+        {aktuell?.fehler && <div className="druck-meldung fehler">Vorschau fehlgeschlagen: {aktuell.fehler}</div>}
         <div className="tools-band"><canvas ref={canvas} /></div>
         <button className="tools-druck" onClick={() => void los()} disabled={!d.transport || d.beschaeftigt || !bild}>Drucken</button>
       </div>

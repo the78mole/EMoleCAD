@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MEDIEN, druckauftrag, leereBitmap, mediumSuchen, packBits, packBitsEntpacken, rasterZeile, statusLesen, vorschubUndSchnitt, type AuftragsOptionen } from '../druck/ptouch'
+import { bandPruefen } from '../druck/drucker'
 import { STANDARD_TOOLS, etiketten, textTeile, toolMedium, toolSvg } from '../druck/werkzeuge'
 
 const tze12 = mediumSuchen('tze', 12)!
@@ -94,6 +95,15 @@ describe('Status', () => {
     const s = status((d) => { d[8] = 0x01; d[9] = 0x10; d[18] = 0x02 })
     expect(s.fehler).toEqual(['kein Band eingelegt', 'Deckel offen'])
     expect(s.typ).toBe(2)
+  })
+  it('Fehlermeldung ohne bekannte Bits gilt als Fehler', () => {
+    expect(status((d) => { d[18] = 0x02; d[10] = 12; d[11] = 1 }).fehler).toHaveLength(1)
+  })
+  it('Bandprüfung: falsches oder unbekanntes Band wird abgelehnt', () => {
+    expect(bandPruefen(status((d) => { d[10] = 12; d[11] = 1 }), tze12)).toBeUndefined()
+    expect(bandPruefen(status((d) => { d[10] = 6; d[11] = 1 }), tze12)).toMatch(/TZe 6 mm/)
+    expect(bandPruefen(status((d) => { d[10] = 12; d[11] = 0x42 }), tze12)).toMatch(/Unbekanntes Band/)
+    expect(bandPruefen(status(() => undefined), tze12)).toMatch(/Kein Band/)
   })
   it('weist kaputte Antworten ab', () => {
     expect(() => statusLesen(new Uint8Array(10))).toThrow()

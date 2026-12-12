@@ -7,6 +7,8 @@
 
 export interface Transport {
   art: 'bluetooth' | 'usb'
+  /** wird aufgerufen, wenn die Verbindung von selbst abbricht */
+  onEnde?: () => void
   name: string
   schreiben(d: Uint8Array): Promise<void>
   /** Genau n Byte lesen; wirft nach `ms` Millisekunden ohne vollständige Antwort */
@@ -76,6 +78,7 @@ export async function verbindeBluetooth(): Promise<Transport> {
   const empfang = new Empfang()
   const reader = port.readable?.getReader()
   let offen = true
+  const halter: { t?: Transport } = {}
   void (async () => {
     try {
       while (offen && reader) {
@@ -85,9 +88,10 @@ export async function verbindeBluetooth(): Promise<Transport> {
         else await new Promise((ok) => setTimeout(ok, 20)) // leere Stücke: nicht im Kreis drehen
       }
     } catch { /* Verbindung weg */ }
+    if (offen) halter.t?.onEnde?.()
   })()
   const info = port.getInfo()
-  return {
+  const t: Transport = {
     art: 'bluetooth',
     name: info.bluetoothServiceClassId ? 'Bluetooth' : 'serielle Schnittstelle',
     async schreiben(d) {
@@ -107,6 +111,8 @@ export async function verbindeBluetooth(): Promise<Transport> {
       await port.close()
     },
   }
+  halter.t = t
+  return t
 }
 
 /** USB über WebUSB (Druckerklasse 7) */
@@ -115,24 +121,39 @@ export async function verbindeUsb(): Promise<Transport> {
   if (!usb) throw new Error('WebUSB fehlt – bitte Chrome oder Edge verwenden')
   const dev = await usb.requestDevice({ filters: [{ vendorId: BROTHER }] })
   await dev.open()
-  if (!dev.configuration) await dev.selectConfiguration(1)
-  const intf = dev.configuration?.interfaces.find((i) => i.alternates.some((a) => a.interfaceClass === 7)) ?? dev.configuration?.interfaces[0]
-  if (!intf) throw new Error('Keine Druckerschnittstelle gefunden')
-  try {
-    await dev.claimInterface(intf.interfaceNumber)
-  } catch (e) {
-    await dev.close()
-    throw new Error(`USB-Schnittstelle belegt (${(e as Error).message}). Unter Windows blockiert der Brother-Treiber den Zugriff, unter Linux ggf. das Modul usblp.`)
+  let belegt: number | undefined
+  const aufraeumen = async () => {
+    if (belegt !== undefined) await dev.releaseInterface(belegt).catch(() => undefined)
+    await dev.close().catch(() => undefined)
   }
-  const alt = intf.alternates.find((a) => a.interfaceClass === 7) ?? intf.alternate
-  const aus = alt.endpoints.find((e) => e.direction === 'out' && e.type === 'bulk')
-  const ein = alt.endpoints.find((e) => e.direction === 'in' && e.type === 'bulk')
-  if (!aus || !ein) throw new Error('USB-Endpunkte des Druckers nicht gefunden')
+  let intf: UsbInterfaceLike | undefined
+  let aus: UsbEndpointLike | undefined
+  let ein: UsbEndpointLike | undefined
+  try {
+    if (!dev.configuration) await dev.selectConfiguration(1)
+    intf = dev.configuration?.interfaces.find((i) => i.alternates.some((a) => a.interfaceClass === 7)) ?? dev.configuration?.interfaces[0]
+    if (!intf) throw new Error('Keine Druckerschnittstelle gefunden')
+    try {
+      await dev.claimInterface(intf.interfaceNumber)
+      belegt = intf.interfaceNumber
+    } catch (e) {
+      throw new Error(`USB-Schnittstelle belegt (${(e as Error).message}). Unter Windows blockiert der Brother-Treiber den Zugriff, unter Linux ggf. das Modul usblp.`)
+    }
+    const alt = intf.alternates.find((a) => a.interfaceClass === 7) ?? intf.alternate
+    aus = alt.endpoints.find((e) => e.direction === 'out' && e.type === 'bulk')
+    ein = alt.endpoints.find((e) => e.direction === 'in' && e.type === 'bulk')
+    if (!aus || !ein) throw new Error('USB-Endpunkte des Druckers nicht gefunden')
+  } catch (e) {
+    await aufraeumen()
+    throw e
+  }
+  const epAus = aus.endpointNumber
+  const epEin = ein.endpointNumber
   const empfang = new Empfang()
   // nie zwei transferIn gleichzeitig: eine laufende Abfrage wird weiterverwendet
   let laufend: Promise<void> | undefined
   const holen = () => (laufend ??= (async () => {
-    const r = await dev.transferIn(ein.endpointNumber, 64)
+    const r = await dev.transferIn(epEin, 64)
     if (r.data && r.data.byteLength) empfang.rein(new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength))
     else await new Promise((ok) => setTimeout(ok, 100))
   })().finally(() => { laufend = undefined }))
@@ -140,13 +161,10 @@ export async function verbindeUsb(): Promise<Transport> {
     art: 'usb',
     name: dev.productName || 'USB',
     async schreiben(d) {
-      for (let i = 0; i < d.length; i += 16384) await dev.transferOut(aus.endpointNumber, d.slice(i, i + 16384))
+      for (let i = 0; i < d.length; i += 16384) await dev.transferOut(epAus, d.slice(i, i + 16384))
     },
     lesen: (n, ms) => empfang.lesen(n, ms, holen),
     verwerfen: () => empfang.verwerfen(),
-    async schliessen() {
-      try { await dev.releaseInterface(intf.interfaceNumber) } catch { /* egal */ }
-      await dev.close()
-    },
+    schliessen: aufraeumen,
   }
 }

@@ -30,7 +30,7 @@ export function kettendruckSetzen(an: boolean) {
 }
 
 /** Exklusiv ausführen und Fehler als Meldung anzeigen */
-async function exklusiv<T>(was: string, f: (t: Transport) => Promise<T>): Promise<T | undefined> {
+async function exklusiv<T>(was: string, f: (t: Transport) => Promise<T>, zusatz?: () => string): Promise<T | undefined> {
   const t = zustand.transport
   if (!t) { setze({ meldung: 'Kein Drucker verbunden', fehler: true }); return undefined }
   if (zustand.beschaeftigt) return undefined
@@ -38,16 +38,25 @@ async function exklusiv<T>(was: string, f: (t: Transport) => Promise<T>): Promis
   try {
     return await f(t)
   } catch (e) {
-    setze({ meldung: `Fehler: ${(e as Error).message}`, fehler: true })
+    setze({ meldung: `Fehler: ${(e as Error).message}${zusatz?.() ?? ''}`, fehler: true })
     return undefined
   } finally {
     setze({ beschaeftigt: false })
   }
 }
 
+/** Schreiben mit Zeitlimit, damit ein hängendes Gerät die Leiste nicht dauerhaft sperrt */
+async function schreiben(t: Transport, d: Uint8Array) {
+  let zeit: ReturnType<typeof setTimeout> | undefined
+  const ms = 15000 + d.length / 10
+  try {
+    await Promise.race([t.schreiben(d), new Promise((_, nein) => { zeit = setTimeout(() => nein(new Error('Drucker nimmt keine Daten an')), ms) })])
+  } finally { clearTimeout(zeit) }
+}
+
 async function statusHolen(t: Transport): Promise<DruckerStatus> {
   t.verwerfen()
-  await t.schreiben(STATUS_ANFRAGE)
+  await schreiben(t, STATUS_ANFRAGE)
   const roh = await t.lesen(32, 4000)
   merken(roh)
   return statusLesen(roh)
@@ -62,7 +71,9 @@ export async function verbinden(art: 'bluetooth' | 'usb') {
   try {
     await zustand.transport?.schliessen().catch(() => undefined)
     t = art === 'bluetooth' ? await verbindeBluetooth() : await verbindeUsb()
-    await t.schreiben(initialisieren())
+    const neu = t
+    neu.onEnde = () => { if (zustand.transport === neu) setze({ transport: undefined, status: undefined, meldung: 'Verbindung zum Drucker getrennt', fehler: true }) }
+    await schreiben(t, initialisieren())
     const status = await statusHolen(t)
     setze({ transport: t, status, meldung: `Verbunden (${t.name}): ${mediumText(status)}${status.fehler.length ? ` – ${status.fehler.join(', ')}` : ''}`, fehler: status.fehler.length > 0 })
   } catch (e) {
@@ -76,8 +87,11 @@ export async function verbinden(art: 'bluetooth' | 'usb') {
 
 export async function trennen() {
   const t = zustand.transport
-  setze({ transport: undefined, status: undefined, meldung: 'Getrennt', fehler: false })
+  if (zustand.beschaeftigt) return
+  // beschäftigt bis die alte Verbindung zu ist, sonst kann ein neues Verbinden mit ihr kollidieren
+  setze({ transport: undefined, status: undefined, beschaeftigt: true, meldung: 'Trenne …', fehler: false })
   await t?.schliessen().catch(() => undefined)
+  setze({ beschaeftigt: false, meldung: 'Getrennt' })
 }
 
 export async function statusAbfragen(): Promise<DruckerStatus | undefined> {
@@ -136,15 +150,24 @@ export function bandPruefen(s: DruckerStatus | undefined, m: Medium): string | u
   if (!s) return undefined
   if (s.fehler.length) return s.fehler.join(', ')
   if (!s.breite) return 'Kein Band eingelegt'
+  if (!s.medium) return `Unbekanntes Band (${s.breite} mm, Art 0x${s.artCode.toString(16)})`
   if (s.medium && (s.medium.art !== m.art || s.medium.breite !== m.breite)) return `Eingelegt ist ${s.medium.name}, gewählt ${m.name}`
   return undefined
 }
 
 export interface Druckjob { seiten: Bitmap[]; optionen: Omit<AuftragsOptionen, 'kettendruck'>; name: string }
 
-/** Aufträge nacheinander drucken; vor dem ersten wird das Band geprüft */
-export async function drucken(jobs: Druckjob[]): Promise<boolean> {
-  const r = await exklusiv('Prüfe Band …', async (t) => {
+/**
+ * Aufträge nacheinander drucken; vor dem ersten wird das Band geprüft. Die Aufträge dürfen als Funktion
+ * kommen – dann wird der Drucker reserviert, bevor die Bilder erzeugt werden (keine Überholer).
+ */
+export async function drucken(auftraege: Druckjob[] | (() => Promise<Druckjob[]>)): Promise<boolean> {
+  let fertig = 0
+  let gesamt = 0
+  const r = await exklusiv('Bereite Druck vor …', async (t) => {
+    const jobs = typeof auftraege === 'function' ? await auftraege() : auftraege
+    gesamt = jobs.length
+    setze({ meldung: 'Prüfe Band …' })
     const status = await statusHolen(t)
     setze({ status })
     const falsch = jobs.length ? bandPruefen(status, jobs[0].optionen.medium) : undefined
@@ -155,13 +178,14 @@ export async function drucken(jobs: Druckjob[]): Promise<boolean> {
       setze({ meldung: `Drucke ${jobs.length > 1 ? `${++i}/${jobs.length}: ` : ''}${j.name} …` })
       const daten = druckauftrag(j.seiten, { ...j.optionen, kettendruck: zustand.kettendruck })
       t.verwerfen()
-      await t.schreiben(daten)
+      await schreiben(t, daten)
       const mm = j.seiten.reduce((a, s) => a + s.laenge, 0) / 7
       if (!(await fertigAbwarten(t, j.seiten.length, 10000 + mm * 60))) unbestaetigt++
+      fertig++
     }
     setze({ meldung: `Gedruckt: ${jobs.length === 1 ? jobs[0].name : `${jobs.length} Bänder`}${unbestaetigt ? ' (ohne Fertigmeldung des Druckers)' : ''}${zustand.kettendruck ? ' – Kettendruck: letztes Etikett mit „Vorschub & Schnitt“ ausgeben' : ''}` })
     return true
-  })
+  }, () => (gesamt > 1 ? ` (${fertig} von ${gesamt} Bändern gedruckt)` : ''))
   return r ?? false
 }
 
@@ -170,7 +194,7 @@ export async function vorschub() {
     const status = await statusHolen(t)
     if (!status.medium) throw new Error(bandPruefen(status, { art: 'tze', breite: 0, punkte: 0, rand: 0, name: '' }) ?? 'Band unbekannt')
     t.verwerfen()
-    await t.schreiben(vorschubUndSchnitt(status.medium))
+    await schreiben(t, vorschubUndSchnitt(status.medium))
     await fertigAbwarten(t, 1, 10000)
     setze({ meldung: 'Vorschub & Schnitt erledigt' })
   })
