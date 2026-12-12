@@ -345,7 +345,7 @@ Die Leiste **P-touch** in den Reitern Beschriftungen und Tools verbindet den Dru
 
 ### Tools
 
-Der Reiter **Tools** druckt freie Etiketten am Stück, z. B. Schrumpfschläuche für den §14a-Kabelsatz (Vorlage: U<sub>NSM</sub>, 60 %, 30 %, 0 %, U<sub>StVE</sub>, StVE). Je Zeile ein Etikett, `U_NSM` setzt NSM tiefgestellt. Wählbar sind Band (TZe 3,5–24 mm, HSe 2:1 und 3:1, oder „vom Drucker“), Schrifthöhe, Etikettlänge (nach Text oder fest), Anzahl der Sätze und kleine Schneidmarken oben und unten zwischen den Etiketten zum Trennen mit der Schere. Die Vorschau zeigt genau die gedruckten Punkte (180 dpi). Die Druckbereiche für Schrumpfschlauch 3:1 sind Richtwerte.
+Der Reiter **Tools** druckt freie Etiketten am Stück, z. B. Schrumpfschläuche für den §14a-Kabelsatz (Vorlagen: §14a-Kabelsatz mit U<sub>NSM</sub>, 60 %, 30 %, 0 %, U<sub>StVE</sub>, StVE; Leiter L1, L2, L3, N, PE; Leiter L, N, PE). Je Zeile ein Etikett, `U_NSM` setzt NSM tiefgestellt. Wählbar sind Band (TZe 3,5–24 mm, HSe 2:1 und 3:1, oder „vom Drucker“), Schrifthöhe, Etikettlänge (nach Text oder fest), Anzahl der Sätze und kleine Schneidmarken oben und unten zwischen den Etiketten zum Trennen mit der Schere. Die Vorschau zeigt genau die gedruckten Punkte (180 dpi). Die Druckbereiche für Schrumpfschlauch 3:1 sind Richtwerte.
 
 ## Claude-Skill
 

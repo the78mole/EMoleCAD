@@ -23,6 +23,8 @@ export interface ToolOptionen {
 
 export const VORLAGEN: { name: string; texte: string[] }[] = [
   { name: '§14a-Kabelsatz', texte: ['U_NSM', '60%', '30%', '0%', 'U_StVE', 'StVE'] },
+  { name: 'Leiter 5-adrig (L1 L2 L3 N PE)', texte: ['L1', 'L2', 'L3', 'N', 'PE'] },
+  { name: 'Leiter 3-adrig (L N PE)', texte: ['L', 'N', 'PE'] },
 ]
 
 export const SCHRIFTEN = [1.5, 2, 2.5, 3, 4, 5, 6]
