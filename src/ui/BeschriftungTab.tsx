@@ -12,6 +12,11 @@ import { svgElement } from '../schematic/svg'
 import { dateiname, herunterladen } from './export'
 import { mitAufloesung } from './png'
 import { zip } from './zip'
+import { svgZuBitmap } from '../druck/bild'
+import { drucken, statusAbfragen, useDrucker, type Druckjob } from '../druck/drucker'
+import { mediumSuchen } from '../druck/ptouch'
+import { DruckerLeiste } from './DruckerLeiste'
+import type { Druckband } from '../schematic/beschriftung'
 
 const SPEICHER = 'molecad.beschriftung'
 
@@ -64,15 +69,32 @@ async function png(bild: SvgBild, dpi: number): Promise<Uint8Array> {
 
 interface Props { projekt: Projekt; analyse: Analyse }
 
+/** Druckbänder in Druckaufträge wandeln: je Abschnitt eine Seite, mit Halbschnitt dazwischen */
+async function druckjobs(baender: Druckband[], o: BeschriftungsOptionen): Promise<Druckjob[]> {
+  const medium = mediumSuchen('tze', o.band)!
+  const jobs: Druckjob[] = []
+  for (const b of baender) {
+    const seiten = []
+    for (const t of b.teile) seiten.push(await svgZuBitmap(druckbandSvg({ ...b, teile: [t] }, o, true), medium.punkte))
+    const halb = seiten.length > 1
+    jobs.push({ name: b.name, seiten, optionen: { medium, rand: o.rand, halbschnitt: halb, vollschnittAlle: halb ? Math.min(255, seiten.length) : 1 } })
+  }
+  return jobs
+}
+
+type Drucke = (baender: Druckband[]) => void
+
 /** Reiter „Beschriftungen“: Streifen für die Abdeckungen je Schrank, gedacht für den Brother P-Touch */
 export function BeschriftungTab({ projekt, analyse }: Props) {
   const [o, setO] = useState(ladeOptionen)
   const [status, setStatus] = useState<string>()
   const [laeuft, setLaeuft] = useState(false)
   const setze = <K extends keyof BeschriftungsOptionen>(k: K, v: BeschriftungsOptionen[K]) => {
-    const n = { ...o, [k]: v }
-    setO(n)
-    try { localStorage.setItem(SPEICHER, JSON.stringify(n)) } catch { /* egal */ }
+    setO((alt) => {
+      const n = { ...alt, [k]: v }
+      try { localStorage.setItem(SPEICHER, JSON.stringify(n)) } catch { /* egal */ }
+      return n
+    })
   }
   const ks = useMemo(() => komponentenMap(projekt), [projekt])
   const schraenke = useMemo(() => [...(projekt.schraenke ?? [])].sort((a, b) => a.nr - b.nr), [projekt.schraenke])
@@ -80,6 +102,23 @@ export function BeschriftungTab({ projekt, analyse }: Props) {
   const namen = useMemo<Namen | undefined>(() => (o.stromkreis ? (id) => stromkreisName(analyse, ks, id) : undefined), [o.stromkreis, analyse, ks])
   const daten = useMemo(() => schraenke.map((s) => ({ s, reihen: beschriftungsReihen(s, ks, o.zaehlerfeld, namen), baender: druckbaender(s, ks, o, namen) })), [schraenke, ks, o, namen])
   const anzahl = daten.reduce((a, d) => a + d.baender.length, 0)
+  const drucker = useDrucker()
+  const kannDrucken = !!drucker.transport && !drucker.beschaeftigt
+  /** Bandbreite vom eingelegten Band übernehmen */
+  const vomDrucker = async () => {
+    const s = await statusAbfragen()
+    const m = s?.medium
+    if (!m) return
+    const b = BANDBREITEN.find((x) => x === m.breite)
+    if (m.art === 'tze' && b) { setze('band', b); setStatus(undefined) }
+    else setStatus(`${m.name} passt nicht zu den Beschriftungsstreifen (TZe ${BANDBREITEN.join(' / ')} mm)`)
+  }
+  const drucke: Drucke = (baender) => { void drucken(() => druckjobs(baender, o)) }
+  const reiheBand = (r: (typeof daten)[number]['reihen'][number]): Druckband[] => {
+    const teile = abschnitte(r, o.leer).map((abschnitt) => ({ wo: r.wo, abschnitt }))
+    if (o.halbschnitt) return [{ name: r.wo, teile, laenge: 0 }]
+    return teile.map((t, i) => ({ name: teile.length > 1 ? `${r.wo} (${i + 1})` : r.wo, teile: [t], laenge: 0 }))
+  }
 
   const pngZip = async () => {
     if (laeuft) return
@@ -118,6 +157,7 @@ export function BeschriftungTab({ projekt, analyse }: Props) {
 
   return (
     <div className="beschriftung">
+      <DruckerLeiste />
       <div className="bs-leiste">
         {/* Werte über den Index aus festen Listen, nie den Text aus dem DOM übernehmen */}
         <label>Ansicht <select value={ANSICHTEN.findIndex((x) => x.wert === o.ansicht)} onChange={(e) => setze('ansicht', ANSICHTEN[e.target.selectedIndex].wert)}>
@@ -126,6 +166,7 @@ export function BeschriftungTab({ projekt, analyse }: Props) {
         <label>Band <select value={BANDBREITEN.indexOf(o.band)} onChange={(e) => setze('band', BANDBREITEN[e.target.selectedIndex])}>
           {BANDBREITEN.map((b, i) => <option key={b} value={i}>TZe {b} mm</option>)}
         </select></label>
+        <button onClick={() => void vomDrucker()} disabled={!kannDrucken} title={drucker.transport ? 'Bandbreite vom eingelegten Band übernehmen' : 'Erst oben den P-touch verbinden'}>vom Drucker</button>
         <label>Farbe <select value={FARBEN.indexOf(o.farbe)} onChange={(e) => setze('farbe', FARBEN[e.target.selectedIndex])}>
           {FARBEN.map((k, i) => <option key={k} value={i}>{BANDFARBEN[k].name}</option>)}
         </select></label>
@@ -141,7 +182,7 @@ export function BeschriftungTab({ projekt, analyse }: Props) {
         <label><input type="checkbox" checked={o.zaehlerfeld} onChange={(e) => setze('zaehlerfeld', e.target.checked)} /> auch Zählerfeld (AAR, NAR …)</label>
         <span className="spacer" />
         <button onClick={() => void pngZip()} disabled={!anzahl || laeuft} title="Je Band bzw. Abschnitt ein Bild des bedruckbaren Bereichs (360 dpi) zum Einfügen in den P-touch Editor">Alle als PNG (ZIP)</button>
-        <DruckKnopf was="alle Bänder" />
+        <DruckKnopf was="alle Bänder" an={kannDrucken} onDruck={() => drucke(daten.flatMap((d) => d.baender))} />
         {status && <span className="bs-status">{status}</span>}
       </div>
       <p className="bs-hinweis">
@@ -151,7 +192,7 @@ export function BeschriftungTab({ projekt, analyse }: Props) {
       </p>
       {daten.map(({ s, reihen, baender }) => (
         <section key={s.nr} className="bs-schrank">
-          <h3>{schrankTitel(s)} <small>{s.art === 'zaehlerschrank' ? 'Zählerschrank' : 'Verteiler'} · {reihen.length} Streifen</small><span className="spacer" /><DruckKnopf was={`alle Bänder von ${schrankTitel(s)}`} /></h3>
+          <h3>{schrankTitel(s)} <small>{s.art === 'zaehlerschrank' ? 'Zählerschrank' : 'Verteiler'} · {reihen.length} Streifen</small><span className="spacer" /><DruckKnopf was={`alle Bänder von ${schrankTitel(s)}`} an={kannDrucken} onDruck={() => drucke(baender)} /></h3>
           {o.halbschnitt && baender[0] && <Kette s={s} b={baender[0]} o={o} />}
           {o.ansicht === 'schrank'
             ? <Front s={s} ks={ks} o={o} namen={namen} />
@@ -169,7 +210,7 @@ export function BeschriftungTab({ projekt, analyse }: Props) {
                       : <Bild bild={reiheSvg(r, o)} breite={`${r.breite}mm`} />}
                     <div className="bs-mass">{laenge}</div>
                   </div>
-                  <DruckKnopf was={`Reihe ${r.wo}`} />
+                  <DruckKnopf was={`Reihe ${r.wo}`} an={kannDrucken} onDruck={() => drucke(reiheBand(r))} />
                 </div>
               )
             }) : <p className="bs-hinweis">Keine belegten Reihen{o.zaehlerfeld ? '' : ' im Verteilerfeld'}.</p>}
@@ -179,9 +220,9 @@ export function BeschriftungTab({ projekt, analyse }: Props) {
   )
 }
 
-/** Platzhalter für den späteren Direktdruck (P-Touch über Bluetooth); noch ohne Funktion */
-function DruckKnopf({ was }: { was: string }) {
-  return <button className="bs-druck" disabled title={`${was} drucken – Direktdruck auf den P-Touch kommt später`}>Print</button>
+/** Direktdruck auf den P-touch (Bluetooth oder USB, siehe Druckerleiste oben) */
+function DruckKnopf({ was, an, onDruck }: { was: string; an: boolean; onDruck: () => void }) {
+  return <button className="bs-druck" disabled={!an} onClick={onDruck} title={an ? `${was} drucken` : `${was} drucken – erst oben den P-touch verbinden`}>Print</button>
 }
 
 /** Alle Abschnitte eines Schranks als ein Band mit Halbschnitten */
