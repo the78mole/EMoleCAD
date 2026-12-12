@@ -171,3 +171,14 @@ describe('Stromkreis unter der Geräte-ID', () => {
     expect(druckbandSvg(druckbaender(q.schraenke![0], qks, o)[0], o).svg).not.toContain('Küche')
   })
 })
+
+describe('6-mm-Band', () => {
+  it('ist wählbar und passt in den Druckbereich (32 Punkte = 4,5 mm)', async () => {
+    const { BANDBREITEN, druckHoehe, schriftHoehe, optionenPruefen } = await import('../schematic/beschriftung')
+    expect(BANDBREITEN).toContain(6)
+    expect(optionenPruefen({ band: 6 }).band).toBe(6)
+    expect(druckHoehe(6)).toBeLessThanOrEqual((32 / 180) * 25.4)
+    expect(Math.round((druckHoehe(6) / 25.4) * 180)).toBe(32)
+    expect(schriftHoehe(6)).toBeLessThan(druckHoehe(6))
+  })
+})
