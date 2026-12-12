@@ -1,4 +1,4 @@
-import { kettendruckSetzen, statusAbfragen, trennen, useDrucker, verbinden, vorschub } from '../druck/drucker'
+import { kettendruckSetzen, statusAbfragen, trennen, useDrucker, verbinden, vorschub, warteAbbrechen } from '../druck/drucker'
 import { bluetoothVerfuegbar, usbVerfuegbar } from '../druck/transport'
 
 /** Verbindung zum Brother P-touch (PT-E560BT u. a.): Bluetooth oder USB, Kettendruck, Vorschub & Schnitt */
@@ -14,7 +14,9 @@ export function DruckerLeiste() {
           <span className="druck-verbunden" title={d.transport.art === 'usb' ? 'über USB' : 'über Bluetooth'}>{d.transport.art === 'usb' ? 'USB' : 'Bluetooth'} verbunden</span>
           <button onClick={() => void statusAbfragen()} disabled={d.beschaeftigt} title="Eingelegtes Band und Fehler abfragen">Band abfragen</button>
           <button onClick={() => void vorschub()} disabled={d.beschaeftigt} title="Letztes Etikett aus dem Kettendruck ausgeben und abschneiden">Vorschub &amp; Schnitt</button>
-          <button onClick={() => void trennen()} disabled={d.beschaeftigt}>Trennen</button>
+          {d.beschaeftigt
+            ? <button onClick={warteAbbrechen} title="Warten auf den Drucker abbrechen">Abbrechen</button>
+            : <button onClick={() => void trennen()}>Trennen</button>}
         </>
       ) : (
         <>

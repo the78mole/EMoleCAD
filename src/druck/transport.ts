@@ -81,7 +81,8 @@ export async function verbindeBluetooth(): Promise<Transport> {
       while (offen && reader) {
         const { value, done } = await reader.read()
         if (done) break
-        if (value) empfang.rein(value)
+        if (value?.length) empfang.rein(value)
+        else await new Promise((ok) => setTimeout(ok, 20)) // leere Stücke: nicht im Kreis drehen
       }
     } catch { /* Verbindung weg */ }
   })()

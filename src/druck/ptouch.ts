@@ -200,6 +200,8 @@ export interface DruckerStatus {
   artCode: number
   /** 0 Antwort, 1 Druck fertig, 2 Fehler, 4 ausgeschaltet, 5 Meldung, 6 Phasenwechsel */
   typ: number
+  /** Phase (Byte 19): 0 Empfangsbereit, 1 Drucken */
+  phase: number
   medium?: Medium
 }
 
@@ -213,7 +215,7 @@ export function statusLesen(d: Uint8Array): DruckerStatus {
   const art = (Object.keys(MEDIEN_CODE) as MedienArt[]).find((k) => MEDIEN_CODE[k] === d[11])
   if (d[11] === 0xff) fehler.push('Band wird nicht unterstützt')
   return {
-    modell: d[4], fehler, breite: d[10], art, artCode: d[11], typ: d[18],
+    modell: d[4], fehler, breite: d[10], art, artCode: d[11], typ: d[18], phase: d[19],
     medium: art && d[10] ? mediumSuchen(art, d[10]) : undefined,
   }
 }

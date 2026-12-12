@@ -48,7 +48,9 @@ async function exklusiv<T>(was: string, f: (t: Transport) => Promise<T>): Promis
 async function statusHolen(t: Transport): Promise<DruckerStatus> {
   t.verwerfen()
   await t.schreiben(STATUS_ANFRAGE)
-  return statusLesen(await t.lesen(32, 4000))
+  const roh = await t.lesen(32, 4000)
+  merken(roh)
+  return statusLesen(roh)
 }
 
 const mediumText = (s: DruckerStatus) => s.medium ? s.medium.name : s.breite ? `unbekanntes Band ${s.breite} mm (Art 0x${s.artCode.toString(16)})` : 'kein Band'
@@ -86,25 +88,47 @@ export async function statusAbfragen(): Promise<DruckerStatus | undefined> {
   })
 }
 
+let abbrechen = false
+/** Laufendes Warten auf den Drucker abbrechen (die Verbindung bleibt) */
+export function warteAbbrechen() { abbrechen = true }
+
+/** Zuletzt empfangene Statusmeldungen (Fehlersuche: in der Konsole `__ptouch`) */
+const protokoll: string[] = []
+function merken(roh: Uint8Array) {
+  protokoll.push(`${new Date().toISOString().slice(11, 23)} ${[...roh].map((b) => b.toString(16).padStart(2, '0')).join(' ')}`)
+  if (protokoll.length > 50) protokoll.shift()
+  ;(globalThis as { __ptouch?: string[] }).__ptouch = protokoll
+}
+
 /**
- * Auf „Druck fertig“ warten – der Drucker meldet das je Seite. Fehlermeldungen werden geworfen.
- * Kam schon mindestens eine Fertigmeldung, gilt ein Zeitablauf danach als erledigt.
+ * Warten, bis der Drucker fertig ist: „Druck fertig“ je Seite, oder Phasenwechsel zurück auf
+ * empfangsbereit nach dem Drucken. Fehlermeldungen werden geworfen. Bleibt die Bestätigung aus,
+ * endet das Warten spätestens nach `ms` (Druck gilt dann als unbestätigt) – die Seite blockiert nie.
  */
-async function fertigAbwarten(t: Transport, seiten: number, ms: number) {
+async function fertigAbwarten(t: Transport, seiten: number, ms: number): Promise<boolean> {
   const ende = Date.now() + ms
   let fertig = 0
+  let gedruckt = false
+  abbrechen = false
   while (fertig < seiten) {
+    if (abbrechen) throw new Error('Warten abgebrochen')
+    const rest = ende - Date.now()
+    if (rest <= 0) return false
     let roh: Uint8Array
     try {
-      roh = await t.lesen(32, Math.max(1000, ende - Date.now()))
-    } catch (e) {
-      if (fertig > 0) return
-      throw e
+      roh = await t.lesen(32, Math.min(1000, rest))
+    } catch {
+      continue
     }
-    const s = statusLesen(roh)
+    merken(roh)
+    let s
+    try { s = statusLesen(roh) } catch { t.verwerfen(); continue }
     if (s.typ === 0x02 || s.fehler.length) throw new Error(s.fehler.join(', ') || 'Druckerfehler')
     if (s.typ === 0x01) fertig++
+    if (s.typ === 0x06 && s.phase === 1) gedruckt = true
+    if (s.typ === 0x06 && s.phase === 0 && gedruckt) return true
   }
+  return true
 }
 
 /** Prüft, ob das eingelegte Band zum Auftrag passt */
@@ -126,15 +150,16 @@ export async function drucken(jobs: Druckjob[]): Promise<boolean> {
     const falsch = jobs.length ? bandPruefen(status, jobs[0].optionen.medium) : undefined
     if (falsch) throw new Error(falsch)
     let i = 0
+    let unbestaetigt = 0
     for (const j of jobs) {
       setze({ meldung: `Drucke ${jobs.length > 1 ? `${++i}/${jobs.length}: ` : ''}${j.name} …` })
       const daten = druckauftrag(j.seiten, { ...j.optionen, kettendruck: zustand.kettendruck })
       t.verwerfen()
       await t.schreiben(daten)
       const mm = j.seiten.reduce((a, s) => a + s.laenge, 0) / 7
-      await fertigAbwarten(t, j.seiten.length, 20000 + mm * 100)
+      if (!(await fertigAbwarten(t, j.seiten.length, 10000 + mm * 60))) unbestaetigt++
     }
-    setze({ meldung: `Gedruckt: ${jobs.length === 1 ? jobs[0].name : `${jobs.length} Bänder`}${zustand.kettendruck ? ' (Kettendruck: letztes Etikett mit „Vorschub & Schnitt“ ausgeben)' : ''}` })
+    setze({ meldung: `Gedruckt: ${jobs.length === 1 ? jobs[0].name : `${jobs.length} Bänder`}${unbestaetigt ? ' (ohne Fertigmeldung des Druckers)' : ''}${zustand.kettendruck ? ' – Kettendruck: letztes Etikett mit „Vorschub & Schnitt“ ausgeben' : ''}` })
     return true
   })
   return r ?? false
@@ -146,7 +171,7 @@ export async function vorschub() {
     if (!status.medium) throw new Error(bandPruefen(status, { art: 'tze', breite: 0, punkte: 0, rand: 0, name: '' }) ?? 'Band unbekannt')
     t.verwerfen()
     await t.schreiben(vorschubUndSchnitt(status.medium))
-    await fertigAbwarten(t, 1, 20000)
+    await fertigAbwarten(t, 1, 10000)
     setze({ meldung: 'Vorschub & Schnitt erledigt' })
   })
 }
