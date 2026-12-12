@@ -62,8 +62,9 @@ function ausloeser(svg: Svg, q: Lokal, art: Ausloeser, k: number, fa: string) {
   }
 }
 
-/** Lage der Auslöser entlang des Schaltstücks (Anteil ab Spitze), je nach Anzahl */
+/** Lage der Auslöser entlang des Schaltstücks (Anteil ab Spitze), je nach Anzahl; ab 4 gleichmäßig verteilt */
 const LAGEN: Record<number, number[]> = { 1: [0.2], 2: [0.12, 0.62], 3: [0.04, 0.42, 0.8] }
+const lagenFuer = (n: number): number[] => LAGEN[n] ?? Array.from({ length: n }, (_, i) => 0.04 + (0.8 * i) / Math.max(1, n - 1))
 
 export function kontaktMarke(svg: Svg, x: number, y: number, art: KontaktMarke | undefined, fa: string, klein = false) {
   if (!art) return
@@ -106,7 +107,7 @@ export function schalter(svg: Svg, x: number, y0: number, y1: number, o: Schalte
   }
   if (o.voreilend) svg.linie(...an(0)(0, 0), ...an(0)(-1.4, 0), { farbe: fa, breite: 0.3 })
   const aus = o.ausloeser ?? []
-  const lagen = LAGEN[aus.length] ?? []
+  const lagen = lagenFuer(aus.length)
   aus.forEach((art, i) => ausloeser(svg, an(lagen[i]), art, o.k ?? 1, fa))
   const [mitteX, mitteY] = an(o.sicherung ? 0.85 : 0.5)(0, 0)
   return { mitteX, mitteY }
