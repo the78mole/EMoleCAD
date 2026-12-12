@@ -5,6 +5,7 @@ import { einbauGeraete, einbaureihenfolge, fundort, komponentenMap, planId, schr
 import { parseYaml } from '../model/yaml'
 import { mappenListen, stromkreisName } from '../schematic/mappe'
 import { schrankOrte, zeichnePlan } from '../schematic/render'
+import { erwarteteWirk, festeKontakte, laenge, passtZu, wirkAmGeraet } from './hilfen/wirk'
 
 // E-Herd an 5G2,5 über drei getrennte 1-polige LS, die im Schrank nicht nebeneinander sitzen
 const YAML = `
@@ -118,11 +119,17 @@ describe('Einzel-LS (ein Abgang, je Pol ein Gerät)', () => {
     for (const t of ['-FC2.1…3', '-FC2.1', '-FC2.2', '-FC2.3', '>3× B16<', '>1-polig<']) expect(allp).toContain(t)
     const einp = zeichnePlan(a, { modus: 'einpolig', farbig: false, netz: p.netz, schraenke: p.schraenke }).inhalt
     expect(einp).toContain('>3× B16<')
-    // gekoppelter 3-poliger LS hat eine gestrichelte Wirkverbindung mehr
+    // Einzel-LS: an FC2 keine Wirkverbindung; gekoppelter 3-poliger LS: genau eine über alle drei Pole
+    expect(wirkAmGeraet(zeichnePlan(a, { modus: 'allpolig', farbig: false, netz: p.netz }), 'FC2')).toEqual([])
     const fc2 = p.komponenten.find((k) => k.id === 'FC2')!
     const q = aktualisieren(p, 'FC2', { ...fc2, params: { charakteristik: 'B', nennstrom: 16 } })
-    const striche = (s: string) => s.match(/stroke-dasharray="0.8 0.6"/g)?.length ?? 0
-    expect(striche(zeichnePlan(analysiere(q), { modus: 'allpolig', farbig: false, netz: q.netz }).inhalt)).toBe(striche(zeichnePlan(a, { modus: 'allpolig', farbig: false, netz: p.netz }).inhalt) + 1)
+    const planQ = zeichnePlan(analysiere(q), { modus: 'allpolig', farbig: false, netz: q.netz })
+    const gekoppelt = wirkAmGeraet(planQ, 'FC2')
+    expect(gekoppelt).toHaveLength(1)
+    expect(laenge(gekoppelt[0])).toBeCloseTo(8, 1) // zwei Leiterabstände (L1 bis L3)
+    const k = festeKontakte(planQ, 'FC2')
+    expect(k.xs).toHaveLength(3)
+    passtZu(gekoppelt[0], erwarteteWirk(k))
   })
 
   it('Mappe: je Pol eine Zeile mit FI und Stromkreis', () => {

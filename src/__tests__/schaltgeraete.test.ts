@@ -4,6 +4,7 @@ import { analysiere } from '../model/analyse'
 import { parseYaml } from '../model/yaml'
 import { zeichnePlan } from '../schematic/render'
 import { EINBAU_TYPEN, teBreite } from '../model/schrank'
+import { erwarteteWirk, festeKontakte, laenge, passtZu, wirkAmGeraet } from './hilfen/wirk'
 
 const YAML = `
 netz: { form: TN-C-S }
@@ -42,8 +43,20 @@ describe('Schaltgeräte und Endverbraucher', () => {
       expect(plan.inhalt).toContain('>t</text>')
       expect(plan.inhalt).toContain('-QA1')
     }
-    // allpolig, 3-polig: gemeinsame Wirklinie über die Kontakte
-    expect(zeichnePlan(a, { modus: 'allpolig', farbig: true, netz: p.netz }).inhalt.match(/stroke-dasharray="0.8 0.6"/g)!.length).toBeGreaterThanOrEqual(3)
+    // allpolig, 3-polig: gemeinsame Wirklinie über alle Kontakte (L1 bis L3) plus Antrieb links davon
+    const allp = zeichnePlan(a, { modus: 'allpolig', farbig: true, netz: p.netz })
+    for (const id of ['FC2', 'QA2']) {
+      const kontakte = wirkAmGeraet(allp, id).filter((s) => Math.abs(laenge(s) - 8) < 0.1)
+      expect(kontakte, id).toHaveLength(1)
+      const k = festeKontakte(allp, id)
+      expect(k.xs, id).toHaveLength(3)
+      passtZu(kontakte[0], erwarteteWirk(k))
+    }
+    const qa2 = wirkAmGeraet(allp, 'QA2')
+    const kontakt = qa2.find((s) => Math.abs(laenge(s) - 8) < 0.1)!
+    const antrieb = qa2.filter((s) => s !== kontakt)
+    expect(antrieb).toHaveLength(1)
+    expect(Math.max(antrieb[0].x1, antrieb[0].x2)).toBeCloseTo(Math.min(kontakt.x1, kontakt.x2), 1)
   })
 })
 
