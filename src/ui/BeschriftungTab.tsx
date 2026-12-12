@@ -11,7 +11,7 @@ import { dateiname, herunterladen } from './export'
 import { mitAufloesung } from './png'
 import { zip } from './zip'
 import { svgZuBitmap } from '../druck/bild'
-import { drucken, useDrucker, type Druckjob } from '../druck/drucker'
+import { drucken, statusAbfragen, useDrucker, type Druckjob } from '../druck/drucker'
 import { mediumSuchen } from '../druck/ptouch'
 import { DruckerLeiste } from './DruckerLeiste'
 import type { Druckband } from '../schematic/beschriftung'
@@ -88,9 +88,11 @@ export function BeschriftungTab({ projekt }: Props) {
   const [status, setStatus] = useState<string>()
   const [laeuft, setLaeuft] = useState(false)
   const setze = <K extends keyof BeschriftungsOptionen>(k: K, v: BeschriftungsOptionen[K]) => {
-    const n = { ...o, [k]: v }
-    setO(n)
-    try { localStorage.setItem(SPEICHER, JSON.stringify(n)) } catch { /* egal */ }
+    setO((alt) => {
+      const n = { ...alt, [k]: v }
+      try { localStorage.setItem(SPEICHER, JSON.stringify(n)) } catch { /* egal */ }
+      return n
+    })
   }
   const ks = useMemo(() => komponentenMap(projekt), [projekt])
   const schraenke = useMemo(() => [...(projekt.schraenke ?? [])].sort((a, b) => a.nr - b.nr), [projekt.schraenke])
@@ -98,6 +100,15 @@ export function BeschriftungTab({ projekt }: Props) {
   const anzahl = daten.reduce((a, d) => a + d.baender.length, 0)
   const drucker = useDrucker()
   const kannDrucken = !!drucker.transport && !drucker.beschaeftigt
+  /** Bandbreite vom eingelegten Band übernehmen */
+  const vomDrucker = async () => {
+    const s = await statusAbfragen()
+    const m = s?.medium
+    if (!m) return
+    const b = BANDBREITEN.find((x) => x === m.breite)
+    if (m.art === 'tze' && b) { setze('band', b); setStatus(undefined) }
+    else setStatus(`${m.name} passt nicht zu den Beschriftungsstreifen (TZe ${BANDBREITEN.join(' / ')} mm)`)
+  }
   const drucke: Drucke = (baender) => { void drucken(() => druckjobs(baender, o)) }
   const reiheBand = (r: (typeof daten)[number]['reihen'][number]): Druckband[] => {
     const teile = abschnitte(r, o.leer).map((abschnitt) => ({ wo: r.wo, abschnitt }))
@@ -151,6 +162,7 @@ export function BeschriftungTab({ projekt }: Props) {
         <label>Band <select value={BANDBREITEN.indexOf(o.band)} onChange={(e) => setze('band', BANDBREITEN[e.target.selectedIndex])}>
           {BANDBREITEN.map((b, i) => <option key={b} value={i}>TZe {b} mm</option>)}
         </select></label>
+        <button onClick={() => void vomDrucker()} disabled={!kannDrucken} title={drucker.transport ? 'Bandbreite vom eingelegten Band übernehmen' : 'Erst oben den P-touch verbinden'}>vom Drucker</button>
         <label>Farbe <select value={FARBEN.indexOf(o.farbe)} onChange={(e) => setze('farbe', FARBEN[e.target.selectedIndex])}>
           {FARBEN.map((k, i) => <option key={k} value={i}>{BANDFARBEN[k].name}</option>)}
         </select></label>

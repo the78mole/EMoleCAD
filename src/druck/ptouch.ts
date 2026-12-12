@@ -35,6 +35,20 @@ export interface Medium {
 /** Code der Medienart im Status und in ESC i z */
 export const MEDIEN_CODE: Record<MedienArt, number> = { tze: 0x01, hse2: 0x11, hse3: 0x17 }
 
+/**
+ * Medienarten laut Status (Byte 11). Alle Bandsorten in TZe-Kassetten haben dieselben Druckbereiche:
+ * laminiert, nicht laminiert, Textil, flexibel (TZe-FX), Satin.
+ */
+export const BAND_ARTEN: Record<number, { art: MedienArt; name: string }> = {
+  0x01: { art: 'tze', name: 'laminiert' },
+  0x03: { art: 'tze', name: 'nicht laminiert' },
+  0x04: { art: 'tze', name: 'Textil' },
+  0x14: { art: 'tze', name: 'flexibel (FX)' },
+  0x15: { art: 'tze', name: 'Satin' },
+  0x11: { art: 'hse2', name: 'Schrumpfschlauch 2:1' },
+  0x17: { art: 'hse3', name: 'Schrumpfschlauch 3:1' },
+}
+
 const medium = (art: MedienArt, breite: number, punkte: number): Medium => ({
   art, breite, punkte, rand: Math.floor((KOPF_PUNKTE - punkte) / 2),
   name: art === 'tze' ? `TZe ${breite.toLocaleString('de-DE')} mm` : `HSe ${art === 'hse2' ? '2:1' : '3:1'} ${breite.toLocaleString('de-DE')} mm`,
@@ -78,6 +92,8 @@ export interface AuftragsOptionen {
   vollschnittAlle: number
   /** true: Kettendruck, das letzte Etikett bleibt im Gerät (kein Vorlauf beim nächsten Auftrag) */
   kettendruck: boolean
+  /** Medienart wie vom Drucker gemeldet (z. B. 0x14 für flexibles Band); sonst die Standardart des Mediums */
+  medienCode?: number
 }
 
 const ESC = 0x1b
@@ -158,7 +174,7 @@ export function druckauftrag(seiten: Bitmap[], o: AuftragsOptionen): Uint8Array 
     if (s.hoehe > o.medium.punkte) throw new Error(`Bild ist ${s.hoehe} Punkte hoch, ${o.medium.name} hat nur ${o.medium.punkte}`)
     // ESC i z: Druckinformation – Medienart, Breite, Zeilenzahl, Seite (0 erste, 1 weitere, 2 letzte)
     const seite = i === 0 ? 0 : i === seiten.length - 1 ? 2 : 1
-    p.bytes(ESC, 0x69, 0x7a, 0x80 | 0x04 | 0x02, MEDIEN_CODE[o.medium.art], Math.round(o.medium.breite), 0)
+    p.bytes(ESC, 0x69, 0x7a, 0x80 | 0x04 | 0x02, o.medienCode ?? MEDIEN_CODE[o.medium.art], Math.round(o.medium.breite), 0)
     p.u32(s.laenge)
     p.bytes(seite, 0)
     // ESC i M: Auto-Schnitt
@@ -188,8 +204,8 @@ export function druckauftrag(seiten: Bitmap[], o: AuftragsOptionen): Uint8Array 
 }
 
 /** „Vorschub & Schnitt“: ein leeres Mini-Etikett ohne Kettendruck schiebt das letzte Etikett aus und schneidet */
-export function vorschubUndSchnitt(m: Medium): Uint8Array {
-  return druckauftrag([leereBitmap(1, 1)], { medium: m, rand: 1, halbschnitt: false, vollschnittAlle: 1, kettendruck: false })
+export function vorschubUndSchnitt(m: Medium, medienCode?: number): Uint8Array {
+  return druckauftrag([leereBitmap(1, 1)], { medium: m, rand: 1, halbschnitt: false, vollschnittAlle: 1, kettendruck: false, medienCode })
 }
 
 export interface DruckerStatus {
@@ -199,6 +215,8 @@ export interface DruckerStatus {
   /** gemeldete Bandbreite in mm (0 = kein Band) */
   breite: number
   art?: MedienArt
+  /** Bezeichnung der Bandsorte, z. B. „flexibel (FX)“ */
+  sorte?: string
   /** Rohwert der Medienart */
   artCode: number
   /** 0 Antwort, 1 Druck fertig, 2 Fehler, 4 ausgeschaltet, 5 Meldung, 6 Phasenwechsel */
@@ -215,11 +233,11 @@ const FEHLER2: [number, string][] = [[0x01, 'falsches Band'], [0x10, 'Deckel off
 export function statusLesen(d: Uint8Array): DruckerStatus {
   if (d.length < 32 || d[0] !== 0x80 || d[1] !== 0x20) throw new Error('Ungültige Statusantwort')
   const fehler = [...FEHLER1.filter(([b]) => d[8] & b), ...FEHLER2.filter(([b]) => d[9] & b)].map(([, t]) => t)
-  const art = (Object.keys(MEDIEN_CODE) as MedienArt[]).find((k) => MEDIEN_CODE[k] === d[11])
+  const art = BAND_ARTEN[d[11]]?.art
   if (d[11] === 0xff) fehler.push('Band wird nicht unterstützt')
   if (d[18] === 0x02 && !fehler.length) fehler.push(`Druckerfehler (0x${d[8].toString(16)}/0x${d[9].toString(16)})`)
   return {
-    modell: d[4], fehler, breite: d[10], art, artCode: d[11], typ: d[18], phase: d[19],
+    modell: d[4], fehler, breite: d[10], art, sorte: BAND_ARTEN[d[11]]?.name, artCode: d[11], typ: d[18], phase: d[19],
     medium: art && d[10] ? mediumSuchen(art, d[10]) : undefined,
   }
 }

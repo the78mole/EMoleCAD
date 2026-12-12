@@ -92,6 +92,13 @@ describe('Status', () => {
     expect(status((d) => { d[10] = 5; d[11] = 0x17 }).medium?.name).toBe('HSe 3:1 5,2 mm')
     expect(status((d) => { d[10] = 6; d[11] = 0x01 }).medium?.punkte).toBe(32)
   })
+  it('flexibles Band (0x14) zählt als TZe und wird so im Auftrag gemeldet', () => {
+    const s = status((d) => { d[10] = 12; d[11] = 0x14 })
+    expect(s.medium?.name).toBe('TZe 12 mm')
+    expect(s.sorte).toBe('flexibel (FX)')
+    expect(bandPruefen(s, tze12)).toBeUndefined()
+    expect(befehl(druckauftrag([leereBitmap(2, 70)], opt({ medienCode: 0x14 })), 0x7a, 2)).toEqual([0x86, 0x14])
+  })
   it('liest Fehler und Typ', () => {
     const s = status((d) => { d[8] = 0x01; d[9] = 0x10; d[18] = 0x02 })
     expect(s.fehler).toEqual(['kein Band eingelegt', 'Deckel offen'])

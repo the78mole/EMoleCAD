@@ -62,7 +62,7 @@ async function statusHolen(t: Transport): Promise<DruckerStatus> {
   return statusLesen(roh)
 }
 
-const mediumText = (s: DruckerStatus) => s.medium ? s.medium.name : s.breite ? `unbekanntes Band ${s.breite} mm (Art 0x${s.artCode.toString(16)})` : 'kein Band'
+export const mediumText = (s: DruckerStatus) => s.medium ? `${s.medium.name}${s.medium.art === 'tze' && s.artCode !== 0x01 && s.sorte ? ` ${s.sorte}` : ''}` : s.breite ? `unbekanntes Band ${s.breite} mm (Art 0x${s.artCode.toString(16)})` : 'kein Band'
 
 export async function verbinden(art: 'bluetooth' | 'usb') {
   if (zustand.beschaeftigt) return
@@ -177,7 +177,7 @@ export async function drucken(auftraege: Druckjob[] | (() => Promise<Druckjob[]>
     let unbestaetigt = 0
     for (const j of jobs) {
       setze({ meldung: `Drucke ${jobs.length > 1 ? `${++i}/${jobs.length}: ` : ''}${j.name} …` })
-      const daten = druckauftrag(j.seiten, { ...j.optionen, kettendruck: kette })
+      const daten = druckauftrag(j.seiten, { ...j.optionen, kettendruck: kette, medienCode: status.artCode })
       t.verwerfen()
       await schreiben(t, daten)
       const mm = j.seiten.reduce((a, s) => a + s.laenge, 0) / 7
@@ -195,7 +195,7 @@ export async function vorschub() {
     const status = await statusHolen(t)
     if (!status.medium) throw new Error(bandPruefen(status, { art: 'tze', breite: 0, punkte: 0, rand: 0, name: '' }) ?? 'Band unbekannt')
     t.verwerfen()
-    await schreiben(t, vorschubUndSchnitt(status.medium))
+    await schreiben(t, vorschubUndSchnitt(status.medium, status.artCode))
     await fertigAbwarten(t, 1, 10000)
     setze({ meldung: 'Vorschub & Schnitt erledigt' })
   })
