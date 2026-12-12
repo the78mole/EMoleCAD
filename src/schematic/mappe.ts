@@ -67,7 +67,11 @@ function bezeichnung(n: Knoten | undefined, name?: string): string {
  * sonst die Namen der gespeisten Abgänge. Einzelpole (FC2.1) gehören zum Einzel-LS FC2.
  */
 export function stromkreisName(a: Analyse, ks: Komponenten, id: string): string {
-  return bezeichnung(a.knoten.get(planId(ks, id)), ks.get(id)?.name)
+  const basis = planId(ks, id)
+  const n = a.knoten.get(basis)
+  if (basis === id) return bezeichnung(n, ks.get(id)?.name)
+  // Einzelpol: Stromkreis des Einzel-LS (eigener Name oder gespeiste Abgänge) plus Phase, z. B. „Herd L1“
+  return `${bezeichnung(n, ks.get(basis)?.name)} ${ks.get(id)?.phase ?? ''}`.trim()
 }
 
 /** Geräte eines Schranks für die Listen der Mappe, in Einbaureihenfolge */
