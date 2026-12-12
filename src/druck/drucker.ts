@@ -165,6 +165,7 @@ export async function drucken(auftraege: Druckjob[] | (() => Promise<Druckjob[]>
   let fertig = 0
   let gesamt = 0
   const r = await exklusiv('Bereite Druck vor …', async (t) => {
+    const kette = zustand.kettendruck // für den ganzen Stapel festhalten
     const jobs = typeof auftraege === 'function' ? await auftraege() : auftraege
     gesamt = jobs.length
     setze({ meldung: 'Prüfe Band …' })
@@ -176,14 +177,14 @@ export async function drucken(auftraege: Druckjob[] | (() => Promise<Druckjob[]>
     let unbestaetigt = 0
     for (const j of jobs) {
       setze({ meldung: `Drucke ${jobs.length > 1 ? `${++i}/${jobs.length}: ` : ''}${j.name} …` })
-      const daten = druckauftrag(j.seiten, { ...j.optionen, kettendruck: zustand.kettendruck })
+      const daten = druckauftrag(j.seiten, { ...j.optionen, kettendruck: kette })
       t.verwerfen()
       await schreiben(t, daten)
       const mm = j.seiten.reduce((a, s) => a + s.laenge, 0) / 7
       if (!(await fertigAbwarten(t, j.seiten.length, 10000 + mm * 60))) unbestaetigt++
       fertig++
     }
-    setze({ meldung: `Gedruckt: ${jobs.length === 1 ? jobs[0].name : `${jobs.length} Bänder`}${unbestaetigt ? ' (ohne Fertigmeldung des Druckers)' : ''}${zustand.kettendruck ? ' – Kettendruck: letztes Etikett mit „Vorschub & Schnitt“ ausgeben' : ''}` })
+    setze({ meldung: `Gedruckt: ${jobs.length === 1 ? jobs[0].name : `${jobs.length} Bänder`}${unbestaetigt ? ' (ohne Fertigmeldung des Druckers)' : ''}${kette ? ' – Kettendruck: letztes Etikett mit „Vorschub & Schnitt“ ausgeben' : ''}` })
     return true
   }, () => (gesamt > 1 ? ` (${fertig} von ${gesamt} Bändern gedruckt)` : ''))
   return r ?? false
