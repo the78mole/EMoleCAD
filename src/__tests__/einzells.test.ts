@@ -5,7 +5,7 @@ import { einbauGeraete, einbaureihenfolge, fundort, komponentenMap, planId, schr
 import { parseYaml } from '../model/yaml'
 import { mappenListen } from '../schematic/mappe'
 import { schrankOrte, zeichnePlan } from '../schematic/render'
-import { laenge, wirkAmGeraet } from './hilfen/wirk'
+import { erwarteteWirk, festeKontakte, laenge, passtZu, wirkAmGeraet } from './hilfen/wirk'
 
 // E-Herd an 5G2,5 über drei getrennte 1-polige LS, die im Schrank nicht nebeneinander sitzen
 const YAML = `
@@ -123,9 +123,13 @@ describe('Einzel-LS (ein Abgang, je Pol ein Gerät)', () => {
     expect(wirkAmGeraet(zeichnePlan(a, { modus: 'allpolig', farbig: false, netz: p.netz }), 'FC2')).toEqual([])
     const fc2 = p.komponenten.find((k) => k.id === 'FC2')!
     const q = aktualisieren(p, 'FC2', { ...fc2, params: { charakteristik: 'B', nennstrom: 16 } })
-    const gekoppelt = wirkAmGeraet(zeichnePlan(analysiere(q), { modus: 'allpolig', farbig: false, netz: q.netz }), 'FC2')
+    const planQ = zeichnePlan(analysiere(q), { modus: 'allpolig', farbig: false, netz: q.netz })
+    const gekoppelt = wirkAmGeraet(planQ, 'FC2')
     expect(gekoppelt).toHaveLength(1)
     expect(laenge(gekoppelt[0])).toBeCloseTo(8, 1) // zwei Leiterabstände (L1 bis L3)
+    const k = festeKontakte(planQ, 'FC2')
+    expect(k.xs).toHaveLength(3)
+    passtZu(gekoppelt[0], erwarteteWirk(k))
   })
 
   it('Mappe: je Pol eine Zeile mit FI und Stromkreis', () => {
