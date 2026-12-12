@@ -331,6 +331,21 @@ Der Reiter **Beschriftungen** zeigt je Schrank alle Streifen, die unter die Ger�
 - **Je Schrank ein Band mit Halbschnitten**: alle Abschnitte eines Schranks hintereinander auf einem Band, Halbschnitte dazwischen.
 - **Ansicht „Schrank mit Abdeckungen“**: der Schrank von vorne mit Abdeckungen, Geräten in den Ausschnitten und den Streifen darunter; Geräte im Zählerbauch (z. B. SMGW, Steuerbox) schauen wie Hutschienengeräte durch einen Ausschnitt.
 - **Alle als PNG (ZIP)**: je Band bzw. Abschnitt ein Bild des bedruckbaren Bereichs mit 360 dpi zum Einfügen in den P-touch Editor; mit Halbschnitt in Druckreihenfolge nummeriert.
+- **Print**: Direktdruck auf einen Brother P-touch mit 128-Punkt-Kopf (PT-E560BT, PT-E310BT, PT-E550W, PT-P750W, PT-P710BT), siehe unten.
+
+### Direktdruck auf den P-touch
+
+Die Leiste **P-touch** in den Reitern Beschriftungen und Tools verbindet den Drucker direkt aus dem Browser (nur Chrome oder Edge):
+
+- **Bluetooth verbinden**: über Web Serial und das Bluetooth-Profil SPP. Den Drucker vorher einmal im Betriebssystem koppeln. Der PT-E560BT kann nur Bluetooth Classic, kein BLE, daher nicht über Web Bluetooth.
+- **USB verbinden**: über WebUSB. Unter Windows belegt der installierte Brother-Treiber die Schnittstelle (ggf. WinUSB per Zadig zuweisen), unter Linux braucht es eine udev-Regel für die Rechte und ggf. das Entladen von `usblp`.
+- Vor dem Druck wird das eingelegte Band abgefragt; passt es nicht zur Auswahl, wird nicht gedruckt.
+- **Kettendruck** (Standard): das letzte Etikett bleibt im Gerät und wird erst beim nächsten Druck abgeschnitten, das spart rund 25 mm Vorlauf je Auftrag. **Vorschub & Schnitt** gibt es aus.
+- Mit „je Schrank ein Band mit Halbschnitten“ wird jeder Abschnitt eine Seite mit Halbschnitt dazwischen und Vollschnitt am Ende.
+
+### Tools
+
+Der Reiter **Tools** druckt freie Etiketten am Stück, z. B. Schrumpfschläuche für den §14a-Kabelsatz (Vorlage: U<sub>NSM</sub>, 60 %, 30 %, 0 %, U<sub>StVE</sub>, StVE). Je Zeile ein Etikett, `U_NSM` setzt NSM tiefgestellt. Wählbar sind Band (TZe 3,5–24 mm, HSe 2:1 und 3:1, oder „vom Drucker“), Schrifthöhe, Etikettlänge (nach Text oder fest), Anzahl der Sätze und kleine Schneidmarken oben und unten zwischen den Etiketten zum Trennen mit der Schere. Die Vorschau zeigt genau die gedruckten Punkte (180 dpi). Die Druckbereiche für Schrumpfschlauch 3:1 sind Richtwerte.
 
 ## Claude-Skill
 
