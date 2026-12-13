@@ -720,6 +720,16 @@ type Kante = 'oben' | 'unten' | 'links' | 'rechts'
  */
 function rahmenFrei(svg: Svg, r: { x0: number; y0: number; x1: number; y1: number }, kanten: Kante[] = ['rechts', 'oben', 'unten', 'links']) {
   const B = 0.45, SCHRITT = 0.25, MAX = 8
+  // Gezeichnetes einmal erfassen statt für jede geprüfte Lage neu
+  const alle = belegtIn(svg, { x0: -Infinity, x1: Infinity, y0: -Infinity, y1: Infinity })
+  // Kästen (Schaltzeichen, Klemmleisten …): die Kante darf auch nicht durch ihr Inneres laufen,
+  // wo belegtIn nur die Seiten als rechtwinklig kreuzende Linien meldet
+  const zahl = (e: string, a: string) => Number(new RegExp(`\\b${a}="(-?[\\d.]+)"`).exec(e)?.[1] ?? NaN)
+  const kaesten = svg.teile.filter((e) => e.startsWith('<rect') && !e.includes(RAHMEN_STRICH))
+    .map((e) => ({ x0: zahl(e, 'x'), y0: zahl(e, 'y'), x1: zahl(e, 'x') + zahl(e, 'width'), y1: zahl(e, 'y') + zahl(e, 'height') }))
+  const imKasten = (waag: boolean, v: number) => kaesten.some((q) => waag
+    ? q.y0 < v - 0.01 && v + 0.01 < q.y1 && q.x1 > r.x0 && q.x0 < r.x1
+    : q.x0 < v - 0.01 && v + 0.01 < q.x1 && q.y1 > r.y0 && q.y0 < r.y1)
   for (const k of kanten) {
     const waag = k === 'oben' || k === 'unten'
     const vz = k === 'oben' || k === 'links' ? -1 : 1
@@ -727,10 +737,11 @@ function rahmenFrei(svg: Svg, r: { x0: number; y0: number; x1: number; y1: numbe
     for (let d = 0; d <= MAX; d += SCHRITT) {
       const v = start + vz * d
       const band = waag ? { x0: r.x0, x1: r.x1, y0: v - B, y1: v + B } : { x0: v - B, x1: v + B, y0: r.y0, y1: r.y1 }
-      let frei = true, wand = false
+      let frei = !imKasten(waag, v), wand = false
       // parallele Leitungen mit etwas mehr Abstand prüfen, damit der Rahmen nicht an einer Schiene klebt
       const weit = waag ? { ...band, y0: v - 0.8, y1: v + 0.8 } : { ...band, x0: v - 0.8, x1: v + 0.8 }
-      for (const [xa, xb, ya, yb] of belegtIn(svg, weit)) {
+      for (const [xa, xb, ya, yb] of alle) {
+        if (xb < weit.x0 || xa > weit.x1 || yb < weit.y0 || ya > weit.y1) continue
         const senk = xb - xa < 0.01, quer = yb - ya < 0.01
         // rechtwinklig kreuzende Leitung
         if (waag ? senk && !quer : quer && !senk) continue
@@ -1232,7 +1243,7 @@ function beschriftungsEnde(l: Lage, lagen: Map<Knoten, Lage>, allp: boolean, cx:
   // Zusatzzeilen Ersatzstrom (Lastumschalter); mit Blattverweis bis zu 7 Zeichen länger
   const ersatz = ersatzZeilen(n).map((z) => z + '       ')
   const zeilen = [...umbrechen(kurzText(n), 12), ...(n.k.name ? umbrechen(n.k.name, 14) : []), ...ersatz]
-  return r + Math.max(textBreiteGenau(n.bmk, 2.4, true), ...zeilen.map((z) => textBreiteGenau(z, 1.9)))
+  return r + Math.max(textBreiteGenau(istEinzelLs(n.k) ? `${n.bmk}.1…3` : n.bmk, 2.4, true), ...zeilen.map((z) => textBreiteGenau(z, 1.9)))
 }
 
 /** Zeichnet Potentialausgleichsschienen und ihre Verbindungen (eigene Verkabelung, getrennt vom Strompfad).

@@ -50,16 +50,24 @@ function teile(svg: string) {
     const gr = zahl(e, 'font-size'), x = zahl(e, 'x'), y = zahl(e, 'y')
     return [x - textBreiteGenau(t, gr, e.includes('bold')), x, y - gr * 0.7, y]
   })
-  const schraeg: Box[] = els.filter((e) => e.startsWith('<line')).map((e) => [zahl(e, 'x1'), zahl(e, 'x2'), zahl(e, 'y1'), zahl(e, 'y2')] as Box)
-    .filter(([a, b, c, d]) => Math.abs(a - b) > 0.01 && Math.abs(c - d) > 0.01)
-    .map(([a, b, c, d]) => [Math.min(a, b), Math.max(a, b), Math.min(c, d), Math.max(c, d)])
-  return { rahmen, hindernisse: [...texte, ...endText, ...schraeg] }
+  // Striche bis 3 mm Länge (Leitermarken samt PE-Querstrich, Schaltzeichen-Details); längere sind Leitungen
+  const striche: Box[] = els.filter((e) => e.startsWith('<line')).map((e) => [zahl(e, 'x1'), zahl(e, 'x2'), zahl(e, 'y1'), zahl(e, 'y2')] as Box)
+    .map(([a, b, c, d]) => [Math.min(a, b), Math.max(a, b), Math.min(c, d), Math.max(c, d)] as Box)
+    .filter(([a, b, c, d]) => Math.hypot(b - a, d - c) <= 3)
+  // N-Punkte und andere Kreise
+  const punkte: Box[] = els.filter((e) => e.startsWith('<circle')).map((e) => {
+    const x = zahl(e, 'cx'), y = zahl(e, 'cy'), r = zahl(e, 'r')
+    return [x - r, x + r, y - r, y + r]
+  })
+  return { rahmen, hindernisse: [...texte, ...endText, ...striche, ...punkte] }
 }
 
-/** schneidet eine der vier Rahmenkanten das Rechteck? */
+/** liegt das Rechteck auf einer der vier Rahmenkanten? Ein senkrechter Strich kreuzt eine waagerechte
+ *  Kante nur rechtwinklig (Zuleitung) und zählt dort nicht, ebenso ein waagerechter an einer senkrechten. */
 function aufKante([x0, x1, y0, y1]: Box, [a, b, c, d]: Box) {
-  const waag = (y: number) => c < y && d > y && b > x0 && a < x1
-  const senk = (x: number) => a < x && b > x && d > y0 && c < y1
+  const E = 0.05
+  const waag = (y: number) => b - a > 0.01 && c <= y + E && d >= y - E && b > x0 && a < x1
+  const senk = (x: number) => d - c > 0.01 && a <= x + E && b >= x - E && d > y0 && c < y1
   return waag(y0) || waag(y1) || senk(x0) || senk(x1)
 }
 
@@ -79,9 +87,11 @@ describe('Schrankrahmen ohne Überlappungen', () => {
     const svg = zeichnePlan(analysiere(p), { modus: 'einpolig', farbig: true, netz: p.netz, schraenke: p.schraenke, tabelle: true }).inhalt
     const kabel = svg.split('\n').find((e) => e.includes('>H07V-K 10 mm²<'))!
     const x = zahl(kabel, 'x')
-    // nächste senkrechte Leitung rechts davon: Abgang des Geräts
+    // nächster Strich rechts davon
     const marken = svg.split('\n').filter((e) => e.startsWith('<line')).map((e) => Math.min(zahl(e, 'x1'), zahl(e, 'x2')))
       .filter((v) => v > x).sort((a, b) => a - b)
+    // marken[0] ist das linke Ende des nächsten Strichs, also der Leitermarke selbst (0,85 mm links der
+    // Leitung), nicht die Leitung: mindestens 1 mm Luft zur Marke (vorher 0,65 mm)
     expect(marken[0] - x).toBeGreaterThanOrEqual(1)
   })
 })
