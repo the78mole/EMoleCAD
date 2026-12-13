@@ -3,7 +3,7 @@ import { analysiere } from '../model/analyse'
 import { aktualisieren, entfernen, neuNummerieren } from '../model/ops'
 import { einbauGeraete, einbaureihenfolge, fundort, komponentenMap, planId, schrankMeldungen, teBreite } from '../model/schrank'
 import { parseYaml } from '../model/yaml'
-import { mappenListen } from '../schematic/mappe'
+import { mappenListen, stromkreisName } from '../schematic/mappe'
 import { schrankOrte, zeichnePlan } from '../schematic/render'
 import { erwarteteWirk, festeKontakte, laenge, passtZu, wirkAmGeraet } from './hilfen/wirk'
 
@@ -137,5 +137,12 @@ describe('Einzel-LS (ein Abgang, je Pol ein Gerät)', () => {
     expect(z.map((x) => [x.bmk, x.kenndaten, x.bezeichnung, x.fi])).toEqual([
       ['-FC2.1', 'B16', 'Herd L1', '-FB1'], ['-FC2.2', 'B16', 'Herd L2', '-FB1'], ['-FC2.3', 'B16', 'Herd L3', '-FB1'],
     ])
+  })
+
+  it('Stromkreis eines Pols ohne Namen am LS kommt vom gespeisten Abgang', () => {
+    const q = { ...p, komponenten: p.komponenten.map((k) => (k.id === 'FC2' ? { ...k, name: undefined } : k)) }
+    const kinder = analysiere(q).knoten.get('FC2')!.kinder.map((c) => c.k.name).filter(Boolean).join(', ')
+    expect(kinder).not.toBe('')
+    expect(stromkreisName(analysiere(q), komponentenMap(q), 'FC2.2')).toBe(`${kinder} L2`)
   })
 })

@@ -436,7 +436,7 @@ export default function App() {
               {tab === 'grafisch' ? <NodeEditor projekt={projekt} analyse={analyse} onChange={vonEditor} />
                 : tab === 'schraenke' ? <SchrankEditor projekt={projekt} onChange={vonEditor} />
                 : tab === 'mappen' ? <MappenTab projekt={projekt} analyse={analyse} gewaehlt={mappeNr} onWahl={mappeWaehlen} />
-                : tab === 'beschriftung' ? <BeschriftungTab projekt={projekt} />
+                : tab === 'beschriftung' ? <BeschriftungTab projekt={projekt} analyse={analyse} />
                 : tab === 'tools' ? <ToolsTab />
                   : <YamlEditor text={yamlText} onChange={vonYaml} fehler={fehler} />}
             </div>
