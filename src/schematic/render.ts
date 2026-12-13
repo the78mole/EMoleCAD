@@ -708,6 +708,8 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
 }
 
 const RAHMEN_STRICH = '2 0.8 0.4 0.8'
+/** von esc() erzeugte Entitäten, in einem Durchgang zurückgewandelt */
+const ENTITAET: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"' }
 
 type Kante = 'oben' | 'unten' | 'links' | 'rechts'
 /**
@@ -781,7 +783,7 @@ function belegtIn(svg: Svg, b: { x0: number; x1: number; y0: number; y1: number 
     } else if (e.startsWith('<text')) {
       const t = /<text[^>]*>([^<]*)</.exec(e)?.[1] ?? ''
       const gr = zahl(e, 'font-size'), x = zahl(e, 'x'), y = zahl(e, 'y')
-      const b = textBreiteGenau(t.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"'), gr, e.includes('font-weight="bold"'))
+      const b = textBreiteGenau(t.replace(/&(amp|lt|gt|quot);/g, (_, e: string) => ENTITAET[e]), gr, e.includes('font-weight="bold"'))
       const vor = e.includes('text-anchor="end"') ? b : e.includes('text-anchor="middle"') ? b / 2 : 0
       // senkrecht (-90°): läuft nach oben, Zeichen links der Grundlinie; andere Drehungen: grob als Quadrat
       const dreh = /rotate\((-?[\d.]+)/.exec(e)?.[1]
