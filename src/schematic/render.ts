@@ -3,7 +3,7 @@ import { schalter, WIRK, type Ausloeser } from './schaltzeichen'
 import { anschluesse, klemmenText, standardParams, standardPole, type SymbolArt } from '../model/library'
 import { NETZFORMEN, type Datenverbindung, type Leitungstyp, type Netzform, type PaVerbindung, type Projekt, type Schrank } from '../model/types'
 import { EINBAU_TYPEN, istEinzelLs, ortGueltig, ortLesen, polTeile } from '../model/schrank'
-import { Svg, textBreite } from './svg'
+import { Svg, textBreite, textBreiteGenau } from './svg'
 
 export type Modus = 'einpolig' | 'allpolig'
 /** hager: Einspeisung links von unten nach oben, Abgänge als Spalten rechts, Tabelle unten.
@@ -347,13 +347,13 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
     verbreitere(l.n, kante, g)
     return g
   }
-  /** Rechtes Ende der Gerätebeschriftung (Schätzung über die Zeichenzahl) */
+  /** Rechtes Ende der Gerätebeschriftung (Helvetica-Zeichenbreiten) */
   const beschriftungsEnde = (t: Lage) => {
     const n = t.n
     const rechts = (allp ? t.x + ((n.leiter.length - 1) / 2) * D + (n.def.durchgang ? 3.5 : 4.5) : t.x + (n.def.durchgang ? 5.5 : 6.5)) + textVersatz(n, allp)
     const kurz = kurzText(n)
     const zeilen = [...(kurz.trim() ? umbrechen(kurz, 12) : []), ...(n.kinder.length && n.k.name ? umbrechen(n.k.name, 14) : []), ...ersatzZeilen(n).map((z) => z + (bezug ? ' S.1-A1' : ''))]
-    return rechts + Math.max(n.bmk.length * 1.5, ...zeilen.map((z) => z.length * 1.0))
+    return rechts + Math.max(textBreiteGenau(istEinzelLs(n.k) ? `${n.bmk}.1…3` : n.bmk, 2.4, true), ...zeilen.map((z) => textBreiteGenau(z, 1.9)))
   }
 
   const platziereSeite = (n: Knoten, x0: number, basis: number, ebene: number): number => {
@@ -632,7 +632,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
     const verteiler = l.n.def.symbol === 'verteiler'
     const ort = verteiler ? undefined : ortVon(l)
     const g = geometrie(l, allp, cx)
-    folge.push({ ort, kette: l.kette, einbau: !verteiler && EINBAU_TYPEN.has(l.n.k.typ), b: { x0: l.x - g.hb - 1.5, y0: g.oben - 1.5, x1: Math.max(l.x + g.hb + 1.5, beschriftungsEnde(l)), y1: g.unten + 1.5 } })
+    folge.push({ ort, kette: l.kette, einbau: !verteiler && EINBAU_TYPEN.has(l.n.k.typ), b: { x0: l.x - g.hb - 1.5, y0: g.oben - 1.5, x1: Math.max(l.x + g.hb + 1.5, beschriftungsEnde(l) + 1), y1: g.unten + 1.5 } })
   }
   for (const kette of [true, false]) {
     // offene Gruppen seit dem letzten Einbaugerät ohne Ort: ein Gerät kommt in die erste, deren
@@ -676,7 +676,10 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
   for (const f of amNetz) f()
   // Schrankrahmen erst jetzt: die Beschriftung weicht allem aus, was schon gezeichnet ist (auch Netz und PA)
   for (const { ort: name, r } of gruppen) {
-    const y0 = r.y0 - 3
+    // Platz für die Beschriftung oben; dann alle Kanten von Leitermarken, Kabelangaben und Texten freirücken
+    r.y0 -= 3
+    rahmenFrei(svg, r)
+    const y0 = r.y0
     // Rahmen mindestens so breit wie seine Beschriftung; würde er dafür über Nachbargeräte wachsen
     // (einzelnes Gerät wie der Klingeltrafo zwischen Verbrauchern), nur das Kennzeichen „+1“
     const voll = textBreite(name, 1.6, true)
@@ -688,6 +691,7 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
     r.x1 = Math.max(r.x1, r.x0 + 1.6 + tb)
     const t = rahmenText(svg, { x0: r.x0, x1: r.x1, y0, y1: r.y1 }, tb, 1.6)
     if (!t.senkrecht) r.x1 = Math.max(r.x1, t.x + tb + 0.8)
+    rahmenFrei(svg, r, ['rechts'])
     rahmenRechts = Math.max(rahmenRechts, r.x1)
     svg.rechteck(r.x0, y0, r.x1 - r.x0, r.y1 - y0, { farbe: '#444', fuellung: 'none', breite: 0.25, strich: RAHMEN_STRICH })
     svg.text(t.x, t.y, ort, { groesse: 1.6, farbe: '#444', fett: true, ...(t.senkrecht ? { drehung: -90, anker: 'end' as const } : {}) })
@@ -704,6 +708,55 @@ export function zeichnePlan(a: Analyse, o: PlanOptionen): Plan {
 }
 
 const RAHMEN_STRICH = '2 0.8 0.4 0.8'
+/** von esc() erzeugte Entitäten, in einem Durchgang zurückgewandelt */
+const ENTITAET: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"' }
+
+type Kante = 'oben' | 'unten' | 'links' | 'rechts'
+/**
+ * Rückt die Kanten eines Schrankrahmens nach außen, bis keine Leitermarke, Kabelangabe, kein Text und
+ * kein schräger Strich mehr auf der Linie liegt. Leitungen, die die Kante rechtwinklig kreuzen, dürfen
+ * bleiben (Zuleitungen in den Schrank). Eine parallele Leitung (Sammelschiene, Kanal) über 3 mm Länge
+ * wird nicht übersprungen: dann bleibt die Kante, wo sie war. Höchstens 8 mm.
+ */
+function rahmenFrei(svg: Svg, r: { x0: number; y0: number; x1: number; y1: number }, kanten: Kante[] = ['rechts', 'oben', 'unten', 'links']) {
+  const B = 0.45, SCHRITT = 0.25, MAX = 8
+  // Gezeichnetes einmal erfassen statt für jede geprüfte Lage neu
+  const alle = belegtIn(svg, { x0: -Infinity, x1: Infinity, y0: -Infinity, y1: Infinity })
+  // Kästen (Schaltzeichen, Klemmleisten …): die Kante darf auch nicht durch ihr Inneres laufen,
+  // wo belegtIn nur die Seiten als rechtwinklig kreuzende Linien meldet
+  const zahl = (e: string, a: string) => Number(new RegExp(`\\b${a}="(-?[\\d.]+)"`).exec(e)?.[1] ?? NaN)
+  const kaesten = svg.teile.filter((e) => e.startsWith('<rect') && !e.includes(RAHMEN_STRICH))
+    .map((e) => ({ x0: zahl(e, 'x'), y0: zahl(e, 'y'), x1: zahl(e, 'x') + zahl(e, 'width'), y1: zahl(e, 'y') + zahl(e, 'height') }))
+  const imKasten = (waag: boolean, v: number) => kaesten.some((q) => waag
+    ? q.y0 < v - 0.01 && v + 0.01 < q.y1 && q.x1 > r.x0 && q.x0 < r.x1
+    : q.x0 < v - 0.01 && v + 0.01 < q.x1 && q.y1 > r.y0 && q.y0 < r.y1)
+  for (const k of kanten) {
+    const waag = k === 'oben' || k === 'unten'
+    const vz = k === 'oben' || k === 'links' ? -1 : 1
+    const start = k === 'oben' ? r.y0 : k === 'unten' ? r.y1 : k === 'links' ? r.x0 : r.x1
+    for (let d = 0; d <= MAX; d += SCHRITT) {
+      const v = start + vz * d
+      const band = waag ? { x0: r.x0, x1: r.x1, y0: v - B, y1: v + B } : { x0: v - B, x1: v + B, y0: r.y0, y1: r.y1 }
+      let frei = !imKasten(waag, v), wand = false
+      // parallele Leitungen mit etwas mehr Abstand prüfen, damit der Rahmen nicht an einer Schiene klebt
+      const weit = waag ? { ...band, y0: v - 0.8, y1: v + 0.8 } : { ...band, x0: v - 0.8, x1: v + 0.8 }
+      for (const [xa, xb, ya, yb] of alle) {
+        if (xb < weit.x0 || xa > weit.x1 || yb < weit.y0 || ya > weit.y1) continue
+        const senk = xb - xa < 0.01, quer = yb - ya < 0.01
+        // rechtwinklig kreuzende Leitung
+        if (waag ? senk && !quer : quer && !senk) continue
+        // parallele lange Leitung: nicht darüber hinweg
+        if (waag ? quer && xb - xa > 3 : senk && yb - ya > 3) { wand = true; break }
+        if (waag ? yb >= band.y0 && ya <= band.y1 : xb >= band.x0 && xa <= band.x1) frei = false
+      }
+      if (wand) break
+      if (frei) {
+        if (k === 'oben') r.y0 = v; else if (k === 'unten') r.y1 = v; else if (k === 'links') r.x0 = v; else r.x1 = v
+        break
+      }
+    }
+  }
+}
 /** Breite der Zeilentitel der Stromkreistabelle („Artikelnummer“) in mm */
 const TABELLE_KOPF = 16
 
@@ -741,7 +794,7 @@ function belegtIn(svg: Svg, b: { x0: number; x1: number; y0: number; y1: number 
     } else if (e.startsWith('<text')) {
       const t = /<text[^>]*>([^<]*)</.exec(e)?.[1] ?? ''
       const gr = zahl(e, 'font-size'), x = zahl(e, 'x'), y = zahl(e, 'y')
-      const b = textBreite(t, gr, e.includes('font-weight="bold"'))
+      const b = textBreiteGenau(t.replace(/&(amp|lt|gt|quot);/g, (_, e: string) => ENTITAET[e]), gr, e.includes('font-weight="bold"'))
       const vor = e.includes('text-anchor="end"') ? b : e.includes('text-anchor="middle"') ? b / 2 : 0
       // senkrecht (-90°): läuft nach oben, Zeichen links der Grundlinie; andere Drehungen: grob als Quadrat
       const dreh = /rotate\((-?[\d.]+)/.exec(e)?.[1]
@@ -1176,7 +1229,7 @@ function istKettenKopf(l: Lage, lagen: Map<Knoten, Lage>): boolean {
   return l.kette && l.n.def.symbol === 'schiene' && !l.n.kinder.some((k) => lagen.get(k)?.kette)
 }
 
-/** Rechtes Ende der Beschriftung eines Geräts der Einspeisekette (Schätzung über die Zeichenzahl) */
+/** Rechtes Ende der Beschriftung eines Geräts der Einspeisekette (Helvetica-Zeichenbreiten) */
 function beschriftungsEnde(l: Lage, lagen: Map<Knoten, Lage>, allp: boolean, cx: Cx): number {
   const n = l.n
   if (istKettenKopf(l, lagen)) {
@@ -1190,7 +1243,7 @@ function beschriftungsEnde(l: Lage, lagen: Map<Knoten, Lage>, allp: boolean, cx:
   // Zusatzzeilen Ersatzstrom (Lastumschalter); mit Blattverweis bis zu 7 Zeichen länger
   const ersatz = ersatzZeilen(n).map((z) => z + '       ')
   const zeilen = [...umbrechen(kurzText(n), 12), ...(n.k.name ? umbrechen(n.k.name, 14) : []), ...ersatz]
-  return r + Math.max(n.bmk.length * 1.5, ...zeilen.map((z) => z.length * 1.0))
+  return r + Math.max(textBreiteGenau(istEinzelLs(n.k) ? `${n.bmk}.1…3` : n.bmk, 2.4, true), ...zeilen.map((z) => textBreiteGenau(z, 1.9)))
 }
 
 /** Zeichnet Potentialausgleichsschienen und ihre Verbindungen (eigene Verkabelung, getrennt vom Strompfad).
@@ -2054,7 +2107,8 @@ function beschriftung(svg: Svg, l: Lage, allp: boolean, cx: Cx, mitTabelle: bool
     const kt = kabelText(n)
     const links = l.x - (allp ? (n.leiter.length * D) / 2 + 1 : 1.5)
     if (kt && l.kette) svg.text(links, l.symBot + 2, kt, { groesse: 1.7, anker: 'end', farbe: '#333', drehung: -90 })
-    else if (kt) svg.text(l.x - (allp ? (n.leiter.length * D) / 2 + 1 : 1.5), l.symTop - 1, kt, { groesse: 1.7, anker: 'end', farbe: '#333' })
+    // einpolig mit Abstand zu den Leitermarken (Querstrich PE, Punkt N reichen bis 0,85 mm links der Leitung)
+    else if (kt) svg.text(l.x - (allp ? (n.leiter.length * D) / 2 + 1 : 2.4), l.symTop - 1, kt, { groesse: 1.7, anker: 'end', farbe: '#333' })
   }
   // Eingänge eines Lastumschalters bzw. Abgang einer Ersatzversorgung (nach Name)
   for (const z of zusatz) {
