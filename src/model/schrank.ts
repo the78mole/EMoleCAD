@@ -194,7 +194,7 @@ export const FELD_RAND = (250 - TE_ZAEHLERSCHRANK * TE) / 2
 // ---------- Geräte ----------
 
 /** Typen, die in einen Schrank eingebaut werden können */
-export const EINBAU_TYPEN = new Set(['hlak', 'zaehler', 'stromwandler', 'sls', 'trennschalter', 'lastumschalter', 'schuetz', 'sicherung', 'rcd', 'ls', 'rcbo', 'spd', 'steuerbox', 'smgw', 'messumformer', 'fernwirk', 'klemmleiste', 'stromstoss', 'treppenlicht', 'uebergabe14a', 'rj45_14a', 'klingeltrafo', 'schranksteckdose'])
+export const EINBAU_TYPEN = new Set(['hlak', 'zaehler', 'stromwandler', 'sls', 'trennschalter', 'lastumschalter', 'schuetz', 'sicherung', 'rcd', 'ls', 'rcbo', 'spd', 'steuerbox', 'smgw', 'messumformer', 'fernwirk', 'klemmleiste', 'stromstoss', 'treppenlicht', 'uebergabe14a', 'rj45_14a', 'rj45', 'klingeltrafo', 'schranksteckdose'])
 
 export const einbaubar = (k: Komponente) => EINBAU_TYPEN.has(k.typ)
 
@@ -245,7 +245,7 @@ export function standardTe(k: Komponente): number {
     case 'fernwirk': return 6
     case 'stromstoss': case 'treppenlicht': return 1
     // Phoenix TS -14A ENWG (6 Push-in-Klemmen) und RJ45-Kupplung (30,5 mm) je etwa 2 TE
-    case 'uebergabe14a': case 'rj45_14a': return 2
+    case 'uebergabe14a': case 'rj45_14a': case 'rj45': return 2
     // Klingeltrafo meist 2 TE, Hutschienen-Schutzkontaktsteckdose 2,5 TE
     case 'klingeltrafo': return 2
     case 'schranksteckdose': return 2.5
