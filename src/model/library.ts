@@ -455,6 +455,18 @@ export const BIBLIOTHEK: TypDef[] = [
     kurz: () => '14a-EEBus',
   },
   {
+    // Generische RJ45-Doppelbuchse (Kupplung, z. B. Delock Hutschienen-Kupplung) im Verlauf einer beliebigen
+    // Datenleitung, etwa ein Netzwerk-Patchkabel, das für Modbus RTU zweckentfremdet wird. Kein § 14a-Übergabepunkt.
+    typ: 'rj45', daten: true, hilfs: true, label: 'RJ45-Doppelbuchse (Kupplung)', kategorie: 'Sonstiges', bmk: 'XD', farbe: '#475569',
+    pole: 1, poleWaehlbar: false, kinder: false, durchgang: false, symbol: 'rj45',
+    params: [
+      { key: 'modell', label: 'Typ/Modell', art: 'text', standard: '' },
+      { key: 'verwendung', label: 'Verwendung', art: 'auswahl', frei: true, optionen: ['Modbus RTU', 'Modbus TCP', 'Ethernet', 'RS485'], standard: '' },
+      { key: 'kategorie', label: 'Kategorie', art: 'auswahl', frei: true, optionen: ['Cat. 5e', 'Cat. 6', 'Cat. 6A'], standard: 'Cat. 6A' },
+    ],
+    kurz: (p) => [n(p.modell) || 'RJ45-Kupplung', n(p.verwendung)].filter(Boolean).join(', '),
+  },
+  {
     typ: 'sammelschiene', pa: true, label: 'Sammelschiene', kategorie: 'Sonstiges', bmk: 'WD', farbe: '#1e293b',
     pole: 3, poleWaehlbar: false, kinder: true, durchgang: true, symbol: 'schiene',
     params: [

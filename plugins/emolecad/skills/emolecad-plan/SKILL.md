@@ -82,7 +82,7 @@ HAK (hausanschluss) → Sammelschiene ungezählt (sammelschiene)
 - Unterverteilung: `unterverteilung` hinter einem Schutzorgan; ihre Abgänge laufen standardmäßig auf einem eigenen Blatt (`eigenesBlatt: true`). Als eigenständiger Plan (Zuleitung aus einem nicht gezeichneten Schrank) bekommt die `unterverteilung` keine `quelle` und `eigenesBlatt: false`.
 - Ersatzstrom: `lastumschalter` mit `quelle` = Netz (z. B. Zähler) und `ersatzquelle` = `ersatzstromerzeuger` (der hat keine `quelle`).
 
-Ohne `quelle` dürfen nur sein: `hausanschluss` (Wurzel), `unterverteilung` (eigenständiger UV-Plan: genau eine, ohne HAK), `ersatzstromerzeuger`, `pas`, Klemmleisten (`klemmleiste`, `uebergabe14a`, `rj45_14a`). Alles andere ohne Quelle gilt als „nicht angeschlossen“.
+Ohne `quelle` dürfen nur sein: `hausanschluss` (Wurzel), `unterverteilung` (eigenständiger UV-Plan: genau eine, ohne HAK), `ersatzstromerzeuger`, `pas`, Klemmleisten (`klemmleiste`, `uebergabe14a`, `rj45_14a`, `rj45`). Alles andere ohne Quelle gilt als „nicht angeschlossen“.
 
 ## Typen, Kennbuchstaben und Parameter
 
@@ -121,7 +121,8 @@ Kennbuchstaben nach DIN EN IEC 81346-2:2019 (zweistellig). Die ID = Kennbuchstab
 | fernwirk | Fernwirktechnik | KE | modell, betreiber, anschluesse, ort |
 | klemmleiste | Reihen-/Prüf-/Trennklemmen | XD | art, klemmen, belegung, ort |
 | uebergabe14a | §14a-Übergabeklemmleiste | XD | modell, belegung |
-| rj45_14a | RJ45-Kupplung (EEBus) | XD | kategorie |
+| rj45_14a | RJ45-Kupplung, nur § 14a-EEBus-Übergabe | XD | kategorie |
+| rj45 | RJ45-Doppelbuchse, generisch (z. B. Modbus über Patchkabel) | XD | modell, verwendung, kategorie |
 | unterverteilung | Unterverteilung | UC | ort, eigenesBlatt |
 | pas | Potentialausgleichsschiene | PAS | erder (Fundamenterder/Ringerder/Tiefenerder/ohne), querschnitt |
 
