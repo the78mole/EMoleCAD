@@ -15,6 +15,8 @@ export interface Transport {
   lesen(n: number, ms: number): Promise<Uint8Array>
   /** Bereits empfangene, noch nicht gelesene Bytes verwerfen */
   verwerfen(): void
+  /** Laufendes Schreiben abbrechen, damit danach wieder geschrieben werden kann (falls möglich) */
+  abbrechen?(): Promise<void>
   schliessen(): Promise<void>
 }
 
@@ -91,16 +93,28 @@ export async function verbindeBluetooth(): Promise<Transport> {
     if (offen) halter.t?.onEnde?.()
   })()
   const info = port.getInfo()
+  /** Writer des laufenden Schreibens; abort() gibt die Sperre frei, Web Serial legt danach einen neuen Datenstrom an */
+  let schreiber: WritableStreamDefaultWriter<Uint8Array> | undefined
   const t: Transport = {
     art: 'bluetooth',
     name: info.bluetoothServiceClassId ? 'Bluetooth' : 'serielle Schnittstelle',
     async schreiben(d) {
       const w = port.writable?.getWriter()
       if (!w) throw new Error('Schnittstelle nicht beschreibbar')
+      schreiber = w
       try {
         // in Stücken, damit lange Aufträge den Bluetooth-Puffer nicht überfahren
         for (let i = 0; i < d.length; i += 512) await w.write(d.subarray(i, i + 512))
-      } finally { w.releaseLock() }
+      } finally {
+        if (schreiber === w) { schreiber = undefined; w.releaseLock() }
+      }
+    },
+    async abbrechen() {
+      const w = schreiber
+      if (!w) return
+      schreiber = undefined
+      await w.abort().catch(() => undefined)
+      try { w.releaseLock() } catch { /* schon frei */ }
     },
     lesen: (n, ms) => empfang.lesen(n, ms),
     verwerfen: () => empfang.verwerfen(),
