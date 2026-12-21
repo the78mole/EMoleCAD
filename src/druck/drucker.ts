@@ -45,13 +45,31 @@ async function exklusiv<T>(was: string, f: (t: Transport) => Promise<T>, zusatz?
   }
 }
 
-/** Schreiben mit Zeitlimit, damit ein hängendes Gerät die Leiste nicht dauerhaft sperrt */
+/** Stückgröße beim Schreiben; das Zeitlimit gilt je Stück, nicht für den ganzen Auftrag */
+const STUECK = 2048
+/** so lange darf der Drucker ein Stück nicht annehmen, bevor es als hängend gilt */
+const STUECK_MS = 20000
+
+/**
+ * Schreiben mit Zeitlimit je Stück. Der Drucker nimmt Rasterdaten nur so schnell an, wie er druckt
+ * (über Bluetooth spürbar), ein langes Band braucht also lange – solange es vorangeht, wird gewartet.
+ * Nur wenn ein Stück gar nicht angenommen wird, gilt das Gerät als hängend.
+ */
 async function schreiben(t: Transport, d: Uint8Array) {
-  let zeit: ReturnType<typeof setTimeout> | undefined
-  const ms = 15000 + d.length / 10
-  try {
-    await Promise.race([t.schreiben(d), new Promise((_, nein) => { zeit = setTimeout(() => nein(new Error('Drucker nimmt keine Daten an')), ms) })])
-  } finally { clearTimeout(zeit) }
+  for (let i = 0; i < d.length; i += STUECK) {
+    let zeit: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([
+        t.schreiben(d.subarray(i, i + STUECK)),
+        new Promise((_, nein) => { zeit = setTimeout(() => nein(new Error('Drucker nimmt keine Daten an')), STUECK_MS) }),
+      ])
+    } finally { clearTimeout(zeit) }
+  }
+}
+
+/** Nach einem abgebrochenen Auftrag den Drucker zurücksetzen, damit er nicht auf den Rest wartet */
+async function zuruecksetzen(t: Transport) {
+  try { await schreiben(t, initialisieren()) } catch { /* Gerät reagiert nicht mehr */ }
 }
 
 async function statusHolen(t: Transport): Promise<DruckerStatus> {
@@ -179,7 +197,12 @@ export async function drucken(auftraege: Druckjob[] | (() => Promise<Druckjob[]>
       setze({ meldung: `Drucke ${jobs.length > 1 ? `${++i}/${jobs.length}: ` : ''}${j.name} …` })
       const daten = druckauftrag(j.seiten, { ...j.optionen, kettendruck: kette, medienCode: status.artCode })
       t.verwerfen()
-      await schreiben(t, daten)
+      try {
+        await schreiben(t, daten)
+      } catch (e) {
+        await zuruecksetzen(t)
+        throw e
+      }
       const mm = j.seiten.reduce((a, s) => a + s.laenge, 0) / 7
       if (!(await fertigAbwarten(t, j.seiten.length, 4000 + mm * 40))) unbestaetigt++
       fertig++
