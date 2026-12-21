@@ -136,8 +136,12 @@ export function schriftGroesse(o: ToolOptionen): number {
   return Math.min(o.schrift, druckHoeheMm(toolMedium(o)) * 0.95)
 }
 
-/** Logo weiß auf Schwarz: dunkle Bildteile werden weiß, helle und transparente bleiben schwarz */
-const LOGO_FILTER = '<defs><filter id="logo-weiss" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  -0.299 -0.587 -0.114 1 0"/></filter></defs>'
+/**
+ * Logo weiß auf Schwarz: alles, was nicht weiß oder transparent ist (auch helle Farben wie Gelb), wird weiß
+ * und damit im schwarzen Feld ausgespart. Alpha = 8 · (Deckkraft − Helligkeit), begrenzt auf 0…1:
+ * Weiß und Transparenz ergeben 0, schon leicht farbige Pixel volle Deckung.
+ */
+const LOGO_FILTER = '<defs><filter id="logo-weiss" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  -2.392 -4.696 -0.912 8 0"/></filter></defs>'
 
 function firmenfeldZeichnen(s: Svg, f: Firmenfeld, x0: number, h: number) {
   const m = firmenfeldMasse(f, h)
