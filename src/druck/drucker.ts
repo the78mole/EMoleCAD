@@ -67,9 +67,20 @@ async function schreiben(t: Transport, d: Uint8Array) {
   }
 }
 
-/** Nach einem abgebrochenen Auftrag den Drucker zurücksetzen, damit er nicht auf den Rest wartet */
-async function zuruecksetzen(t: Transport) {
-  try { await schreiben(t, initialisieren()) } catch { /* Gerät reagiert nicht mehr */ }
+/**
+ * Nach einem abgebrochenen Auftrag: hängendes Schreiben abbrechen und den Drucker zurücksetzen, damit er
+ * nicht auf den Rest wartet. Geht das nicht, wird die Verbindung getrennt (neu verbinden nötig).
+ */
+async function zuruecksetzen(t: Transport): Promise<string> {
+  await t.abbrechen?.()
+  try {
+    await schreiben(t, initialisieren())
+    return ' – Drucker zurückgesetzt'
+  } catch {
+    await t.schliessen().catch(() => undefined)
+    if (zustand.transport === t) setze({ transport: undefined, status: undefined })
+    return ' – Verbindung getrennt, bitte Drucker aus- und einschalten und neu verbinden'
+  }
 }
 
 async function statusHolen(t: Transport): Promise<DruckerStatus> {
@@ -200,8 +211,7 @@ export async function drucken(auftraege: Druckjob[] | (() => Promise<Druckjob[]>
       try {
         await schreiben(t, daten)
       } catch (e) {
-        await zuruecksetzen(t)
-        throw e
+        throw new Error(`${(e as Error).message}${await zuruecksetzen(t)}`)
       }
       const mm = j.seiten.reduce((a, s) => a + s.laenge, 0) / 7
       if (!(await fertigAbwarten(t, j.seiten.length, 4000 + mm * 40))) unbestaetigt++
