@@ -1,43 +1,60 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { bitmapZuCanvas, svgZuBitmap } from '../druck/bild'
 import { drucken, statusAbfragen, useDrucker } from '../druck/drucker'
-import { MEDIEN, type Bitmap } from '../druck/ptouch'
+import { MEDIEN, mmZuPunkte, type Bitmap, type Medium } from '../druck/ptouch'
 import { LAENGEN, SAETZE, SCHRIFTEN, STANDARD_TOOLS, VORLAGEN, druckHoeheMm, etiketten, toolMedium, toolOptionenPruefen, toolSvg, toolSvgEinzeln, type ToolOptionen } from '../druck/werkzeuge'
 import { firmenfeldLeer, useFirmenfeld } from '../einstellungen/firmenfeld'
 import { DruckerLeiste } from './DruckerLeiste'
 
 const SPEICHER = 'molecad.tools'
+const MASSSTAB_SPEICHER = 'molecad.tools.massstab'
+const MASSSTAEBE = [1, 2, 4, 8]
 
 function laden(): ToolOptionen {
   try { return toolOptionenPruefen(JSON.parse(localStorage.getItem(SPEICHER) ?? '{}')) } catch { return STANDARD_TOOLS }
 }
 
-/** Vorschau: Seiten nebeneinander, bei Halbschnitt mit gestrichelter Schnittlinie dazwischen */
-function seitenZeichnen(seiten: Bitmap[], druckPunkte: number, zoom: number, c: HTMLCanvasElement, halb: boolean) {
-  const luecke = halb ? 8 : 0
-  c.width = Math.max(1, seiten.reduce((a, b) => a + b.laenge, 0) + luecke * (seiten.length - 1)) * zoom
-  c.height = druckPunkte * zoom
+/** Vorschub vor und nach jedem Etikett (mm), so wie er an den Drucker geht */
+const VORSCHUB = 1
+
+/**
+ * Vorschau wie das fertige Band: volle Bandbreite mit dem unbedruckbaren Rand oben und unten,
+ * Vorschub an beiden Enden jeder Seite, Halbschnitte rot gestrichelt, Vollschnitt an den Enden grau.
+ */
+function bandZeichnen(seiten: Bitmap[], m: Medium, zoom: number, c: HTMLCanvasElement, halb: boolean, massstab: number) {
+  const band = Math.max(m.punkte, mmZuPunkte(m.breite))
+  const oben = Math.floor((band - m.punkte) / 2)
+  const vor = mmZuPunkte(VORSCHUB)
+  const laenge = seiten.reduce((a, b) => a + b.laenge + 2 * vor, 0)
+  c.width = Math.max(1, laenge) * zoom
+  c.height = band * zoom
+  // Anzeigegröße in echten Millimetern (CSS-mm), mal Maßstab
+  c.style.width = `${((Math.max(1, laenge) / 180) * 25.4 * massstab).toFixed(2)}mm`
+  c.style.height = `${((band / 180) * 25.4 * massstab).toFixed(2)}mm`
   const g = c.getContext('2d')
   if (!g) return
   g.fillStyle = '#fff'
   g.fillRect(0, 0, c.width, c.height)
+  const strich = (x: number, farbe: string, gestrichelt: boolean) => {
+    g.strokeStyle = farbe
+    g.setLineDash(gestrichelt ? [zoom * 3, zoom * 2] : [])
+    g.lineWidth = Math.max(1, zoom / 2)
+    g.beginPath()
+    g.moveTo(x * zoom, 0)
+    g.lineTo(x * zoom, c.height)
+    g.stroke()
+  }
   let x = 0
   seiten.forEach((b, i) => {
+    x += vor
     const t = document.createElement('canvas')
-    bitmapZuCanvas(b, druckPunkte, zoom, t)
-    g.drawImage(t, x * zoom, 0)
-    x += b.laenge
-    if (halb && i < seiten.length - 1) {
-      g.strokeStyle = '#d33'
-      g.setLineDash([zoom * 3, zoom * 2])
-      g.lineWidth = Math.max(1, zoom / 2)
-      g.beginPath()
-      g.moveTo((x + luecke / 2) * zoom, 0)
-      g.lineTo((x + luecke / 2) * zoom, c.height)
-      g.stroke()
-      x += luecke
-    }
+    bitmapZuCanvas(b, m.punkte, zoom, t)
+    g.drawImage(t, x * zoom, oben * zoom)
+    x += b.laenge + vor
+    if (halb && i < seiten.length - 1) strich(x, '#d33', true)
   })
+  strich(0.5, '#999', false)
+  strich(x - 0.5, '#999', false)
 }
 
 const mm = (v: number) => v.toLocaleString('de-DE', { maximumFractionDigits: 1 })
@@ -48,6 +65,9 @@ export function ToolsTab() {
   /** Bitmap zusammen mit dem SVG, aus dem sie stammt – gedruckt wird nur die zur aktuellen Einstellung */
   const [roh, setBild] = useState<{ svg: string; b?: Bitmap[]; fehler?: string }>()
   const firma = useFirmenfeld()
+  const [massstab, setMassstab] = useState(() => {
+    try { const v = Number(localStorage.getItem(MASSSTAB_SPEICHER)); return MASSSTAEBE.includes(v) ? v : 2 } catch { return 2 }
+  })
   const feldLeer = firmenfeldLeer(firma)
   const canvas = useRef<HTMLCanvasElement>(null)
   const d = useDrucker()
@@ -75,7 +95,7 @@ export function ToolsTab() {
   }, [svgs, schluessel, m.punkte, liste.length])
   const aktuell = roh?.svg === schluessel ? roh : undefined
   const bild = liste.length ? aktuell?.b : undefined
-  useEffect(() => { if (bild && canvas.current) seitenZeichnen(bild, m.punkte, 3, canvas.current, o.halbschnitt) }, [bild, m.punkte, o.halbschnitt])
+  useEffect(() => { if (bild && canvas.current) bandZeichnen(bild, m, Math.max(1, Math.ceil(massstab * (96 / 180) * (window.devicePixelRatio || 1))), canvas.current, o.halbschnitt, massstab) }, [bild, m, o.halbschnitt, massstab])
 
   const vomDrucker = async () => {
     const s = await statusAbfragen()
@@ -86,10 +106,10 @@ export function ToolsTab() {
   const los = async () => {
     if (!bild) return
     const halb = o.halbschnitt && bild.length > 1
-    await drucken([{ name: `${liste.length} Etiketten`, seiten: bild, optionen: { medium: m, rand: 1, halbschnitt: halb, vollschnittAlle: halb ? Math.min(255, bild.length) : 1 } }])
+    await drucken([{ name: `${liste.length} Etiketten`, seiten: bild, optionen: { medium: m, rand: VORSCHUB, halbschnitt: halb, vollschnittAlle: halb ? Math.min(255, bild.length) : 1 } }])
   }
 
-  const gesamt = liste.reduce((a, e) => Math.max(a, e.x + e.w), 0)
+  const gesamt = liste.reduce((a, e) => Math.max(a, e.x + e.w), 0) + VORSCHUB * 2 * (o.halbschnitt ? liste.length : 1)
 
   return (
     <div className="tools">
@@ -125,6 +145,9 @@ export function ToolsTab() {
       </div>
       <div className="tools-vorschau">
         <div className="bs-mass">
+          <label className="tools-massstab">Vorschau <select value={massstab} onChange={(e) => { const v = Number(e.target.value); setMassstab(v); try { localStorage.setItem(MASSSTAB_SPEICHER, String(v)) } catch { /* egal */ } }}>
+            {MASSSTAEBE.map((v) => <option key={v} value={v}>{v === 1 ? 'Originalgröße' : `${v}×`}</option>)}
+          </select></label>{' '}
           {liste.length} Etiketten, Bandlänge {mm(gesamt)} mm · bedruckbar {mm(druckHoeheMm(m))} mm von {m.name}
           {o.schrift > druckHoeheMm(m) * 0.95 && ' · Schrift auf die Bandhöhe verkleinert'}
           {o.firmenfeld && feldLeer && ' · Firmenfeld ist leer: Logo, Firma und Gesellschaftsform unter ⚙ Einstellungen eintragen'}

@@ -389,7 +389,7 @@ button.sg-loeschen { color: var(--fehler); border-color: #efc3c3; font-size: 12p
 .tools-einst { display: grid; grid-template-columns: auto; gap: 8px; }
 .tools-einst label { display: flex; gap: 6px; align-items: center; }
 .tools-vorschau { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-.tools-band { max-width: 100%; overflow-x: auto; padding: 6px 0; }
+.tools-band { max-width: 100%; overflow-x: auto; padding: 12px; background: #e6e8eb; border-radius: 6px; }
 .tools-band canvas { display: block; border: 1px solid #b9bec6; box-shadow: 0 1px 3px rgba(0,0,0,.12); image-rendering: pixelated; }
 .tools-druck { font-size: 14px; padding: 4px 18px; }
 .tools-texte small { color: #666; }
