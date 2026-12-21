@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { idbHolen, idbSchreibenStreng } from '../speicher/idb'
+import { idbAendern, idbHolen } from '../speicher/idb'
 import { istLogo, type Logo } from './logo'
 
 /**
@@ -38,11 +38,15 @@ if (typeof indexedDB !== 'undefined') void neuLaden()
 
 export const firmenfeldHolen = () => aktuell
 
-/** Firmenfeld speichern; wirft, wenn der Browser es nicht speichern konnte */
-export async function firmenfeldSetzen(f: Firmenfeld) {
-  const neu = firmenfeldPruefen(f)
+/**
+ * Einzelne Felder ändern: wird in einer Transaktion mit dem zuletzt gespeicherten Stand zusammengeführt,
+ * gleichzeitige Änderungen an anderen Feldern (Logo-Import, anderer Tab) gehen nicht verloren.
+ * Wirft, wenn der Browser es nicht speichern konnte.
+ */
+export async function firmenfeldAendern(teil: Partial<Firmenfeld>) {
+  let neu: Firmenfeld
   try {
-    await idbSchreibenStreng(SCHLUESSEL, neu)
+    neu = await idbAendern(SCHLUESSEL, (alt) => firmenfeldPruefen({ ...firmenfeldPruefen(alt), ...teil }))
   } catch {
     throw new Error('Das Firmenfeld konnte im Browser nicht gespeichert werden (Speicher voll oder gesperrt).')
   }

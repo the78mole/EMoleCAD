@@ -16,6 +16,8 @@ function laden(): ToolOptionen {
 
 /** Vorschub vor und nach jedem Etikett (mm), so wie er an den Drucker geht */
 const VORSCHUB = 1
+/** Vollschnitt-Zähler des Druckers (ESC i A) geht nur bis 255: mehr Seiten mit Halbschnitt würden zwischendurch voll geschnitten */
+const MAX_HALB = 255
 
 /**
  * Vorschau wie das fertige Band: volle Bandbreite mit dem unbedruckbaren Rand oben und unten,
@@ -106,9 +108,11 @@ export function ToolsTab() {
   const los = async () => {
     if (!bild) return
     const halb = o.halbschnitt && bild.length > 1
-    await drucken([{ name: `${liste.length} Etiketten`, seiten: bild, optionen: { medium: m, rand: VORSCHUB, halbschnitt: halb, vollschnittAlle: halb ? Math.min(255, bild.length) : 1 } }])
+    if (halb && bild.length > MAX_HALB) return
+    await drucken([{ name: `${liste.length} Etiketten`, seiten: bild, optionen: { medium: m, rand: VORSCHUB, halbschnitt: halb, vollschnittAlle: halb ? bild.length : 1 } }])
   }
 
+  const zuViele = o.halbschnitt && liste.length > MAX_HALB
   const gesamt = liste.reduce((a, e) => Math.max(a, e.x + e.w), 0) + VORSCHUB * 2 * (o.halbschnitt ? liste.length : 1)
 
   return (
@@ -150,11 +154,12 @@ export function ToolsTab() {
           </select></label>{' '}
           {liste.length} Etiketten, Bandlänge {mm(gesamt)} mm · bedruckbar {mm(druckHoeheMm(m))} mm von {m.name}
           {o.schrift > druckHoeheMm(m) * 0.95 && ' · Schrift auf die Bandhöhe verkleinert'}
+          {zuViele && ` · Mit Halbschnitt höchstens ${MAX_HALB} Etiketten je Druck, bitte weniger Sätze oder Texte`}
           {o.firmenfeld && feldLeer && ' · Firmenfeld ist leer: Logo, Firma und Gesellschaftsform unter ⚙ Einstellungen eintragen'}
         </div>
         {aktuell?.fehler && <div className="druck-meldung fehler">Vorschau fehlgeschlagen: {aktuell.fehler}</div>}
         <div className="tools-band"><canvas ref={canvas} /></div>
-        <button className="tools-druck" onClick={() => void los()} disabled={!d.transport || d.beschaeftigt || !bild}>Drucken</button>
+        <button className="tools-druck" onClick={() => void los()} disabled={!d.transport || d.beschaeftigt || !bild || zuViele}>Drucken</button>
       </div>
     </div>
   )

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { firmenfeldHolen, firmenfeldSetzen, useFirmenfeld, type Firmenfeld } from '../einstellungen/firmenfeld'
+import { firmenfeldAendern, useFirmenfeld, type Firmenfeld } from '../einstellungen/firmenfeld'
 import { LOGO_TYPEN, logoAusDatei, useLogo } from '../einstellungen/logo'
 
 /** Abschnitt in ⚙ Einstellungen: Firmenfeld für Etiketten im Reiter Tools */
@@ -20,9 +20,10 @@ export function FirmenfeldEinstellung() {
     setForm(feld.form)
   }, [feld.firma, feld.form])
 
+  /** speichert nur die geänderten Felder; der Speicher führt sie mit dem neuesten Stand zusammen */
   const speichern = (aenderung: Partial<Firmenfeld>) => {
     setFehler(undefined)
-    firmenfeldSetzen({ ...firmenfeldHolen(), firma, form, ...aenderung }).catch((e: Error) => setFehler(e.message))
+    return firmenfeldAendern(aenderung).catch((e: Error) => setFehler(e.message))
   }
 
   const gewaehlt = async (f: File | undefined) => {
@@ -30,7 +31,7 @@ export function FirmenfeldEinstellung() {
     setFehler(undefined)
     setLaedt(true)
     try {
-      speichern({ logo: await logoAusDatei(f) })
+      await speichern({ logo: await logoAusDatei(f) })
     } catch (e) {
       setFehler((e as Error).message)
     } finally {
@@ -53,8 +54,8 @@ export function FirmenfeldEinstellung() {
         <div className="dialog-knoepfe">
           <input ref={eingabe} type="file" accept={[...LOGO_TYPEN, '.svg', '.png', '.jpg', '.jpeg'].join(',')} hidden onChange={(e) => void gewaehlt(e.target.files?.[0])} />
           <button className="primaer" onClick={() => eingabe.current?.click()} disabled={laedt}>{laedt ? 'Lese…' : feld.logo ? 'Anderes Logo…' : 'Logo wählen…'}</button>
-          {schriftfeldLogo && schriftfeldLogo.daten !== feld.logo?.daten && <button onClick={() => speichern({ logo: schriftfeldLogo })}>Logo aus Schriftfeld übernehmen</button>}
-          {feld.logo && <button onClick={() => speichern({ logo: undefined })}>Logo entfernen</button>}
+          {schriftfeldLogo && schriftfeldLogo.daten !== feld.logo?.daten && <button disabled={laedt} onClick={() => speichern({ logo: schriftfeldLogo })}>Logo aus Schriftfeld übernehmen</button>}
+          {feld.logo && <button disabled={laedt} onClick={() => speichern({ logo: undefined })}>Logo entfernen</button>}
         </div>
       </div>
       <label className="firmenfeld-zeile">Firma
