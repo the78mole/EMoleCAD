@@ -62,7 +62,7 @@ export function FirmenfeldEinstellung() {
       <label className="firmenfeld-zeile">Gesellschaftsform (hochkant)
         <input value={formWert} maxLength={20} placeholder="z. B. GmbH" onFocus={() => { setForm(feld.form); setFokus('form') }} onBlur={() => setFokus(undefined)} onChange={(e) => { setForm(e.target.value); void speichern({ form: e.target.value }) }} />
       </label>
-      <p className="dialog-hinweis">Dunkle Teile des Logos werden weiß gedruckt, helle und transparente bleiben schwarz.</p>
+      <p className="dialog-hinweis">Alles am Logo, was nicht weiß oder transparent ist, wird im schwarzen Feld ausgespart (also weiß), auch helle Farben.</p>
       {fehler && <div className="dialog-fehler">{fehler}</div>}
     </section>
   )
