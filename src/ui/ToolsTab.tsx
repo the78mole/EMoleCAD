@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { bitmapZuCanvas, svgZuBitmap } from '../druck/bild'
-import { drucken, statusAbfragen, useDrucker } from '../druck/drucker'
+import { drucken, statusAbfragen, useDrucker, vorschub } from '../druck/drucker'
 import { MEDIEN, mmZuPunkte, type Bitmap, type Medium } from '../druck/ptouch'
 import { LAENGEN, SAETZE, SCHRIFTEN, STANDARD_TOOLS, VORLAGEN, druckHoeheMm, etiketten, toolMedium, toolOptionenPruefen, toolSvg, toolSvgEinzeln, type ToolOptionen } from '../druck/werkzeuge'
 import { firmenfeldLeer, useFirmenfeld } from '../einstellungen/firmenfeld'
@@ -112,11 +112,11 @@ export function ToolsTab() {
     if (name) setze((alt) => ({ ...alt, medium: name }))
   }
 
-  const los = async () => {
+  const los = async (abschneiden = false) => {
     if (!bild) return
     if (zuViele) return
     const mitHalb = halb && bild.length > 1
-    await drucken([{ name: `${liste.length} Etiketten`, seiten: bild, optionen: { medium: m, rand: VORSCHUB, halbschnitt: mitHalb, vollschnittAlle: mitHalb ? bild.length : 1 } }])
+    await drucken([{ name: `${liste.length} Etiketten`, seiten: bild, optionen: { medium: m, rand: VORSCHUB, halbschnitt: mitHalb, vollschnittAlle: mitHalb ? bild.length : 1 } }], { abschneiden })
   }
 
   const gesamt = liste.reduce((a, e) => Math.max(a, e.x + e.w), 0) + VORSCHUB * 2 * (halb ? liste.length : 1)
@@ -165,7 +165,11 @@ export function ToolsTab() {
         </div>
         {aktuell?.fehler && <div className="druck-meldung fehler">Vorschau fehlgeschlagen: {aktuell.fehler}</div>}
         <div className="tools-band"><canvas ref={canvas} /></div>
-        <button className="tools-druck" onClick={() => void los()} disabled={!d.transport || d.beschaeftigt || !bild || zuViele}>Drucken</button>
+        <div className="tools-knoepfe">
+          <button className="tools-druck" onClick={() => void los()} disabled={!d.transport || d.beschaeftigt || !bild || zuViele} title={d.kettendruck ? 'Kettendruck: das letzte Etikett bleibt im Drucker, bis zum nächsten Druck oder „Vorschub & Schnitt“' : undefined}>Drucken</button>
+          {d.kettendruck && <button className="tools-druck" onClick={() => void los(true)} disabled={!d.transport || d.beschaeftigt || !bild || zuViele} title="Diesmal ohne Kettendruck: der Drucker schneidet direkt hinter dem letzten Etikett ab">Drucken &amp; abschneiden</button>}
+          <button onClick={() => void vorschub()} disabled={!d.transport || d.beschaeftigt} title="Letztes Etikett aus dem Kettendruck ausgeben und abschneiden (kleines Reststück)">Vorschub &amp; Schnitt</button>
+        </div>
       </div>
     </div>
   )
