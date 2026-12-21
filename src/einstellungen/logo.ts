@@ -27,7 +27,7 @@ const MAX_DATEI = 10 * 1024 * 1024
 const MAX_ZEICHEN = 1_500_000
 export const LOGO_TYPEN = ['image/png', 'image/jpeg', 'image/svg+xml']
 
-function istLogo(v: unknown): v is Logo {
+export function istLogo(v: unknown): v is Logo {
   const l = v as Logo
   return !!l && typeof l.daten === 'string' && /^data:image\/(png|jpeg|svg\+xml)[;,]/.test(l.daten) && l.breite > 0 && l.hoehe > 0
 }

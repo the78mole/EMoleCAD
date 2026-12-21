@@ -120,12 +120,17 @@ const UMLAUT: Record<string, string> = { 'ä': 'a', 'ö': 'o', 'ü': 'u', 'Ä': 
 
 /** Textbreite in mm nach den Helvetica-Zeichenbreiten, nie schmaler als die grobe Schätzung
  *  `textBreite`: für Abstände, die nicht überlaufen dürfen (Schrankrahmen um Gerätetexte) */
-export function textBreiteGenau(t: string, groesse: number, fett = false) {
+/** Breite nach den Helvetica-Zeichenbreiten, ohne Sicherheitszuschlag (für knappe Layouts) */
+export function textBreiteAfm(t: string, groesse: number, fett = false) {
   const tab = fett ? HELV_FETT : HELV
   let em = 0
   for (const z of t) {
     const c = (UMLAUT[z] ?? z).charCodeAt(0)
     em += c >= 32 && c <= 126 ? tab[c - 32] : 600
   }
-  return Math.max(textBreite(t, groesse, fett), (em / 1000) * groesse)
+  return (em / 1000) * groesse
+}
+
+export function textBreiteGenau(t: string, groesse: number, fett = false) {
+  return Math.max(textBreite(t, groesse, fett), textBreiteAfm(t, groesse, fett))
 }
