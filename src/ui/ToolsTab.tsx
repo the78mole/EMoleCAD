@@ -28,6 +28,8 @@ function bandZeichnen(seiten: Bitmap[], m: Medium, zoom: number, c: HTMLCanvasEl
   const oben = Math.floor((band - m.punkte) / 2)
   const vor = mmZuPunkte(VORSCHUB)
   const laenge = seiten.reduce((a, b) => a + b.laenge + 2 * vor, 0)
+  // Browser begrenzen die Canvas-Größe; die Anzeigegröße kommt ohnehin über CSS
+  zoom = Math.max(1, Math.min(zoom, Math.floor(16000 / Math.max(1, laenge))))
   c.width = Math.max(1, laenge) * zoom
   c.height = band * zoom
   // Anzeigegröße in echten Millimetern (CSS-mm), mal Maßstab
@@ -83,21 +85,26 @@ export function ToolsTab() {
   const m = toolMedium(o)
   const liste = useMemo(() => etiketten(o, firma), [o, firma])
   /** bei Halbschnitt eine Seite je Etikett, sonst ein Band am Stück */
-  const svgs = useMemo(() => (o.halbschnitt ? toolSvgEinzeln(o, firma) : [toolSvg(o, firma)]), [o, firma])
+  /** Halbschnitt geht nur bei laminiertem TZe-Band, nicht bei Schrumpfschlauch */
+  const halbMoeglich = m.art === 'tze'
+  const halb = o.halbschnitt && halbMoeglich
+  const zuViele = halb && liste.length > MAX_HALB
+  // zu große Halbschnitt-Stapel gar nicht erst erzeugen
+  const svgs = useMemo(() => (zuViele ? [] : halb ? toolSvgEinzeln(o, firma) : [toolSvg(o, firma)]), [o, firma, halb, zuViele])
   const schluessel = svgs.map((x) => x.svg).join('|')
 
   // Vorschau = genau das, was gedruckt wird (180 dpi, 1 Bit)
   useEffect(() => {
     let weg = false
-    if (!liste.length) return
+    if (!svgs.length) return
     Promise.all(svgs.map((x) => svgZuBitmap(x, m.punkte)))
       .then((b) => { if (!weg) setBild({ svg: schluessel, b }) })
       .catch((e: Error) => { if (!weg) setBild({ svg: schluessel, fehler: e.message }) })
     return () => { weg = true }
-  }, [svgs, schluessel, m.punkte, liste.length])
+  }, [svgs, schluessel, m.punkte])
   const aktuell = roh?.svg === schluessel ? roh : undefined
-  const bild = liste.length ? aktuell?.b : undefined
-  useEffect(() => { if (bild && canvas.current) bandZeichnen(bild, m, Math.max(1, Math.ceil(massstab * (96 / 180) * (window.devicePixelRatio || 1))), canvas.current, o.halbschnitt, massstab) }, [bild, m, o.halbschnitt, massstab])
+  const bild = svgs.length && liste.length ? aktuell?.b : undefined
+  useEffect(() => { if (bild && canvas.current) bandZeichnen(bild, m, Math.max(1, Math.ceil(massstab * (96 / 180) * (window.devicePixelRatio || 1))), canvas.current, halb, massstab) }, [bild, m, halb, massstab])
 
   const vomDrucker = async () => {
     const s = await statusAbfragen()
@@ -107,13 +114,12 @@ export function ToolsTab() {
 
   const los = async () => {
     if (!bild) return
-    const halb = o.halbschnitt && bild.length > 1
-    if (halb && bild.length > MAX_HALB) return
-    await drucken([{ name: `${liste.length} Etiketten`, seiten: bild, optionen: { medium: m, rand: VORSCHUB, halbschnitt: halb, vollschnittAlle: halb ? bild.length : 1 } }])
+    if (zuViele) return
+    const mitHalb = halb && bild.length > 1
+    await drucken([{ name: `${liste.length} Etiketten`, seiten: bild, optionen: { medium: m, rand: VORSCHUB, halbschnitt: mitHalb, vollschnittAlle: mitHalb ? bild.length : 1 } }])
   }
 
-  const zuViele = o.halbschnitt && liste.length > MAX_HALB
-  const gesamt = liste.reduce((a, e) => Math.max(a, e.x + e.w), 0) + VORSCHUB * 2 * (o.halbschnitt ? liste.length : 1)
+  const gesamt = liste.reduce((a, e) => Math.max(a, e.x + e.w), 0) + VORSCHUB * 2 * (halb ? liste.length : 1)
 
   return (
     <div className="tools">
@@ -142,8 +148,8 @@ export function ToolsTab() {
           <label>Sätze <select value={SAETZE.indexOf(o.saetze)} onChange={(e) => setze({ ...o, saetze: SAETZE[e.target.selectedIndex] })}>
             {SAETZE.map((s, i) => <option key={s} value={i}>{s}×</option>)}
           </select></label>
-          <label title={o.halbschnitt ? 'Bei Halbschnitt schneidet der Drucker zwischen den Etiketten' : undefined}><input type="checkbox" checked={o.schneidmarken && !o.halbschnitt} disabled={o.halbschnitt} onChange={(e) => setze({ ...o, schneidmarken: e.target.checked })} /> Schneidmarken</label>
-          <label title="Jedes Etikett wird eine eigene Seite, dazwischen schneidet der Drucker nur die Folie an"><input type="checkbox" checked={o.halbschnitt} onChange={(e) => setze({ ...o, halbschnitt: e.target.checked })} /> Halbschnitt zwischen Etiketten</label>
+          <label title={halb ? 'Bei Halbschnitt schneidet der Drucker zwischen den Etiketten' : undefined}><input type="checkbox" checked={o.schneidmarken && !halb} disabled={halb} onChange={(e) => setze({ ...o, schneidmarken: e.target.checked })} /> Schneidmarken</label>
+          <label title={halbMoeglich ? 'Jedes Etikett wird eine eigene Seite, dazwischen schneidet der Drucker nur die Folie an' : 'Halbschnitt geht nur bei TZe-Band, nicht bei Schrumpfschlauch'}><input type="checkbox" checked={halb} disabled={!halbMoeglich} onChange={(e) => setze({ ...o, halbschnitt: e.target.checked })} /> Halbschnitt zwischen Etiketten</label>
           <label title={feldLeer ? 'Logo, Firma und Gesellschaftsform unter ⚙ Einstellungen eintragen' : 'Logo, Firma und Gesellschaftsform aus ⚙ Einstellungen'}><input type="checkbox" checked={o.firmenfeld} onChange={(e) => setze({ ...o, firmenfeld: e.target.checked })} /> Firmenfeld</label>
         </div>
       </div>

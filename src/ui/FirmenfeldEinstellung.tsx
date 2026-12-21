@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { firmenfeldAendern, useFirmenfeld, type Firmenfeld } from '../einstellungen/firmenfeld'
 import { LOGO_TYPEN, logoAusDatei, useLogo } from '../einstellungen/logo'
 
@@ -6,19 +6,17 @@ import { LOGO_TYPEN, logoAusDatei, useLogo } from '../einstellungen/logo'
 export function FirmenfeldEinstellung() {
   const feld = useFirmenfeld()
   const schriftfeldLogo = useLogo()
-  const [firma, setFirma] = useState(feld.firma)
-  const [form, setForm] = useState(feld.form)
+  const [firma, setFirma] = useState('')
+  const [form, setForm] = useState('')
   const [fehler, setFehler] = useState<string>()
   const [laedt, setLaedt] = useState(false)
   const eingabe = useRef<HTMLInputElement>(null)
-  const getippt = useRef(false)
+  /** Feld, in dem gerade getippt wird; nur dieses wird nicht aus dem Speicher überschrieben */
+  const [fokus, setFokus] = useState<'firma' | 'form'>()
 
-  // Stand aus dem Speicher übernehmen (kommt beim Start asynchron oder aus einem anderen Tab), solange hier nicht getippt wurde
-  useEffect(() => {
-    if (getippt.current) return
-    setFirma(feld.firma)
-    setForm(feld.form)
-  }, [feld.firma, feld.form])
+  // Angezeigt wird der gespeicherte Stand (auch aus anderen Tabs), nur im Feld mit dem Fokus die eigene Eingabe
+  const firmaWert = fokus === 'firma' ? firma : feld.firma
+  const formWert = fokus === 'form' ? form : feld.form
 
   /** speichert nur die geänderten Felder; der Speicher führt sie mit dem neuesten Stand zusammen */
   const speichern = (aenderung: Partial<Firmenfeld>) => {
@@ -54,15 +52,15 @@ export function FirmenfeldEinstellung() {
         <div className="dialog-knoepfe">
           <input ref={eingabe} type="file" accept={[...LOGO_TYPEN, '.svg', '.png', '.jpg', '.jpeg'].join(',')} hidden onChange={(e) => void gewaehlt(e.target.files?.[0])} />
           <button className="primaer" onClick={() => eingabe.current?.click()} disabled={laedt}>{laedt ? 'Lese…' : feld.logo ? 'Anderes Logo…' : 'Logo wählen…'}</button>
-          {schriftfeldLogo && schriftfeldLogo.daten !== feld.logo?.daten && <button disabled={laedt} onClick={() => speichern({ logo: schriftfeldLogo })}>Logo aus Schriftfeld übernehmen</button>}
-          {feld.logo && <button disabled={laedt} onClick={() => speichern({ logo: undefined })}>Logo entfernen</button>}
+          {schriftfeldLogo && schriftfeldLogo.daten !== feld.logo?.daten && <button disabled={laedt} onClick={() => void speichern({ logo: schriftfeldLogo })}>Logo aus Schriftfeld übernehmen</button>}
+          {feld.logo && <button disabled={laedt} onClick={() => void speichern({ logo: undefined })}>Logo entfernen</button>}
         </div>
       </div>
       <label className="firmenfeld-zeile">Firma
-        <input value={firma} maxLength={60} placeholder="z. B. Elektro-Glaser" onChange={(e) => { getippt.current = true; setFirma(e.target.value); speichern({ firma: e.target.value }) }} />
+        <input value={firmaWert} maxLength={60} placeholder="z. B. Elektro-Glaser" onFocus={() => { setFirma(feld.firma); setFokus('firma') }} onBlur={() => setFokus(undefined)} onChange={(e) => { setFirma(e.target.value); void speichern({ firma: e.target.value }) }} />
       </label>
       <label className="firmenfeld-zeile">Gesellschaftsform (hochkant)
-        <input value={form} maxLength={20} placeholder="z. B. GmbH" onChange={(e) => { getippt.current = true; setForm(e.target.value); speichern({ form: e.target.value }) }} />
+        <input value={formWert} maxLength={20} placeholder="z. B. GmbH" onFocus={() => { setForm(feld.form); setFokus('form') }} onBlur={() => setFokus(undefined)} onChange={(e) => { setForm(e.target.value); void speichern({ form: e.target.value }) }} />
       </label>
       <p className="dialog-hinweis">Dunkle Teile des Logos werden weiß gedruckt, helle und transparente bleiben schwarz.</p>
       {fehler && <div className="dialog-fehler">{fehler}</div>}
