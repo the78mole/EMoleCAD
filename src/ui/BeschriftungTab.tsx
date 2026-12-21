@@ -13,7 +13,7 @@ import { dateiname, herunterladen } from './export'
 import { mitAufloesung } from './png'
 import { zip } from './zip'
 import { svgZuBitmap } from '../druck/bild'
-import { drucken, statusAbfragen, useDrucker, type Druckjob } from '../druck/drucker'
+import { drucken, statusAbfragen, useDrucker, vorschub, type Druckjob } from '../druck/drucker'
 import { mediumSuchen } from '../druck/ptouch'
 import { DruckerLeiste } from './DruckerLeiste'
 import type { Druckband } from '../schematic/beschriftung'
@@ -183,6 +183,8 @@ export function BeschriftungTab({ projekt, analyse }: Props) {
         <span className="spacer" />
         <button onClick={() => void pngZip()} disabled={!anzahl || laeuft} title="Je Band bzw. Abschnitt ein Bild des bedruckbaren Bereichs (360 dpi) zum Einfügen in den P-touch Editor">Alle als PNG (ZIP)</button>
         <DruckKnopf was="alle Bänder" an={kannDrucken} onDruck={() => drucke(daten.flatMap((d) => d.baender))} />
+        {drucker.kettendruck && <button disabled={!kannDrucken} onClick={() => void drucken(() => druckjobs(daten.flatMap((d) => d.baender), o), { abschneiden: true })} title="Alle Bänder, diesmal ohne Kettendruck am Ende: der Drucker schneidet direkt hinter dem letzten Band ab">Print &amp; abschneiden</button>}
+        <button disabled={!kannDrucken} onClick={() => void vorschub()} title="Letztes Band aus dem Kettendruck ausgeben und abschneiden (kleines Reststück)">Vorschub &amp; Schnitt</button>
         {status && <span className="bs-status">{status}</span>}
       </div>
       <p className="bs-hinweis">

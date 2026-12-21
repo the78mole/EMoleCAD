@@ -60,9 +60,9 @@ describe('Druckauftrag', () => {
   it('Rand in Punkten (180 dpi) und Seitenende FF zwischen den Seiten', () => {
     const d = druckauftrag([leereBitmap(3, 70), leereBitmap(3, 70)], opt({ rand: 4 }))
     expect(befehl(d, 0x64, 2)).toEqual([28, 0])
-    // erste Seite: 3 Leerzeilen „Z“, dann FF
+    // erste Seite: auf 5 mm (35 Zeilen) mit Leerzeilen „Z“ aufgefüllt, dann FF
     const i = d.indexOf(0x5a)
-    expect([...d.subarray(i, i + 4)]).toEqual([0x5a, 0x5a, 0x5a, 0x0c])
+    expect([...d.subarray(i, i + 36)]).toEqual([...Array(35).fill(0x5a), 0x0c])
   })
   it('Rasterzeilen mit Inhalt als G + Länge + PackBits, mittig im Druckbereich', () => {
     const b = leereBitmap(1, 70)
@@ -82,6 +82,14 @@ describe('Druckauftrag', () => {
   })
   it('Vorschub & Schnitt druckt ohne Kettendruck', () => {
     expect(befehl(vorschubUndSchnitt(tze12), 0x4b, 1)).toEqual([0x08])
+  })
+  it('Vorschub & Schnitt und zu kurze Seiten haben mindestens 5 mm (sonst hängt der E560BT)', () => {
+    const zeilen = (d: Uint8Array) => { const z = befehl(d, 0x7a, 8)!; return z[4] | (z[5] << 8) | (z[6] << 16) | (z[7] << 24) }
+    expect(zeilen(vorschubUndSchnitt(tze12))).toBeGreaterThanOrEqual(35)
+    const d = druckauftrag([leereBitmap(3, 70)], opt())
+    expect(zeilen(d)).toBe(35)
+    // alle 35 Rasterzeilen folgen (hier leer: Z)
+    expect(d.filter((b) => b === 0x5a).length).toBeGreaterThanOrEqual(35)
   })
 })
 

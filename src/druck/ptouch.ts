@@ -170,12 +170,14 @@ export function druckauftrag(seiten: Bitmap[], o: AuftragsOptionen): Uint8Array 
   // Der PT-E560BT schickt sie über Bluetooth sonst offenbar nicht.
   p.bytes(ESC, 0x69, 0x21, 0x00)
   const randPunkte = Math.max(0, Math.min(0xffff, mmZuPunkte(o.rand)))
+  const minZeilen = mmZuPunkte(MIN_SEITE_MM)
   seiten.forEach((s, i) => {
     if (s.hoehe > o.medium.punkte) throw new Error(`Bild ist ${s.hoehe} Punkte hoch, ${o.medium.name} hat nur ${o.medium.punkte}`)
     // ESC i z: Druckinformation – Medienart, Breite, Zeilenzahl, Seite (0 erste, 1 weitere, 2 letzte)
     const seite = i === 0 ? 0 : i === seiten.length - 1 ? 2 : 1
     p.bytes(ESC, 0x69, 0x7a, 0x80 | 0x04 | 0x02, o.medienCode ?? MEDIEN_CODE[o.medium.art], Math.round(o.medium.breite), 0)
-    p.u32(s.laenge)
+    const zeilen = Math.max(s.laenge, minZeilen) // zu kurze Seiten mit Leerzeilen auffüllen
+    p.u32(zeilen)
     p.bytes(seite, 0)
     // ESC i M: Auto-Schnitt
     p.bytes(ESC, 0x69, 0x4d, o.vollschnittAlle > 0 ? 0x40 : 0)
@@ -190,7 +192,8 @@ export function druckauftrag(seiten: Bitmap[], o: AuftragsOptionen): Uint8Array 
     p.bytes(0x4d, 0x02)
     // Punkt 0 der Bitmap mittig im Druckbereich des Mediums
     const rand = o.medium.rand + Math.floor((o.medium.punkte - s.hoehe) / 2)
-    for (let x = 0; x < s.laenge; x++) {
+    for (let x = 0; x < zeilen; x++) {
+      if (x >= s.laenge) { p.bytes(0x5a); continue }
       const z = rasterZeile(s, x, rand)
       if (z.every((v) => v === 0)) { p.bytes(0x5a); continue }
       const c = packBits(z)
@@ -203,9 +206,15 @@ export function druckauftrag(seiten: Bitmap[], o: AuftragsOptionen): Uint8Array 
   return Uint8Array.from(p.teile)
 }
 
-/** „Vorschub & Schnitt“: ein leeres Mini-Etikett ohne Kettendruck schiebt das letzte Etikett aus und schneidet */
+/**
+ * Mindestlänge einer Seite. Kürzere Seiten (früher 1 Rasterzeile) nimmt der PT-E560BT an, druckt sie aber nie:
+ * er bleibt bei „Ausdruck… Bitte warten“ stehen und antwortet nicht mehr. 5 mm liegen sicher über dem Minimum.
+ */
+export const MIN_SEITE_MM = 5
+
+/** „Vorschub & Schnitt“: ein leeres Etikett ohne Kettendruck schiebt das letzte Etikett aus und schneidet */
 export function vorschubUndSchnitt(m: Medium, medienCode?: number): Uint8Array {
-  return druckauftrag([leereBitmap(1, 1)], { medium: m, rand: 1, halbschnitt: false, vollschnittAlle: 1, kettendruck: false, medienCode })
+  return druckauftrag([leereBitmap(mmZuPunkte(MIN_SEITE_MM), m.punkte)], { medium: m, rand: 1, halbschnitt: false, vollschnittAlle: 1, kettendruck: false, medienCode })
 }
 
 export interface DruckerStatus {

@@ -190,11 +190,12 @@ export interface Druckjob { seiten: Bitmap[]; optionen: Omit<AuftragsOptionen, '
  * Aufträge nacheinander drucken; vor dem ersten wird das Band geprüft. Die Aufträge dürfen als Funktion
  * kommen – dann wird der Drucker reserviert, bevor die Bilder erzeugt werden (keine Überholer).
  */
-export async function drucken(auftraege: Druckjob[] | (() => Promise<Druckjob[]>)): Promise<boolean> {
+export async function drucken(auftraege: Druckjob[] | (() => Promise<Druckjob[]>), o: { abschneiden?: boolean } = {}): Promise<boolean> {
   let fertig = 0
   let gesamt = 0
   const r = await exklusiv('Bereite Druck vor …', async (t) => {
-    const kette = zustand.kettendruck // für den ganzen Stapel festhalten
+    // für den ganzen Stapel festhalten; „Drucken & abschneiden“ druckt diesmal ohne Kettendruck
+    const kette = zustand.kettendruck && !o.abschneiden
     const jobs = typeof auftraege === 'function' ? await auftraege() : auftraege
     gesamt = jobs.length
     setze({ meldung: 'Prüfe Band …' })
@@ -204,9 +205,11 @@ export async function drucken(auftraege: Druckjob[] | (() => Promise<Druckjob[]>
     if (falsch) throw new Error(falsch)
     let i = 0
     let unbestaetigt = 0
-    for (const j of jobs) {
+    for (const [n, j] of jobs.entries()) {
       setze({ meldung: `Drucke ${jobs.length > 1 ? `${++i}/${jobs.length}: ` : ''}${j.name} …` })
-      const daten = druckauftrag(j.seiten, { ...j.optionen, kettendruck: kette, medienCode: status.artCode })
+      // beim Abschneiden nur der letzte Auftrag ohne Kettendruck, davor bleibt die Kette erhalten
+      const ketteHier = o.abschneiden ? zustand.kettendruck && n < jobs.length - 1 : kette
+      const daten = druckauftrag(j.seiten, { ...j.optionen, kettendruck: ketteHier, medienCode: status.artCode })
       t.verwerfen()
       try {
         await schreiben(t, daten)
